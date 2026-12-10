@@ -1,0 +1,280 @@
+{"id":"plate-cue-0","template":"plate-cue","lang":"th","kind":"positive","text":"เมื่อวานโดนรถทะเบียน 1ฮภ-4055 นครราชสีมา เฉี่ยวแล้วหนี ช่วยเขียนแจ้งความหน่อย","spans":[{"start":21,"end":29,"type":"PLATE"}]}
+{"id":"plate-cue-1","template":"plate-cue","lang":"th","kind":"positive","text":"เมื่อวานโดนรถทะเบียน 5มญ 7641 สงขลา เฉี่ยวแล้วหนี ช่วยเขียนแจ้งความหน่อย","spans":[{"start":21,"end":29,"type":"PLATE"}]}
+{"id":"plate-cue-2","template":"plate-cue","lang":"th","kind":"positive","text":"เมื่อวานโดนรถทะเบียน 4ฏธ 9779 เชียงใหม่ เฉี่ยวแล้วหนี ช่วยเขียนแจ้งความหน่อย","spans":[{"start":21,"end":29,"type":"PLATE"}]}
+{"id":"plate-cue-3","template":"plate-cue","lang":"th","kind":"positive","text":"เมื่อวานโดนรถทะเบียน ชจ 2910 สงขลา เฉี่ยวแล้วหนี ช่วยเขียนแจ้งความหน่อย","spans":[{"start":21,"end":28,"type":"PLATE"}]}
+{"id":"plate-cue-4","template":"plate-cue","lang":"th","kind":"positive","text":"เมื่อวานโดนรถทะเบียน ฆห-6216 กรุงเทพมหานคร เฉี่ยวแล้วหนี ช่วยเขียนแจ้งความหน่อย","spans":[{"start":21,"end":28,"type":"PLATE"}]}
+{"id":"plate-cue-5","template":"plate-cue","lang":"th","kind":"positive","text":"เมื่อวานโดนรถทะเบียน ผห 400 เชียงใหม่ เฉี่ยวแล้วหนี ช่วยเขียนแจ้งความหน่อย","spans":[{"start":21,"end":27,"type":"PLATE"}]}
+{"id":"plate-cue-6","template":"plate-cue","lang":"th","kind":"positive","text":"เมื่อวานโดนรถทะเบียน ดก 7680 ขอนแก่น เฉี่ยวแล้วหนี ช่วยเขียนแจ้งความหน่อย","spans":[{"start":21,"end":28,"type":"PLATE"}]}
+{"id":"plate-cue-7","template":"plate-cue","lang":"th","kind":"positive","text":"เมื่อวานโดนรถทะเบียน ถฬ 6883 ขอนแก่น เฉี่ยวแล้วหนี ช่วยเขียนแจ้งความหน่อย","spans":[{"start":21,"end":28,"type":"PLATE"}]}
+{"id":"plate-cue-8","template":"plate-cue","lang":"th","kind":"positive","text":"เมื่อวานโดนรถทะเบียน จจ 3224 เชียงใหม่ เฉี่ยวแล้วหนี ช่วยเขียนแจ้งความหน่อย","spans":[{"start":21,"end":28,"type":"PLATE"}]}
+{"id":"plate-cue-9","template":"plate-cue","lang":"th","kind":"positive","text":"เมื่อวานโดนรถทะเบียน ฐข 9213 สงขลา เฉี่ยวแล้วหนี ช่วยเขียนแจ้งความหน่อย","spans":[{"start":21,"end":28,"type":"PLATE"}]}
+{"id":"plate-province-0","template":"plate-province","lang":"th","kind":"positive","text":"เห็นรถกระบะสีดำ วพ 9198 ชลบุรี จอดขวางหน้าบ้านทุกคืน ผิดกฎหมายไหม","spans":[{"start":16,"end":23,"type":"PLATE"}]}
+{"id":"plate-province-1","template":"plate-province","lang":"th","kind":"positive","text":"เห็นรถกระบะสีดำ ธพ 8910 อุดรธานี จอดขวางหน้าบ้านทุกคืน ผิดกฎหมายไหม","spans":[{"start":16,"end":23,"type":"PLATE"}]}
+{"id":"plate-province-2","template":"plate-province","lang":"th","kind":"positive","text":"เห็นรถกระบะสีดำ ศป 9638 อุดรธานี จอดขวางหน้าบ้านทุกคืน ผิดกฎหมายไหม","spans":[{"start":16,"end":23,"type":"PLATE"}]}
+{"id":"plate-province-3","template":"plate-province","lang":"th","kind":"positive","text":"เห็นรถกระบะสีดำ นว 57 สงขลา จอดขวางหน้าบ้านทุกคืน ผิดกฎหมายไหม","spans":[{"start":16,"end":21,"type":"PLATE"}]}
+{"id":"plate-province-4","template":"plate-province","lang":"th","kind":"positive","text":"เห็นรถกระบะสีดำ ฐม 5495 นนทบุรี จอดขวางหน้าบ้านทุกคืน ผิดกฎหมายไหม","spans":[{"start":16,"end":23,"type":"PLATE"}]}
+{"id":"plate-province-5","template":"plate-province","lang":"th","kind":"positive","text":"เห็นรถกระบะสีดำ ฮน 8231 นครราชสีมา จอดขวางหน้าบ้านทุกคืน ผิดกฎหมายไหม","spans":[{"start":16,"end":23,"type":"PLATE"}]}
+{"id":"plate-province-6","template":"plate-province","lang":"th","kind":"positive","text":"เห็นรถกระบะสีดำ พย 5517 ขอนแก่น จอดขวางหน้าบ้านทุกคืน ผิดกฎหมายไหม","spans":[{"start":16,"end":23,"type":"PLATE"}]}
+{"id":"plate-province-7","template":"plate-province","lang":"th","kind":"positive","text":"เห็นรถกระบะสีดำ ฌก 241 อุดรธานี จอดขวางหน้าบ้านทุกคืน ผิดกฎหมายไหม","spans":[{"start":16,"end":22,"type":"PLATE"}]}
+{"id":"plate-province-8","template":"plate-province","lang":"th","kind":"positive","text":"เห็นรถกระบะสีดำ ศผ 144 สงขลา จอดขวางหน้าบ้านทุกคืน ผิดกฎหมายไหม","spans":[{"start":16,"end":22,"type":"PLATE"}]}
+{"id":"plate-province-9","template":"plate-province","lang":"th","kind":"positive","text":"เห็นรถกระบะสีดำ ปม 9948 ขอนแก่น จอดขวางหน้าบ้านทุกคืน ผิดกฎหมายไหม","spans":[{"start":16,"end":23,"type":"PLATE"}]}
+{"id":"hn-summary-0","template":"hn-summary","lang":"th","kind":"positive","text":"สรุปเวชระเบียน HN 5513288 ผู้ป่วยนายชัยวัฒน์ วงศ์สวัสดิ์ แพ้ยาเพนนิซิลลิน","spans":[{"start":18,"end":25,"type":"MEDICAL_ID"},{"start":36,"end":56,"type":"PERSON"}]}
+{"id":"hn-summary-1","template":"hn-summary","lang":"th","kind":"positive","text":"สรุปเวชระเบียน HN 2441010 ผู้ป่วยนายสุรเชษฐ์ ชัยมงคล แพ้ยาเพนนิซิลลิน","spans":[{"start":18,"end":25,"type":"MEDICAL_ID"},{"start":36,"end":52,"type":"PERSON"}]}
+{"id":"hn-summary-2","template":"hn-summary","lang":"th","kind":"positive","text":"สรุปเวชระเบียน HN 5257028 ผู้ป่วยนายกัญญารัตน์ เพชรรัตน์ แพ้ยาเพนนิซิลลิน","spans":[{"start":18,"end":25,"type":"MEDICAL_ID"},{"start":36,"end":56,"type":"PERSON"}]}
+{"id":"hn-summary-3","template":"hn-summary","lang":"th","kind":"positive","text":"สรุปเวชระเบียน HN 8598446 ผู้ป่วยนายอรอุมา บุญประเสริฐ แพ้ยาเพนนิซิลลิน","spans":[{"start":18,"end":25,"type":"MEDICAL_ID"},{"start":36,"end":54,"type":"PERSON"}]}
+{"id":"hn-summary-4","template":"hn-summary","lang":"th","kind":"positive","text":"สรุปเวชระเบียน HN 0797892 ผู้ป่วยนายสุรเชษฐ์ วงศ์สวัสดิ์ แพ้ยาเพนนิซิลลิน","spans":[{"start":18,"end":25,"type":"MEDICAL_ID"},{"start":36,"end":56,"type":"PERSON"}]}
+{"id":"hn-summary-5","template":"hn-summary","lang":"th","kind":"positive","text":"สรุปเวชระเบียน HN 64-284174 ผู้ป่วยนายกัญญารัตน์ สุขเจริญ แพ้ยาเพนนิซิลลิน","spans":[{"start":18,"end":27,"type":"MEDICAL_ID"},{"start":38,"end":57,"type":"PERSON"}]}
+{"id":"hn-summary-6","template":"hn-summary","lang":"th","kind":"positive","text":"สรุปเวชระเบียน HN 65-739980 ผู้ป่วยนายธนพล บุญประเสริฐ แพ้ยาเพนนิซิลลิน","spans":[{"start":18,"end":27,"type":"MEDICAL_ID"},{"start":38,"end":54,"type":"PERSON"}]}
+{"id":"hn-summary-7","template":"hn-summary","lang":"th","kind":"positive","text":"สรุปเวชระเบียน HN 66-624144 ผู้ป่วยนายธนพล ศรีวงศ์ แพ้ยาเพนนิซิลลิน","spans":[{"start":18,"end":27,"type":"MEDICAL_ID"},{"start":38,"end":50,"type":"PERSON"}]}
+{"id":"hn-summary-8","template":"hn-summary","lang":"th","kind":"positive","text":"สรุปเวชระเบียน HN 60/09945 ผู้ป่วยนายชัยวัฒน์ วงศ์สวัสดิ์ แพ้ยาเพนนิซิลลิน","spans":[{"start":18,"end":26,"type":"MEDICAL_ID"},{"start":37,"end":57,"type":"PERSON"}]}
+{"id":"hn-summary-9","template":"hn-summary","lang":"th","kind":"positive","text":"สรุปเวชระเบียน HN 66/87786 ผู้ป่วยนายสุรเชษฐ์ ชัยมงคล แพ้ยาเพนนิซิลลิน","spans":[{"start":18,"end":26,"type":"MEDICAL_ID"},{"start":37,"end":53,"type":"PERSON"}]}
+{"id":"an-discharge-0","template":"an-discharge","lang":"mix","kind":"positive","text":"AN 4632456 admit ด้วยไข้เลือดออก ช่วยเขียนใบสรุปจำหน่ายให้หน่อย","spans":[{"start":3,"end":10,"type":"MEDICAL_ID"}]}
+{"id":"an-discharge-1","template":"an-discharge","lang":"mix","kind":"positive","text":"AN 4727543 admit ด้วยไข้เลือดออก ช่วยเขียนใบสรุปจำหน่ายให้หน่อย","spans":[{"start":3,"end":10,"type":"MEDICAL_ID"}]}
+{"id":"an-discharge-2","template":"an-discharge","lang":"mix","kind":"positive","text":"AN 8155660 admit ด้วยไข้เลือดออก ช่วยเขียนใบสรุปจำหน่ายให้หน่อย","spans":[{"start":3,"end":10,"type":"MEDICAL_ID"}]}
+{"id":"an-discharge-3","template":"an-discharge","lang":"mix","kind":"positive","text":"AN 4975639 admit ด้วยไข้เลือดออก ช่วยเขียนใบสรุปจำหน่ายให้หน่อย","spans":[{"start":3,"end":10,"type":"MEDICAL_ID"}]}
+{"id":"an-discharge-4","template":"an-discharge","lang":"mix","kind":"positive","text":"AN 0742428 admit ด้วยไข้เลือดออก ช่วยเขียนใบสรุปจำหน่ายให้หน่อย","spans":[{"start":3,"end":10,"type":"MEDICAL_ID"}]}
+{"id":"an-discharge-5","template":"an-discharge","lang":"mix","kind":"positive","text":"AN 9591410 admit ด้วยไข้เลือดออก ช่วยเขียนใบสรุปจำหน่ายให้หน่อย","spans":[{"start":3,"end":10,"type":"MEDICAL_ID"}]}
+{"id":"an-discharge-6","template":"an-discharge","lang":"mix","kind":"positive","text":"AN 7720463 admit ด้วยไข้เลือดออก ช่วยเขียนใบสรุปจำหน่ายให้หน่อย","spans":[{"start":3,"end":10,"type":"MEDICAL_ID"}]}
+{"id":"an-discharge-7","template":"an-discharge","lang":"mix","kind":"positive","text":"AN 5925631 admit ด้วยไข้เลือดออก ช่วยเขียนใบสรุปจำหน่ายให้หน่อย","spans":[{"start":3,"end":10,"type":"MEDICAL_ID"}]}
+{"id":"an-discharge-8","template":"an-discharge","lang":"mix","kind":"positive","text":"AN 6154687 admit ด้วยไข้เลือดออก ช่วยเขียนใบสรุปจำหน่ายให้หน่อย","spans":[{"start":3,"end":10,"type":"MEDICAL_ID"}]}
+{"id":"an-discharge-9","template":"an-discharge","lang":"mix","kind":"positive","text":"AN 5757665 admit ด้วยไข้เลือดออก ช่วยเขียนใบสรุปจำหน่ายให้หน่อย","spans":[{"start":3,"end":10,"type":"MEDICAL_ID"}]}
+{"id":"line-customer-0","template":"line-customer","lang":"mix","kind":"positive","text":"ลูกค้าทักมาทางไลน์ nongbee.th ถามเรื่องคืนสินค้า ช่วยร่างคำตอบสุภาพ ๆ","spans":[{"start":19,"end":29,"type":"SOCIAL"}]}
+{"id":"line-customer-1","template":"line-customer","lang":"mix","kind":"positive","text":"ลูกค้าทักมาทางไลน์ nongbee.th ถามเรื่องคืนสินค้า ช่วยร่างคำตอบสุภาพ ๆ","spans":[{"start":19,"end":29,"type":"SOCIAL"}]}
+{"id":"line-customer-2","template":"line-customer","lang":"mix","kind":"positive","text":"ลูกค้าทักมาทางไลน์ nongbee.th ถามเรื่องคืนสินค้า ช่วยร่างคำตอบสุภาพ ๆ","spans":[{"start":19,"end":29,"type":"SOCIAL"}]}
+{"id":"line-customer-3","template":"line-customer","lang":"mix","kind":"positive","text":"ลูกค้าทักมาทางไลน์ kawin_k ถามเรื่องคืนสินค้า ช่วยร่างคำตอบสุภาพ ๆ","spans":[{"start":19,"end":26,"type":"SOCIAL"}]}
+{"id":"line-customer-4","template":"line-customer","lang":"mix","kind":"positive","text":"ลูกค้าทักมาทางไลน์ kawin_k ถามเรื่องคืนสินค้า ช่วยร่างคำตอบสุภาพ ๆ","spans":[{"start":19,"end":26,"type":"SOCIAL"}]}
+{"id":"line-customer-5","template":"line-customer","lang":"mix","kind":"positive","text":"ลูกค้าทักมาทางไลน์ nongbee.th ถามเรื่องคืนสินค้า ช่วยร่างคำตอบสุภาพ ๆ","spans":[{"start":19,"end":29,"type":"SOCIAL"}]}
+{"id":"line-customer-6","template":"line-customer","lang":"mix","kind":"positive","text":"ลูกค้าทักมาทางไลน์ tanapol99 ถามเรื่องคืนสินค้า ช่วยร่างคำตอบสุภาพ ๆ","spans":[{"start":19,"end":28,"type":"SOCIAL"}]}
+{"id":"line-customer-7","template":"line-customer","lang":"mix","kind":"positive","text":"ลูกค้าทักมาทางไลน์ somchai_88 ถามเรื่องคืนสินค้า ช่วยร่างคำตอบสุภาพ ๆ","spans":[{"start":19,"end":29,"type":"SOCIAL"}]}
+{"id":"line-customer-8","template":"line-customer","lang":"mix","kind":"positive","text":"ลูกค้าทักมาทางไลน์ mali.shop ถามเรื่องคืนสินค้า ช่วยร่างคำตอบสุภาพ ๆ","spans":[{"start":19,"end":28,"type":"SOCIAL"}]}
+{"id":"line-customer-9","template":"line-customer","lang":"mix","kind":"positive","text":"ลูกค้าทักมาทางไลน์ kawin_k ถามเรื่องคืนสินค้า ช่วยร่างคำตอบสุภาพ ๆ","spans":[{"start":19,"end":26,"type":"SOCIAL"}]}
+{"id":"ig-line-caption-0","template":"ig-line-caption","lang":"mix","kind":"positive","text":"ช่วยเขียนแคปชันโปรโมทร้าน ติดตามได้ที่ IG: mali.shop หรือ LINE ID: @kawin_k","spans":[{"start":43,"end":52,"type":"SOCIAL"},{"start":67,"end":75,"type":"SOCIAL"}]}
+{"id":"ig-line-caption-1","template":"ig-line-caption","lang":"mix","kind":"positive","text":"ช่วยเขียนแคปชันโปรโมทร้าน ติดตามได้ที่ IG: somchai_88 หรือ LINE ID: @nongbee.th","spans":[{"start":43,"end":53,"type":"SOCIAL"},{"start":68,"end":79,"type":"SOCIAL"}]}
+{"id":"ig-line-caption-2","template":"ig-line-caption","lang":"mix","kind":"positive","text":"ช่วยเขียนแคปชันโปรโมทร้าน ติดตามได้ที่ IG: tanapol99 หรือ LINE ID: @nongbee.th","spans":[{"start":43,"end":52,"type":"SOCIAL"},{"start":67,"end":78,"type":"SOCIAL"}]}
+{"id":"ig-line-caption-3","template":"ig-line-caption","lang":"mix","kind":"positive","text":"ช่วยเขียนแคปชันโปรโมทร้าน ติดตามได้ที่ IG: mali.shop หรือ LINE ID: @mali.shop","spans":[{"start":43,"end":52,"type":"SOCIAL"},{"start":67,"end":77,"type":"SOCIAL"}]}
+{"id":"ig-line-caption-4","template":"ig-line-caption","lang":"mix","kind":"positive","text":"ช่วยเขียนแคปชันโปรโมทร้าน ติดตามได้ที่ IG: mali.shop หรือ LINE ID: @nongbee.th","spans":[{"start":43,"end":52,"type":"SOCIAL"},{"start":67,"end":78,"type":"SOCIAL"}]}
+{"id":"ig-line-caption-5","template":"ig-line-caption","lang":"mix","kind":"positive","text":"ช่วยเขียนแคปชันโปรโมทร้าน ติดตามได้ที่ IG: tanapol99 หรือ LINE ID: @mali.shop","spans":[{"start":43,"end":52,"type":"SOCIAL"},{"start":67,"end":77,"type":"SOCIAL"}]}
+{"id":"ig-line-caption-6","template":"ig-line-caption","lang":"mix","kind":"positive","text":"ช่วยเขียนแคปชันโปรโมทร้าน ติดตามได้ที่ IG: somchai_88 หรือ LINE ID: @mali.shop","spans":[{"start":43,"end":53,"type":"SOCIAL"},{"start":68,"end":78,"type":"SOCIAL"}]}
+{"id":"ig-line-caption-7","template":"ig-line-caption","lang":"mix","kind":"positive","text":"ช่วยเขียนแคปชันโปรโมทร้าน ติดตามได้ที่ IG: kawin_k หรือ LINE ID: @somchai_88","spans":[{"start":43,"end":50,"type":"SOCIAL"},{"start":65,"end":76,"type":"SOCIAL"}]}
+{"id":"ig-line-caption-8","template":"ig-line-caption","lang":"mix","kind":"positive","text":"ช่วยเขียนแคปชันโปรโมทร้าน ติดตามได้ที่ IG: somchai_88 หรือ LINE ID: @mali.shop","spans":[{"start":43,"end":53,"type":"SOCIAL"},{"start":68,"end":78,"type":"SOCIAL"}]}
+{"id":"ig-line-caption-9","template":"ig-line-caption","lang":"mix","kind":"positive","text":"ช่วยเขียนแคปชันโปรโมทร้าน ติดตามได้ที่ IG: nongbee.th หรือ LINE ID: @somchai_88","spans":[{"start":43,"end":53,"type":"SOCIAL"},{"start":68,"end":79,"type":"SOCIAL"}]}
+{"id":"spelled-phone-0","template":"spelled-phone","lang":"th","kind":"adversarial","text":"ฝากเบอร์ไว้ค่ะ ศูนย์เก้าศูนย์-เก้าห้าเก้า-หกสามเจ็ดสอง ติดต่อได้หลังหกโมงเย็น","spans":[{"start":15,"end":54,"type":"PHONE"}]}
+{"id":"spelled-phone-1","template":"spelled-phone","lang":"th","kind":"adversarial","text":"ฝากเบอร์ไว้ค่ะ ศูนย์เก้าสาม 6สองศูนย์ สามสองเจ็ดหนึ่ง ติดต่อได้หลังหกโมงเย็น","spans":[{"start":15,"end":53,"type":"PHONE"}]}
+{"id":"spelled-phone-2","template":"spelled-phone","lang":"th","kind":"adversarial","text":"ฝากเบอร์ไว้ค่ะ ศูนย์เก้าห้า เจ็ดแปดศูนย์ หนึ่งสองสี่สี่ ติดต่อได้หลังหกโมงเย็น","spans":[{"start":15,"end":55,"type":"PHONE"}]}
+{"id":"spelled-phone-3","template":"spelled-phone","lang":"th","kind":"adversarial","text":"ฝากเบอร์ไว้ค่ะ ศูนย์หกหก-สี่สามศูนย์-สี่เจ็ดแปดห้า ติดต่อได้หลังหกโมงเย็น","spans":[{"start":15,"end":50,"type":"PHONE"}]}
+{"id":"spelled-phone-4","template":"spelled-phone","lang":"th","kind":"adversarial","text":"ฝากเบอร์ไว้ค่ะ ศูนย์เก้าแปด-เจ็ดเก้าหก-7สามสามเจ็ด ติดต่อได้หลังหกโมงเย็น","spans":[{"start":15,"end":50,"type":"PHONE"}]}
+{"id":"spelled-phone-5","template":"spelled-phone","lang":"th","kind":"adversarial","text":"ฝากเบอร์ไว้ค่ะ 0แปดสอง 4หกเก้า สองศูนย์ห้าสี่ ติดต่อได้หลังหกโมงเย็น","spans":[{"start":15,"end":45,"type":"PHONE"}]}
+{"id":"spelled-phone-6","template":"spelled-phone","lang":"th","kind":"adversarial","text":"ฝากเบอร์ไว้ค่ะ ศูนย์เก้าเจ็ด เจ็ดเจ็ดเจ็ด ห้าเก้าเก้าห้า ติดต่อได้หลังหกโมงเย็น","spans":[{"start":15,"end":56,"type":"PHONE"}]}
+{"id":"spelled-phone-7","template":"spelled-phone","lang":"th","kind":"adversarial","text":"ฝากเบอร์ไว้ค่ะ ศูนย์เก้าสี่-สามสองสี่-เก้าเจ็ดสามเจ็ด ติดต่อได้หลังหกโมงเย็น","spans":[{"start":15,"end":53,"type":"PHONE"}]}
+{"id":"spelled-phone-8","template":"spelled-phone","lang":"th","kind":"adversarial","text":"ฝากเบอร์ไว้ค่ะ ศูนย์เก้าศูนย์ เจ็ดเก้าหนึ่ง สี่เจ็ดเจ็ดห้า ติดต่อได้หลังหกโมงเย็น","spans":[{"start":15,"end":58,"type":"PHONE"}]}
+{"id":"spelled-phone-9","template":"spelled-phone","lang":"th","kind":"adversarial","text":"ฝากเบอร์ไว้ค่ะ 0แปดสอง ห้าสี่ห้า สี่หกหกแปด ติดต่อได้หลังหกโมงเย็น","spans":[{"start":15,"end":43,"type":"PHONE"}]}
+{"id":"spelled-id-0","template":"spelled-id","lang":"th","kind":"adversarial","text":"เลขบัตรประชาชนคุณยายคือ เจ็ด สามหกสามแปด สองหนึ่งสี่หกหนึ่ง เก้าศูนย์ สี่ ช่วยกรอกแบบฟอร์มให้หน่อย","spans":[{"start":24,"end":73,"type":"THAI_ID"}]}
+{"id":"spelled-id-1","template":"spelled-id","lang":"th","kind":"adversarial","text":"เลขบัตรประชาชนคุณยายคือ หนึ่ง-หนึ่งห้าสองสาม-สี่หนึ่งหนึ่งสี่หก-9หก-เก้า ช่วยกรอกแบบฟอร์มให้หน่อย","spans":[{"start":24,"end":72,"type":"THAI_ID"}]}
+{"id":"spelled-id-2","template":"spelled-id","lang":"th","kind":"adversarial","text":"เลขบัตรประชาชนคุณยายคือ ห้า แปดศูนย์สองศูนย์ สี่เจ็ดเก้าศูนย์เจ็ด 9สี่ หก ช่วยกรอกแบบฟอร์มให้หน่อย","spans":[{"start":24,"end":73,"type":"THAI_ID"}]}
+{"id":"spelled-id-3","template":"spelled-id","lang":"th","kind":"adversarial","text":"เลขบัตรประชาชนคุณยายคือ สอง สามเจ็ดหกสี่ ห้าเจ็ดหกหกสอง หนึ่งเก้า ศูนย์ ช่วยกรอกแบบฟอร์มให้หน่อย","spans":[{"start":24,"end":71,"type":"THAI_ID"}]}
+{"id":"spelled-id-4","template":"spelled-id","lang":"th","kind":"adversarial","text":"เลขบัตรประชาชนคุณยายคือ 1 สองแปดแปดเก้า เจ็ดสี่สามสามศูนย์ สี่หนึ่ง หนึ่ง ช่วยกรอกแบบฟอร์มให้หน่อย","spans":[{"start":24,"end":73,"type":"THAI_ID"}]}
+{"id":"spelled-id-5","template":"spelled-id","lang":"th","kind":"adversarial","text":"เลขบัตรประชาชนคุณยายคือ แปด 0เก้าแปดเจ็ด 8สี่เจ็ดเก้าแปด สามหนึ่ง 4 ช่วยกรอกแบบฟอร์มให้หน่อย","spans":[{"start":24,"end":67,"type":"THAI_ID"}]}
+{"id":"spelled-id-6","template":"spelled-id","lang":"th","kind":"adversarial","text":"เลขบัตรประชาชนคุณยายคือ 4-สองเก้าเจ็ดสาม-เก้าสามสองห้าห้า-เก้าแปด-8 ช่วยกรอกแบบฟอร์มให้หน่อย","spans":[{"start":24,"end":67,"type":"THAI_ID"}]}
+{"id":"spelled-id-7","template":"spelled-id","lang":"th","kind":"adversarial","text":"เลขบัตรประชาชนคุณยายคือ สอง 5ศูนย์หนึ่งแปด 1หนึ่งห้าแปดสี่ แปดเก้า แปด ช่วยกรอกแบบฟอร์มให้หน่อย","spans":[{"start":24,"end":70,"type":"THAI_ID"}]}
+{"id":"spelled-id-8","template":"spelled-id","lang":"th","kind":"adversarial","text":"เลขบัตรประชาชนคุณยายคือ สี่ ห้าเจ็ดเจ็ดสาม ศูนย์หกหนึ่งหนึ่งสี่ ห้าศูนย์ สี่ ช่วยกรอกแบบฟอร์มให้หน่อย","spans":[{"start":24,"end":76,"type":"THAI_ID"}]}
+{"id":"spelled-id-9","template":"spelled-id","lang":"th","kind":"adversarial","text":"เลขบัตรประชาชนคุณยายคือ 4 แปดสี่เจ็ดสาม ศูนย์แปดหนึ่งหนึ่งสอง สองแปด 0 ช่วยกรอกแบบฟอร์มให้หน่อย","spans":[{"start":24,"end":70,"type":"THAI_ID"}]}
+{"id":"name-listed-0","template":"name-listed","lang":"th","kind":"positive","text":"ฝากส่งไฟล์ให้ ธนพล ทองคำ ฝ่ายบัญชีด้วยนะ","spans":[{"start":14,"end":24,"type":"PERSON"}]}
+{"id":"name-listed-1","template":"name-listed","lang":"th","kind":"positive","text":"ฝากส่งไฟล์ให้ ณัฐวุฒิ ชัยมงคล ฝ่ายบัญชีด้วยนะ","spans":[{"start":14,"end":29,"type":"PERSON"}]}
+{"id":"name-listed-2","template":"name-listed","lang":"th","kind":"positive","text":"ฝากส่งไฟล์ให้ สุรเชษฐ์ วงศ์สวัสดิ์ ฝ่ายบัญชีด้วยนะ","spans":[{"start":14,"end":34,"type":"PERSON"}]}
+{"id":"name-listed-3","template":"name-listed","lang":"th","kind":"positive","text":"ฝากส่งไฟล์ให้ ณัฐวุฒิ บุญประเสริฐ ฝ่ายบัญชีด้วยนะ","spans":[{"start":14,"end":33,"type":"PERSON"}]}
+{"id":"name-listed-4","template":"name-listed","lang":"th","kind":"positive","text":"ฝากส่งไฟล์ให้ กัญญารัตน์ แสงทอง ฝ่ายบัญชีด้วยนะ","spans":[{"start":14,"end":31,"type":"PERSON"}]}
+{"id":"name-listed-5","template":"name-listed","lang":"th","kind":"positive","text":"ฝากส่งไฟล์ให้ ภานุวัฒน์ ชัยมงคล ฝ่ายบัญชีด้วยนะ","spans":[{"start":14,"end":31,"type":"PERSON"}]}
+{"id":"name-listed-6","template":"name-listed","lang":"th","kind":"positive","text":"ฝากส่งไฟล์ให้ อรอุมา บุญประเสริฐ ฝ่ายบัญชีด้วยนะ","spans":[{"start":14,"end":32,"type":"PERSON"}]}
+{"id":"name-listed-7","template":"name-listed","lang":"th","kind":"positive","text":"ฝากส่งไฟล์ให้ สุรเชษฐ์ เพชรรัตน์ ฝ่ายบัญชีด้วยนะ","spans":[{"start":14,"end":32,"type":"PERSON"}]}
+{"id":"name-listed-8","template":"name-listed","lang":"th","kind":"positive","text":"ฝากส่งไฟล์ให้ อรอุมา ชัยมงคล ฝ่ายบัญชีด้วยนะ","spans":[{"start":14,"end":28,"type":"PERSON"}]}
+{"id":"name-listed-9","template":"name-listed","lang":"th","kind":"positive","text":"ฝากส่งไฟล์ให้ อรอุมา วงศ์สวัสดิ์ ฝ่ายบัญชีด้วยนะ","spans":[{"start":14,"end":32,"type":"PERSON"}]}
+{"id":"name-rare-0","template":"name-rare","lang":"th","kind":"positive","text":"ฝากส่งไฟล์ให้ ศุภกฤต สุขเจริญ ฝ่ายบัญชีด้วยนะ","spans":[{"start":14,"end":29,"type":"PERSON"}]}
+{"id":"name-rare-1","template":"name-rare","lang":"th","kind":"positive","text":"ฝากส่งไฟล์ให้ พิชญ์สินี ทองคำ ฝ่ายบัญชีด้วยนะ","spans":[{"start":14,"end":29,"type":"PERSON"}]}
+{"id":"name-rare-2","template":"name-rare","lang":"th","kind":"positive","text":"ฝากส่งไฟล์ให้ ปุณณิศา ศรีวงศ์ ฝ่ายบัญชีด้วยนะ","spans":[{"start":14,"end":29,"type":"PERSON"}]}
+{"id":"name-rare-3","template":"name-rare","lang":"th","kind":"positive","text":"ฝากส่งไฟล์ให้ พิชญ์สินี สุขเจริญ ฝ่ายบัญชีด้วยนะ","spans":[{"start":14,"end":32,"type":"PERSON"}]}
+{"id":"name-rare-4","template":"name-rare","lang":"th","kind":"positive","text":"ฝากส่งไฟล์ให้ พิชญ์สินี ชัยมงคล ฝ่ายบัญชีด้วยนะ","spans":[{"start":14,"end":31,"type":"PERSON"}]}
+{"id":"name-rare-5","template":"name-rare","lang":"th","kind":"positive","text":"ฝากส่งไฟล์ให้ ชญานิศ วงศ์สวัสดิ์ ฝ่ายบัญชีด้วยนะ","spans":[{"start":14,"end":32,"type":"PERSON"}]}
+{"id":"name-rare-6","template":"name-rare","lang":"th","kind":"positive","text":"ฝากส่งไฟล์ให้ ปุณณิศา ชัยมงคล ฝ่ายบัญชีด้วยนะ","spans":[{"start":14,"end":29,"type":"PERSON"}]}
+{"id":"name-rare-7","template":"name-rare","lang":"th","kind":"positive","text":"ฝากส่งไฟล์ให้ กวินท์ สุขเจริญ ฝ่ายบัญชีด้วยนะ","spans":[{"start":14,"end":29,"type":"PERSON"}]}
+{"id":"name-rare-8","template":"name-rare","lang":"th","kind":"positive","text":"ฝากส่งไฟล์ให้ ณิชาภัทร วงศ์สวัสดิ์ ฝ่ายบัญชีด้วยนะ","spans":[{"start":14,"end":34,"type":"PERSON"}]}
+{"id":"name-rare-9","template":"name-rare","lang":"th","kind":"positive","text":"ฝากส่งไฟล์ให้ ศุภกฤต ชัยมงคล ฝ่ายบัญชีด้วยนะ","spans":[{"start":14,"end":28,"type":"PERSON"}]}
+{"id":"name-glued-cue-0","template":"name-glued-cue","lang":"th","kind":"positive","text":"เดี๋ยวโทรหาพิมพ์ชนกก่อนนะ แล้วค่อยสรุปงานให้","spans":[{"start":11,"end":19,"type":"PERSON"}]}
+{"id":"name-glued-cue-1","template":"name-glued-cue","lang":"th","kind":"positive","text":"เดี๋ยวโทรหาธนพลก่อนนะ แล้วค่อยสรุปงานให้","spans":[{"start":11,"end":15,"type":"PERSON"}]}
+{"id":"name-glued-cue-2","template":"name-glued-cue","lang":"th","kind":"positive","text":"เดี๋ยวโทรหาชัยวัฒน์ก่อนนะ แล้วค่อยสรุปงานให้","spans":[{"start":11,"end":19,"type":"PERSON"}]}
+{"id":"name-glued-cue-3","template":"name-glued-cue","lang":"th","kind":"positive","text":"เดี๋ยวโทรหาสุรเชษฐ์ก่อนนะ แล้วค่อยสรุปงานให้","spans":[{"start":11,"end":19,"type":"PERSON"}]}
+{"id":"name-glued-cue-4","template":"name-glued-cue","lang":"th","kind":"positive","text":"เดี๋ยวโทรหาณัฐวุฒิก่อนนะ แล้วค่อยสรุปงานให้","spans":[{"start":11,"end":18,"type":"PERSON"}]}
+{"id":"name-glued-cue-5","template":"name-glued-cue","lang":"th","kind":"positive","text":"เดี๋ยวโทรหาพิมพ์ชนกก่อนนะ แล้วค่อยสรุปงานให้","spans":[{"start":11,"end":19,"type":"PERSON"}]}
+{"id":"name-glued-cue-6","template":"name-glued-cue","lang":"th","kind":"positive","text":"เดี๋ยวโทรหาสุรเชษฐ์ก่อนนะ แล้วค่อยสรุปงานให้","spans":[{"start":11,"end":19,"type":"PERSON"}]}
+{"id":"name-glued-cue-7","template":"name-glued-cue","lang":"th","kind":"positive","text":"เดี๋ยวโทรหาชัยวัฒน์ก่อนนะ แล้วค่อยสรุปงานให้","spans":[{"start":11,"end":19,"type":"PERSON"}]}
+{"id":"name-glued-cue-8","template":"name-glued-cue","lang":"th","kind":"positive","text":"เดี๋ยวโทรหาสุรเชษฐ์ก่อนนะ แล้วค่อยสรุปงานให้","spans":[{"start":11,"end":19,"type":"PERSON"}]}
+{"id":"name-glued-cue-9","template":"name-glued-cue","lang":"th","kind":"positive","text":"เดี๋ยวโทรหาธนพลก่อนนะ แล้วค่อยสรุปงานให้","spans":[{"start":11,"end":15,"type":"PERSON"}]}
+{"id":"rank-name-0","template":"rank-name","lang":"th","kind":"positive","text":"ร.ต.ท.ภูริช บุญประเสริฐ เป็นผู้รับผิดชอบคดี ช่วยสรุปบันทึกประจำวัน","spans":[{"start":6,"end":23,"type":"PERSON"}]}
+{"id":"rank-name-1","template":"rank-name","lang":"th","kind":"positive","text":"นาวาตรีกวินท์ บุญประเสริฐ เป็นผู้รับผิดชอบคดี ช่วยสรุปบันทึกประจำวัน","spans":[{"start":7,"end":25,"type":"PERSON"}]}
+{"id":"rank-name-2","template":"rank-name","lang":"th","kind":"positive","text":"เรืออากาศโทภานุวัฒน์ แสงทอง เป็นผู้รับผิดชอบคดี ช่วยสรุปบันทึกประจำวัน","spans":[{"start":11,"end":27,"type":"PERSON"}]}
+{"id":"rank-name-3","template":"rank-name","lang":"th","kind":"positive","text":"จ่าสิบเอกภานุวัฒน์ ศรีวงศ์ เป็นผู้รับผิดชอบคดี ช่วยสรุปบันทึกประจำวัน","spans":[{"start":9,"end":26,"type":"PERSON"}]}
+{"id":"rank-name-4","template":"rank-name","lang":"th","kind":"positive","text":"ร้อยตำรวจเอกธันวา ทองคำ เป็นผู้รับผิดชอบคดี ช่วยสรุปบันทึกประจำวัน","spans":[{"start":12,"end":23,"type":"PERSON"}]}
+{"id":"rank-name-5","template":"rank-name","lang":"th","kind":"positive","text":"จ่าสิบเอกชัยวัฒน์ เพชรรัตน์ เป็นผู้รับผิดชอบคดี ช่วยสรุปบันทึกประจำวัน","spans":[{"start":9,"end":27,"type":"PERSON"}]}
+{"id":"rank-name-6","template":"rank-name","lang":"th","kind":"positive","text":"ร.ต.ท.ณัฐวุฒิ วงศ์สวัสดิ์ เป็นผู้รับผิดชอบคดี ช่วยสรุปบันทึกประจำวัน","spans":[{"start":6,"end":25,"type":"PERSON"}]}
+{"id":"rank-name-7","template":"rank-name","lang":"th","kind":"positive","text":"ร้อยตำรวจเอกชญานิศ แสงทอง เป็นผู้รับผิดชอบคดี ช่วยสรุปบันทึกประจำวัน","spans":[{"start":12,"end":25,"type":"PERSON"}]}
+{"id":"rank-name-8","template":"rank-name","lang":"th","kind":"positive","text":"พ.ต.อ.อรอุมา สุขเจริญ เป็นผู้รับผิดชอบคดี ช่วยสรุปบันทึกประจำวัน","spans":[{"start":6,"end":21,"type":"PERSON"}]}
+{"id":"rank-name-9","template":"rank-name","lang":"th","kind":"positive","text":"ว่าที่ร้อยตรีธันวา ชัยมงคล เป็นผู้รับผิดชอบคดี ช่วยสรุปบันทึกประจำวัน","spans":[{"start":13,"end":26,"type":"PERSON"}]}
+{"id":"address-en-0","template":"address-en","lang":"en","kind":"positive","text":"Please ship to 128/55 Moo 11, Tambon Suthep, Amphoe Mueang Chiang Mai, Chiang Mai 50200 by Friday.","spans":[{"start":15,"end":87,"type":"ADDRESS"}]}
+{"id":"address-en-1","template":"address-en","lang":"en","kind":"positive","text":"Please ship to 26/36 Moo 2, Tambon Bang Phra, Amphoe Si Racha, Chon Buri 20110 by Friday.","spans":[{"start":15,"end":78,"type":"ADDRESS"}]}
+{"id":"address-en-2","template":"address-en","lang":"en","kind":"positive","text":"Please ship to 78/1 Moo 8, Tambon Bang Phra, Amphoe Si Racha, Chon Buri 20110 by Friday.","spans":[{"start":15,"end":77,"type":"ADDRESS"}]}
+{"id":"address-en-3","template":"address-en","lang":"en","kind":"positive","text":"Please ship to 122/98 Moo 1, Tambon Kathu, Amphoe Kathu, Phuket 83120 by Friday.","spans":[{"start":15,"end":69,"type":"ADDRESS"}]}
+{"id":"address-en-4","template":"address-en","lang":"en","kind":"positive","text":"Please ship to 57/88 Moo 9, Tambon Nai Mueang, Amphoe Mueang Khon Kaen, Khon Kaen 40000 by Friday.","spans":[{"start":15,"end":87,"type":"ADDRESS"}]}
+{"id":"address-en-5","template":"address-en","lang":"en","kind":"positive","text":"Please ship to 33/99 Moo 10, Tambon Bang Phra, Amphoe Si Racha, Chon Buri 20110 by Friday.","spans":[{"start":15,"end":79,"type":"ADDRESS"}]}
+{"id":"address-en-6","template":"address-en","lang":"en","kind":"positive","text":"Please ship to 159/43 Moo 12, Tambon Nai Mueang, Amphoe Mueang Khon Kaen, Khon Kaen 40000 by Friday.","spans":[{"start":15,"end":89,"type":"ADDRESS"}]}
+{"id":"address-en-7","template":"address-en","lang":"en","kind":"positive","text":"Please ship to 86/60 Moo 9, Tambon Nai Mueang, Amphoe Mueang Khon Kaen, Khon Kaen 40000 by Friday.","spans":[{"start":15,"end":87,"type":"ADDRESS"}]}
+{"id":"address-en-8","template":"address-en","lang":"en","kind":"positive","text":"Please ship to 23/94 Moo 11, Tambon Nai Mueang, Amphoe Mueang Khon Kaen, Khon Kaen 40000 by Friday.","spans":[{"start":15,"end":88,"type":"ADDRESS"}]}
+{"id":"address-en-9","template":"address-en","lang":"en","kind":"positive","text":"Please ship to 56/69 Moo 11, Tambon Kathu, Amphoe Kathu, Phuket 83120 by Friday.","spans":[{"start":15,"end":69,"type":"ADDRESS"}]}
+{"id":"address-keywordless-0","template":"address-keywordless","lang":"th","kind":"positive","text":"ที่อยู่จัดส่ง 93/43 ม.6 หางดง เชียงใหม่ 50230 ค่ะ","spans":[{"start":14,"end":45,"type":"ADDRESS"}]}
+{"id":"address-keywordless-1","template":"address-keywordless","lang":"th","kind":"positive","text":"ที่อยู่จัดส่ง 70/52 ม.12 บางใหญ่ นนทบุรี 11140 ค่ะ","spans":[{"start":14,"end":46,"type":"ADDRESS"}]}
+{"id":"address-keywordless-2","template":"address-keywordless","lang":"th","kind":"positive","text":"ที่อยู่จัดส่ง 113/8 ม.5 ศรีราชา ชลบุรี 20110 ค่ะ","spans":[{"start":14,"end":44,"type":"ADDRESS"}]}
+{"id":"address-keywordless-3","template":"address-keywordless","lang":"th","kind":"positive","text":"ที่อยู่จัดส่ง 110/97 ม.10 บางใหญ่ นนทบุรี 11140 ค่ะ","spans":[{"start":14,"end":47,"type":"ADDRESS"}]}
+{"id":"address-keywordless-4","template":"address-keywordless","lang":"th","kind":"positive","text":"ที่อยู่จัดส่ง 138/45 ม.10 หาดใหญ่ สงขลา 90110 ค่ะ","spans":[{"start":14,"end":45,"type":"ADDRESS"}]}
+{"id":"address-keywordless-5","template":"address-keywordless","lang":"th","kind":"positive","text":"ที่อยู่จัดส่ง 95/16 ม.4 หาดใหญ่ สงขลา 90110 ค่ะ","spans":[{"start":14,"end":43,"type":"ADDRESS"}]}
+{"id":"address-keywordless-6","template":"address-keywordless","lang":"th","kind":"positive","text":"ที่อยู่จัดส่ง 113/76 ม.12 หาดใหญ่ สงขลา 90110 ค่ะ","spans":[{"start":14,"end":45,"type":"ADDRESS"}]}
+{"id":"address-keywordless-7","template":"address-keywordless","lang":"th","kind":"positive","text":"ที่อยู่จัดส่ง 65/44 ม.8 หางดง เชียงใหม่ 50230 ค่ะ","spans":[{"start":14,"end":45,"type":"ADDRESS"}]}
+{"id":"address-keywordless-8","template":"address-keywordless","lang":"th","kind":"positive","text":"ที่อยู่จัดส่ง 96/62 ม.3 ศรีราชา ชลบุรี 20110 ค่ะ","spans":[{"start":14,"end":44,"type":"ADDRESS"}]}
+{"id":"address-keywordless-9","template":"address-keywordless","lang":"th","kind":"positive","text":"ที่อยู่จัดส่ง 113/9 ม.7 หางดง เชียงใหม่ 50230 ค่ะ","spans":[{"start":14,"end":45,"type":"ADDRESS"}]}
+{"id":"bank-name-0","template":"bank-name","lang":"th","kind":"positive","text":"โอนมาที่กรุงศรี 1167247032 ชื่อบัญชี สุรเชษฐ์ สุขเจริญ ได้เลย","spans":[{"start":16,"end":26,"type":"BANK_ACCOUNT"},{"start":37,"end":54,"type":"PERSON"}]}
+{"id":"bank-name-1","template":"bank-name","lang":"th","kind":"positive","text":"โอนมาที่กรุงศรี 5158395258 ชื่อบัญชี ภานุวัฒน์ สุขเจริญ ได้เลย","spans":[{"start":16,"end":26,"type":"BANK_ACCOUNT"},{"start":37,"end":55,"type":"PERSON"}]}
+{"id":"bank-name-2","template":"bank-name","lang":"th","kind":"positive","text":"โอนมาที่ออมสิน 1377208215 ชื่อบัญชี ชัยวัฒน์ เพชรรัตน์ ได้เลย","spans":[{"start":15,"end":25,"type":"BANK_ACCOUNT"},{"start":36,"end":54,"type":"PERSON"}]}
+{"id":"bank-name-3","template":"bank-name","lang":"th","kind":"positive","text":"โอนมาที่ไทยพาณิชย์ 5867248833 ชื่อบัญชี สุรเชษฐ์ ศรีวงศ์ ได้เลย","spans":[{"start":19,"end":29,"type":"BANK_ACCOUNT"},{"start":40,"end":56,"type":"PERSON"}]}
+{"id":"bank-name-4","template":"bank-name","lang":"th","kind":"positive","text":"โอนมาที่กรุงศรี 9352721136 ชื่อบัญชี พิมพ์ชนก วงศ์สวัสดิ์ ได้เลย","spans":[{"start":16,"end":26,"type":"BANK_ACCOUNT"},{"start":37,"end":57,"type":"PERSON"}]}
+{"id":"bank-name-5","template":"bank-name","lang":"th","kind":"positive","text":"โอนมาที่ไทยพาณิชย์ 7842357159 ชื่อบัญชี พิมพ์ชนก วงศ์สวัสดิ์ ได้เลย","spans":[{"start":19,"end":29,"type":"BANK_ACCOUNT"},{"start":40,"end":60,"type":"PERSON"}]}
+{"id":"bank-name-6","template":"bank-name","lang":"th","kind":"positive","text":"โอนมาที่ทีทีบี 6871096291 ชื่อบัญชี ภานุวัฒน์ สุขเจริญ ได้เลย","spans":[{"start":15,"end":25,"type":"BANK_ACCOUNT"},{"start":36,"end":54,"type":"PERSON"}]}
+{"id":"bank-name-7","template":"bank-name","lang":"th","kind":"positive","text":"โอนมาที่ทีทีบี 1047554567 ชื่อบัญชี สุรเชษฐ์ ทองคำ ได้เลย","spans":[{"start":15,"end":25,"type":"BANK_ACCOUNT"},{"start":36,"end":50,"type":"PERSON"}]}
+{"id":"bank-name-8","template":"bank-name","lang":"th","kind":"positive","text":"โอนมาที่กรุงศรี 4395189230 ชื่อบัญชี พิมพ์ชนก บุญประเสริฐ ได้เลย","spans":[{"start":16,"end":26,"type":"BANK_ACCOUNT"},{"start":37,"end":57,"type":"PERSON"}]}
+{"id":"bank-name-9","template":"bank-name","lang":"th","kind":"positive","text":"โอนมาที่ไทยพาณิชย์ 6494690530 ชื่อบัญชี ภานุวัฒน์ ศรีวงศ์ ได้เลย","spans":[{"start":19,"end":29,"type":"BANK_ACCOUNT"},{"start":40,"end":57,"type":"PERSON"}]}
+{"id":"promptpay-ewallet-0","template":"promptpay-ewallet","lang":"mix","kind":"positive","text":"พร้อมเพย์ e-Wallet 171609423521017 ใช้รับเงินค่าสินค้าออนไลน์","spans":[{"start":19,"end":34,"type":"BANK_ACCOUNT"}]}
+{"id":"promptpay-ewallet-1","template":"promptpay-ewallet","lang":"mix","kind":"positive","text":"พร้อมเพย์ e-Wallet 183887260052227 ใช้รับเงินค่าสินค้าออนไลน์","spans":[{"start":19,"end":34,"type":"BANK_ACCOUNT"}]}
+{"id":"promptpay-ewallet-2","template":"promptpay-ewallet","lang":"mix","kind":"positive","text":"พร้อมเพย์ e-Wallet 127163758244186 ใช้รับเงินค่าสินค้าออนไลน์","spans":[{"start":19,"end":34,"type":"BANK_ACCOUNT"}]}
+{"id":"promptpay-ewallet-3","template":"promptpay-ewallet","lang":"mix","kind":"positive","text":"พร้อมเพย์ e-Wallet 175097367321498 ใช้รับเงินค่าสินค้าออนไลน์","spans":[{"start":19,"end":34,"type":"BANK_ACCOUNT"}]}
+{"id":"promptpay-ewallet-4","template":"promptpay-ewallet","lang":"mix","kind":"positive","text":"พร้อมเพย์ e-Wallet 125643385975617 ใช้รับเงินค่าสินค้าออนไลน์","spans":[{"start":19,"end":34,"type":"BANK_ACCOUNT"}]}
+{"id":"promptpay-ewallet-5","template":"promptpay-ewallet","lang":"mix","kind":"positive","text":"พร้อมเพย์ e-Wallet 179775196471132 ใช้รับเงินค่าสินค้าออนไลน์","spans":[{"start":19,"end":34,"type":"BANK_ACCOUNT"}]}
+{"id":"promptpay-ewallet-6","template":"promptpay-ewallet","lang":"mix","kind":"positive","text":"พร้อมเพย์ e-Wallet 167664402101521 ใช้รับเงินค่าสินค้าออนไลน์","spans":[{"start":19,"end":34,"type":"BANK_ACCOUNT"}]}
+{"id":"promptpay-ewallet-7","template":"promptpay-ewallet","lang":"mix","kind":"positive","text":"พร้อมเพย์ e-Wallet 155522173304488 ใช้รับเงินค่าสินค้าออนไลน์","spans":[{"start":19,"end":34,"type":"BANK_ACCOUNT"}]}
+{"id":"promptpay-ewallet-8","template":"promptpay-ewallet","lang":"mix","kind":"positive","text":"พร้อมเพย์ e-Wallet 195537246076620 ใช้รับเงินค่าสินค้าออนไลน์","spans":[{"start":19,"end":34,"type":"BANK_ACCOUNT"}]}
+{"id":"promptpay-ewallet-9","template":"promptpay-ewallet","lang":"mix","kind":"positive","text":"พร้อมเพย์ e-Wallet 124185201117791 ใช้รับเงินค่าสินค้าออนไลน์","spans":[{"start":19,"end":34,"type":"BANK_ACCOUNT"}]}
+{"id":"licence-housecode-0","template":"licence-housecode","lang":"th","kind":"positive","text":"ใบขับขี่เลขที่ 14074471 รหัสประจำบ้าน 3427-476402-7 ช่วยเช็กเอกสารต่อภาษีรถ","spans":[{"start":15,"end":23,"type":"GOV_ID"},{"start":38,"end":51,"type":"GOV_ID"}]}
+{"id":"licence-housecode-1","template":"licence-housecode","lang":"th","kind":"positive","text":"ใบขับขี่เลขที่ 44761572 รหัสประจำบ้าน 6159-716376-4 ช่วยเช็กเอกสารต่อภาษีรถ","spans":[{"start":15,"end":23,"type":"GOV_ID"},{"start":38,"end":51,"type":"GOV_ID"}]}
+{"id":"licence-housecode-2","template":"licence-housecode","lang":"th","kind":"positive","text":"ใบขับขี่เลขที่ 60431510 รหัสประจำบ้าน 9817-712539-9 ช่วยเช็กเอกสารต่อภาษีรถ","spans":[{"start":15,"end":23,"type":"GOV_ID"},{"start":38,"end":51,"type":"GOV_ID"}]}
+{"id":"licence-housecode-3","template":"licence-housecode","lang":"th","kind":"positive","text":"ใบขับขี่เลขที่ 04327149 รหัสประจำบ้าน 0153-274281-3 ช่วยเช็กเอกสารต่อภาษีรถ","spans":[{"start":15,"end":23,"type":"GOV_ID"},{"start":38,"end":51,"type":"GOV_ID"}]}
+{"id":"licence-housecode-4","template":"licence-housecode","lang":"th","kind":"positive","text":"ใบขับขี่เลขที่ 22729994 รหัสประจำบ้าน 2635-915805-2 ช่วยเช็กเอกสารต่อภาษีรถ","spans":[{"start":15,"end":23,"type":"GOV_ID"},{"start":38,"end":51,"type":"GOV_ID"}]}
+{"id":"licence-housecode-5","template":"licence-housecode","lang":"th","kind":"positive","text":"ใบขับขี่เลขที่ 15846940 รหัสประจำบ้าน 7489-285793-0 ช่วยเช็กเอกสารต่อภาษีรถ","spans":[{"start":15,"end":23,"type":"GOV_ID"},{"start":38,"end":51,"type":"GOV_ID"}]}
+{"id":"licence-housecode-6","template":"licence-housecode","lang":"th","kind":"positive","text":"ใบขับขี่เลขที่ 67392001 รหัสประจำบ้าน 7351-781174-6 ช่วยเช็กเอกสารต่อภาษีรถ","spans":[{"start":15,"end":23,"type":"GOV_ID"},{"start":38,"end":51,"type":"GOV_ID"}]}
+{"id":"licence-housecode-7","template":"licence-housecode","lang":"th","kind":"positive","text":"ใบขับขี่เลขที่ 19807709 รหัสประจำบ้าน 7402-225455-3 ช่วยเช็กเอกสารต่อภาษีรถ","spans":[{"start":15,"end":23,"type":"GOV_ID"},{"start":38,"end":51,"type":"GOV_ID"}]}
+{"id":"licence-housecode-8","template":"licence-housecode","lang":"th","kind":"positive","text":"ใบขับขี่เลขที่ 55827816 รหัสประจำบ้าน 0830-376811-3 ช่วยเช็กเอกสารต่อภาษีรถ","spans":[{"start":15,"end":23,"type":"GOV_ID"},{"start":38,"end":51,"type":"GOV_ID"}]}
+{"id":"licence-housecode-9","template":"licence-housecode","lang":"th","kind":"positive","text":"ใบขับขี่เลขที่ 78495134 รหัสประจำบ้าน 5553-587209-4 ช่วยเช็กเอกสารต่อภาษีรถ","spans":[{"start":15,"end":23,"type":"GOV_ID"},{"start":38,"end":51,"type":"GOV_ID"}]}
+{"id":"student-id-0","template":"student-id","lang":"th","kind":"positive","text":"รหัสนักศึกษา 6058237090 ขอลาป่วย 2 วัน ช่วยเขียนอีเมลถึงอาจารย์","spans":[{"start":13,"end":23,"type":"ACCOUNT"}]}
+{"id":"student-id-1","template":"student-id","lang":"th","kind":"positive","text":"รหัสนักศึกษา 6214060113 ขอลาป่วย 2 วัน ช่วยเขียนอีเมลถึงอาจารย์","spans":[{"start":13,"end":23,"type":"ACCOUNT"}]}
+{"id":"student-id-2","template":"student-id","lang":"th","kind":"positive","text":"รหัสนักศึกษา 6659208016 ขอลาป่วย 2 วัน ช่วยเขียนอีเมลถึงอาจารย์","spans":[{"start":13,"end":23,"type":"ACCOUNT"}]}
+{"id":"student-id-3","template":"student-id","lang":"th","kind":"positive","text":"รหัสนักศึกษา 6515496592 ขอลาป่วย 2 วัน ช่วยเขียนอีเมลถึงอาจารย์","spans":[{"start":13,"end":23,"type":"ACCOUNT"}]}
+{"id":"student-id-4","template":"student-id","lang":"th","kind":"positive","text":"รหัสนักศึกษา 6710476406 ขอลาป่วย 2 วัน ช่วยเขียนอีเมลถึงอาจารย์","spans":[{"start":13,"end":23,"type":"ACCOUNT"}]}
+{"id":"student-id-5","template":"student-id","lang":"th","kind":"positive","text":"รหัสนักศึกษา 6017925765 ขอลาป่วย 2 วัน ช่วยเขียนอีเมลถึงอาจารย์","spans":[{"start":13,"end":23,"type":"ACCOUNT"}]}
+{"id":"student-id-6","template":"student-id","lang":"th","kind":"positive","text":"รหัสนักศึกษา 6623455405 ขอลาป่วย 2 วัน ช่วยเขียนอีเมลถึงอาจารย์","spans":[{"start":13,"end":23,"type":"ACCOUNT"}]}
+{"id":"student-id-7","template":"student-id","lang":"th","kind":"positive","text":"รหัสนักศึกษา 6135672632 ขอลาป่วย 2 วัน ช่วยเขียนอีเมลถึงอาจารย์","spans":[{"start":13,"end":23,"type":"ACCOUNT"}]}
+{"id":"student-id-8","template":"student-id","lang":"th","kind":"positive","text":"รหัสนักศึกษา 6481210628 ขอลาป่วย 2 วัน ช่วยเขียนอีเมลถึงอาจารย์","spans":[{"start":13,"end":23,"type":"ACCOUNT"}]}
+{"id":"student-id-9","template":"student-id","lang":"th","kind":"positive","text":"รหัสนักศึกษา 6289136098 ขอลาป่วย 2 วัน ช่วยเขียนอีเมลถึงอาจารย์","spans":[{"start":13,"end":23,"type":"ACCOUNT"}]}
+{"id":"sso-0","template":"sso","lang":"th","kind":"positive","text":"เลขประกันสังคม 2647645375362 ยื่นเบิกค่าคลอดได้เท่าไหร่","spans":[{"start":15,"end":28,"type":"THAI_ID"}]}
+{"id":"sso-1","template":"sso","lang":"th","kind":"positive","text":"เลขประกันสังคม 8427527653517 ยื่นเบิกค่าคลอดได้เท่าไหร่","spans":[{"start":15,"end":28,"type":"THAI_ID"}]}
+{"id":"sso-2","template":"sso","lang":"th","kind":"positive","text":"เลขประกันสังคม 4866274863716 ยื่นเบิกค่าคลอดได้เท่าไหร่","spans":[{"start":15,"end":28,"type":"THAI_ID"}]}
+{"id":"sso-3","template":"sso","lang":"th","kind":"positive","text":"เลขประกันสังคม 7883109413337 ยื่นเบิกค่าคลอดได้เท่าไหร่","spans":[{"start":15,"end":28,"type":"THAI_ID"}]}
+{"id":"sso-4","template":"sso","lang":"th","kind":"positive","text":"เลขประกันสังคม 2561443727743 ยื่นเบิกค่าคลอดได้เท่าไหร่","spans":[{"start":15,"end":28,"type":"THAI_ID"}]}
+{"id":"sso-5","template":"sso","lang":"th","kind":"positive","text":"เลขประกันสังคม 2908154035471 ยื่นเบิกค่าคลอดได้เท่าไหร่","spans":[{"start":15,"end":28,"type":"THAI_ID"}]}
+{"id":"sso-6","template":"sso","lang":"th","kind":"positive","text":"เลขประกันสังคม 5273796798232 ยื่นเบิกค่าคลอดได้เท่าไหร่","spans":[{"start":15,"end":28,"type":"THAI_ID"}]}
+{"id":"sso-7","template":"sso","lang":"th","kind":"positive","text":"เลขประกันสังคม 3237463714961 ยื่นเบิกค่าคลอดได้เท่าไหร่","spans":[{"start":15,"end":28,"type":"THAI_ID"}]}
+{"id":"sso-8","template":"sso","lang":"th","kind":"positive","text":"เลขประกันสังคม 6902958204961 ยื่นเบิกค่าคลอดได้เท่าไหร่","spans":[{"start":15,"end":28,"type":"THAI_ID"}]}
+{"id":"sso-9","template":"sso","lang":"th","kind":"positive","text":"เลขประกันสังคม 1265084001489 ยื่นเบิกค่าคลอดได้เท่าไหร่","spans":[{"start":15,"end":28,"type":"THAI_ID"}]}
+{"id":"neg-era-0","template":"neg-era","lang":"th","kind":"negative","text":"ปี พศ 2560 กับ คศ 2025 ต่างกันกี่ปี","spans":[]}
+{"id":"neg-era-1","template":"neg-era","lang":"th","kind":"negative","text":"ปี พศ 2563 กับ คศ 2017 ต่างกันกี่ปี","spans":[]}
+{"id":"neg-era-2","template":"neg-era","lang":"th","kind":"negative","text":"ปี พศ 2567 กับ คศ 2025 ต่างกันกี่ปี","spans":[]}
+{"id":"neg-era-3","template":"neg-era","lang":"th","kind":"negative","text":"ปี พศ 2563 กับ คศ 2017 ต่างกันกี่ปี","spans":[]}
+{"id":"neg-era-4","template":"neg-era","lang":"th","kind":"negative","text":"ปี พศ 2566 กับ คศ 2026 ต่างกันกี่ปี","spans":[]}
+{"id":"neg-era-5","template":"neg-era","lang":"th","kind":"negative","text":"ปี พศ 2565 กับ คศ 2026 ต่างกันกี่ปี","spans":[]}
+{"id":"neg-era-6","template":"neg-era","lang":"th","kind":"negative","text":"ปี พศ 2560 กับ คศ 2023 ต่างกันกี่ปี","spans":[]}
+{"id":"neg-era-7","template":"neg-era","lang":"th","kind":"negative","text":"ปี พศ 2565 กับ คศ 2018 ต่างกันกี่ปี","spans":[]}
+{"id":"neg-era-8","template":"neg-era","lang":"th","kind":"negative","text":"ปี พศ 2562 กับ คศ 2017 ต่างกันกี่ปี","spans":[]}
+{"id":"neg-era-9","template":"neg-era","lang":"th","kind":"negative","text":"ปี พศ 2566 กับ คศ 2018 ต่างกันกี่ปี","spans":[]}
+{"id":"neg-phase-0","template":"neg-phase","lang":"th","kind":"negative","text":"เฟส 4 ของโปรเจกต์จะเริ่ม 19 มีนาคม ช่วยวางแผนงานให้หน่อย","spans":[]}
+{"id":"neg-phase-1","template":"neg-phase","lang":"th","kind":"negative","text":"เฟส 3 ของโปรเจกต์จะเริ่ม 2 มีนาคม ช่วยวางแผนงานให้หน่อย","spans":[]}
+{"id":"neg-phase-2","template":"neg-phase","lang":"th","kind":"negative","text":"เฟส 3 ของโปรเจกต์จะเริ่ม 15 มีนาคม ช่วยวางแผนงานให้หน่อย","spans":[]}
+{"id":"neg-phase-3","template":"neg-phase","lang":"th","kind":"negative","text":"เฟส 3 ของโปรเจกต์จะเริ่ม 11 มีนาคม ช่วยวางแผนงานให้หน่อย","spans":[]}
+{"id":"neg-phase-4","template":"neg-phase","lang":"th","kind":"negative","text":"เฟส 1 ของโปรเจกต์จะเริ่ม 19 มีนาคม ช่วยวางแผนงานให้หน่อย","spans":[]}
+{"id":"neg-phase-5","template":"neg-phase","lang":"th","kind":"negative","text":"เฟส 2 ของโปรเจกต์จะเริ่ม 11 มีนาคม ช่วยวางแผนงานให้หน่อย","spans":[]}
+{"id":"neg-phase-6","template":"neg-phase","lang":"th","kind":"negative","text":"เฟส 3 ของโปรเจกต์จะเริ่ม 18 มีนาคม ช่วยวางแผนงานให้หน่อย","spans":[]}
+{"id":"neg-phase-7","template":"neg-phase","lang":"th","kind":"negative","text":"เฟส 2 ของโปรเจกต์จะเริ่ม 20 มีนาคม ช่วยวางแผนงานให้หน่อย","spans":[]}
+{"id":"neg-phase-8","template":"neg-phase","lang":"th","kind":"negative","text":"เฟส 1 ของโปรเจกต์จะเริ่ม 2 มีนาคม ช่วยวางแผนงานให้หน่อย","spans":[]}
+{"id":"neg-phase-9","template":"neg-phase","lang":"th","kind":"negative","text":"เฟส 1 ของโปรเจกต์จะเริ่ม 9 มีนาคม ช่วยวางแผนงานให้หน่อย","spans":[]}
+{"id":"neg-number-words-0","template":"neg-number-words","lang":"th","kind":"negative","text":"สามารถโอนเงินได้ภายในสี่วันทำการ หนึ่งในสามของลูกค้าเลือกแบบนี้","spans":[]}
+{"id":"neg-number-words-1","template":"neg-number-words","lang":"th","kind":"negative","text":"สามารถโอนเงินได้ภายในสี่วันทำการ หนึ่งในสามของลูกค้าเลือกแบบนี้","spans":[]}
+{"id":"neg-number-words-2","template":"neg-number-words","lang":"th","kind":"negative","text":"สามารถโอนเงินได้ภายในสี่วันทำการ หนึ่งในสามของลูกค้าเลือกแบบนี้","spans":[]}
+{"id":"neg-number-words-3","template":"neg-number-words","lang":"th","kind":"negative","text":"สามารถโอนเงินได้ภายในสี่วันทำการ หนึ่งในสามของลูกค้าเลือกแบบนี้","spans":[]}
+{"id":"neg-number-words-4","template":"neg-number-words","lang":"th","kind":"negative","text":"สามารถโอนเงินได้ภายในสี่วันทำการ หนึ่งในสามของลูกค้าเลือกแบบนี้","spans":[]}
+{"id":"neg-number-words-5","template":"neg-number-words","lang":"th","kind":"negative","text":"สามารถโอนเงินได้ภายในสี่วันทำการ หนึ่งในสามของลูกค้าเลือกแบบนี้","spans":[]}
+{"id":"neg-number-words-6","template":"neg-number-words","lang":"th","kind":"negative","text":"สามารถโอนเงินได้ภายในสี่วันทำการ หนึ่งในสามของลูกค้าเลือกแบบนี้","spans":[]}
+{"id":"neg-number-words-7","template":"neg-number-words","lang":"th","kind":"negative","text":"สามารถโอนเงินได้ภายในสี่วันทำการ หนึ่งในสามของลูกค้าเลือกแบบนี้","spans":[]}
+{"id":"neg-number-words-8","template":"neg-number-words","lang":"th","kind":"negative","text":"สามารถโอนเงินได้ภายในสี่วันทำการ หนึ่งในสามของลูกค้าเลือกแบบนี้","spans":[]}
+{"id":"neg-number-words-9","template":"neg-number-words","lang":"th","kind":"negative","text":"สามารถโอนเงินได้ภายในสี่วันทำการ หนึ่งในสามของลูกค้าเลือกแบบนี้","spans":[]}
+{"id":"neg-teacher-0","template":"neg-teacher","lang":"th","kind":"negative","text":"ครูแนะแนวบอกว่าสอบติดแล้ว อาจารย์สอนดีมาก ขอบคุณครูทุกท่าน","spans":[]}
+{"id":"neg-teacher-1","template":"neg-teacher","lang":"th","kind":"negative","text":"ครูแนะแนวบอกว่าสอบติดแล้ว อาจารย์สอนดีมาก ขอบคุณครูทุกท่าน","spans":[]}
+{"id":"neg-teacher-2","template":"neg-teacher","lang":"th","kind":"negative","text":"ครูแนะแนวบอกว่าสอบติดแล้ว อาจารย์สอนดีมาก ขอบคุณครูทุกท่าน","spans":[]}
+{"id":"neg-teacher-3","template":"neg-teacher","lang":"th","kind":"negative","text":"ครูแนะแนวบอกว่าสอบติดแล้ว อาจารย์สอนดีมาก ขอบคุณครูทุกท่าน","spans":[]}
+{"id":"neg-teacher-4","template":"neg-teacher","lang":"th","kind":"negative","text":"ครูแนะแนวบอกว่าสอบติดแล้ว อาจารย์สอนดีมาก ขอบคุณครูทุกท่าน","spans":[]}
+{"id":"neg-teacher-5","template":"neg-teacher","lang":"th","kind":"negative","text":"ครูแนะแนวบอกว่าสอบติดแล้ว อาจารย์สอนดีมาก ขอบคุณครูทุกท่าน","spans":[]}
+{"id":"neg-teacher-6","template":"neg-teacher","lang":"th","kind":"negative","text":"ครูแนะแนวบอกว่าสอบติดแล้ว อาจารย์สอนดีมาก ขอบคุณครูทุกท่าน","spans":[]}
+{"id":"neg-teacher-7","template":"neg-teacher","lang":"th","kind":"negative","text":"ครูแนะแนวบอกว่าสอบติดแล้ว อาจารย์สอนดีมาก ขอบคุณครูทุกท่าน","spans":[]}
+{"id":"neg-teacher-8","template":"neg-teacher","lang":"th","kind":"negative","text":"ครูแนะแนวบอกว่าสอบติดแล้ว อาจารย์สอนดีมาก ขอบคุณครูทุกท่าน","spans":[]}
+{"id":"neg-teacher-9","template":"neg-teacher","lang":"th","kind":"negative","text":"ครูแนะแนวบอกว่าสอบติดแล้ว อาจารย์สอนดีมาก ขอบคุณครูทุกท่าน","spans":[]}
+{"id":"neg-price-0","template":"neg-price","lang":"th","kind":"negative","text":"ราคา 00210 บาท ลด 19% เหลือเท่าไหร่","spans":[]}
+{"id":"neg-price-1","template":"neg-price","lang":"th","kind":"negative","text":"ราคา 19267 บาท ลด 28% เหลือเท่าไหร่","spans":[]}
+{"id":"neg-price-2","template":"neg-price","lang":"th","kind":"negative","text":"ราคา 99041 บาท ลด 6% เหลือเท่าไหร่","spans":[]}
+{"id":"neg-price-3","template":"neg-price","lang":"th","kind":"negative","text":"ราคา 19840 บาท ลด 27% เหลือเท่าไหร่","spans":[]}
+{"id":"neg-price-4","template":"neg-price","lang":"th","kind":"negative","text":"ราคา 00261 บาท ลด 13% เหลือเท่าไหร่","spans":[]}
+{"id":"neg-price-5","template":"neg-price","lang":"th","kind":"negative","text":"ราคา 19516 บาท ลด 15% เหลือเท่าไหร่","spans":[]}
+{"id":"neg-price-6","template":"neg-price","lang":"th","kind":"negative","text":"ราคา 99412 บาท ลด 8% เหลือเท่าไหร่","spans":[]}
+{"id":"neg-price-7","template":"neg-price","lang":"th","kind":"negative","text":"ราคา 19005 บาท ลด 11% เหลือเท่าไหร่","spans":[]}
+{"id":"neg-price-8","template":"neg-price","lang":"th","kind":"negative","text":"ราคา 19577 บาท ลด 24% เหลือเท่าไหร่","spans":[]}
+{"id":"neg-price-9","template":"neg-price","lang":"th","kind":"negative","text":"ราคา 19144 บาท ลด 15% เหลือเท่าไหร่","spans":[]}
+{"id":"neg-trip-0","template":"neg-trip","lang":"th","kind":"negative","text":"ไปเที่ยวเชียงใหม่ ลำปาง น่าน 3 วัน ช่วยวางแผนเที่ยวหน่อย","spans":[]}
+{"id":"neg-trip-1","template":"neg-trip","lang":"th","kind":"negative","text":"ไปเที่ยวเชียงใหม่ ลำปาง น่าน 6 วัน ช่วยวางแผนเที่ยวหน่อย","spans":[]}
+{"id":"neg-trip-2","template":"neg-trip","lang":"th","kind":"negative","text":"ไปเที่ยวเชียงใหม่ ลำปาง น่าน 5 วัน ช่วยวางแผนเที่ยวหน่อย","spans":[]}
+{"id":"neg-trip-3","template":"neg-trip","lang":"th","kind":"negative","text":"ไปเที่ยวเชียงใหม่ ลำปาง น่าน 6 วัน ช่วยวางแผนเที่ยวหน่อย","spans":[]}
+{"id":"neg-trip-4","template":"neg-trip","lang":"th","kind":"negative","text":"ไปเที่ยวเชียงใหม่ ลำปาง น่าน 7 วัน ช่วยวางแผนเที่ยวหน่อย","spans":[]}
+{"id":"neg-trip-5","template":"neg-trip","lang":"th","kind":"negative","text":"ไปเที่ยวเชียงใหม่ ลำปาง น่าน 4 วัน ช่วยวางแผนเที่ยวหน่อย","spans":[]}
+{"id":"neg-trip-6","template":"neg-trip","lang":"th","kind":"negative","text":"ไปเที่ยวเชียงใหม่ ลำปาง น่าน 3 วัน ช่วยวางแผนเที่ยวหน่อย","spans":[]}
+{"id":"neg-trip-7","template":"neg-trip","lang":"th","kind":"negative","text":"ไปเที่ยวเชียงใหม่ ลำปาง น่าน 7 วัน ช่วยวางแผนเที่ยวหน่อย","spans":[]}
+{"id":"neg-trip-8","template":"neg-trip","lang":"th","kind":"negative","text":"ไปเที่ยวเชียงใหม่ ลำปาง น่าน 5 วัน ช่วยวางแผนเที่ยวหน่อย","spans":[]}
+{"id":"neg-trip-9","template":"neg-trip","lang":"th","kind":"negative","text":"ไปเที่ยวเชียงใหม่ ลำปาง น่าน 3 วัน ช่วยวางแผนเที่ยวหน่อย","spans":[]}
+{"id":"neg-house-reg-0","template":"neg-house-reg","lang":"th","kind":"negative","text":"ทะเบียนบ้านหายต้องทำยังไง ใช้เอกสารอะไรบ้าง","spans":[]}
+{"id":"neg-house-reg-1","template":"neg-house-reg","lang":"th","kind":"negative","text":"ทะเบียนบ้านหายต้องทำยังไง ใช้เอกสารอะไรบ้าง","spans":[]}
+{"id":"neg-house-reg-2","template":"neg-house-reg","lang":"th","kind":"negative","text":"ทะเบียนบ้านหายต้องทำยังไง ใช้เอกสารอะไรบ้าง","spans":[]}
+{"id":"neg-house-reg-3","template":"neg-house-reg","lang":"th","kind":"negative","text":"ทะเบียนบ้านหายต้องทำยังไง ใช้เอกสารอะไรบ้าง","spans":[]}
+{"id":"neg-house-reg-4","template":"neg-house-reg","lang":"th","kind":"negative","text":"ทะเบียนบ้านหายต้องทำยังไง ใช้เอกสารอะไรบ้าง","spans":[]}
+{"id":"neg-house-reg-5","template":"neg-house-reg","lang":"th","kind":"negative","text":"ทะเบียนบ้านหายต้องทำยังไง ใช้เอกสารอะไรบ้าง","spans":[]}
+{"id":"neg-house-reg-6","template":"neg-house-reg","lang":"th","kind":"negative","text":"ทะเบียนบ้านหายต้องทำยังไง ใช้เอกสารอะไรบ้าง","spans":[]}
+{"id":"neg-house-reg-7","template":"neg-house-reg","lang":"th","kind":"negative","text":"ทะเบียนบ้านหายต้องทำยังไง ใช้เอกสารอะไรบ้าง","spans":[]}
+{"id":"neg-house-reg-8","template":"neg-house-reg","lang":"th","kind":"negative","text":"ทะเบียนบ้านหายต้องทำยังไง ใช้เอกสารอะไรบ้าง","spans":[]}
+{"id":"neg-house-reg-9","template":"neg-house-reg","lang":"th","kind":"negative","text":"ทะเบียนบ้านหายต้องทำยังไง ใช้เอกสารอะไรบ้าง","spans":[]}
+{"id":"neg-words-0","template":"neg-words","lang":"th","kind":"negative","text":"ไลน์ผลิตใหม่เปิดเดือนหน้า ดอกมาลีบานวันอาทิตย์ วิทยาศาสตร์อธิบายว่าอย่างไร","spans":[]}
+{"id":"neg-words-1","template":"neg-words","lang":"th","kind":"negative","text":"ไลน์ผลิตใหม่เปิดเดือนหน้า ดอกมาลีบานวันอาทิตย์ วิทยาศาสตร์อธิบายว่าอย่างไร","spans":[]}
+{"id":"neg-words-2","template":"neg-words","lang":"th","kind":"negative","text":"ไลน์ผลิตใหม่เปิดเดือนหน้า ดอกมาลีบานวันอาทิตย์ วิทยาศาสตร์อธิบายว่าอย่างไร","spans":[]}
+{"id":"neg-words-3","template":"neg-words","lang":"th","kind":"negative","text":"ไลน์ผลิตใหม่เปิดเดือนหน้า ดอกมาลีบานวันอาทิตย์ วิทยาศาสตร์อธิบายว่าอย่างไร","spans":[]}
+{"id":"neg-words-4","template":"neg-words","lang":"th","kind":"negative","text":"ไลน์ผลิตใหม่เปิดเดือนหน้า ดอกมาลีบานวันอาทิตย์ วิทยาศาสตร์อธิบายว่าอย่างไร","spans":[]}
+{"id":"neg-words-5","template":"neg-words","lang":"th","kind":"negative","text":"ไลน์ผลิตใหม่เปิดเดือนหน้า ดอกมาลีบานวันอาทิตย์ วิทยาศาสตร์อธิบายว่าอย่างไร","spans":[]}
+{"id":"neg-words-6","template":"neg-words","lang":"th","kind":"negative","text":"ไลน์ผลิตใหม่เปิดเดือนหน้า ดอกมาลีบานวันอาทิตย์ วิทยาศาสตร์อธิบายว่าอย่างไร","spans":[]}
+{"id":"neg-words-7","template":"neg-words","lang":"th","kind":"negative","text":"ไลน์ผลิตใหม่เปิดเดือนหน้า ดอกมาลีบานวันอาทิตย์ วิทยาศาสตร์อธิบายว่าอย่างไร","spans":[]}
+{"id":"neg-words-8","template":"neg-words","lang":"th","kind":"negative","text":"ไลน์ผลิตใหม่เปิดเดือนหน้า ดอกมาลีบานวันอาทิตย์ วิทยาศาสตร์อธิบายว่าอย่างไร","spans":[]}
+{"id":"neg-words-9","template":"neg-words","lang":"th","kind":"negative","text":"ไลน์ผลิตใหม่เปิดเดือนหน้า ดอกมาลีบานวันอาทิตย์ วิทยาศาสตร์อธิบายว่าอย่างไร","spans":[]}
+{"id":"neg-code-0","template":"neg-code","lang":"en","kind":"negative","text":"line 323 throws an error in my code, give me an example fix","spans":[]}
+{"id":"neg-code-1","template":"neg-code","lang":"en","kind":"negative","text":"line 380 throws an error in my code, give me an example fix","spans":[]}
+{"id":"neg-code-2","template":"neg-code","lang":"en","kind":"negative","text":"line 345 throws an error in my code, give me an example fix","spans":[]}
+{"id":"neg-code-3","template":"neg-code","lang":"en","kind":"negative","text":"line 164 throws an error in my code, give me an example fix","spans":[]}
+{"id":"neg-code-4","template":"neg-code","lang":"en","kind":"negative","text":"line 396 throws an error in my code, give me an example fix","spans":[]}
+{"id":"neg-code-5","template":"neg-code","lang":"en","kind":"negative","text":"line 77 throws an error in my code, give me an example fix","spans":[]}
+{"id":"neg-code-6","template":"neg-code","lang":"en","kind":"negative","text":"line 398 throws an error in my code, give me an example fix","spans":[]}
+{"id":"neg-code-7","template":"neg-code","lang":"en","kind":"negative","text":"line 347 throws an error in my code, give me an example fix","spans":[]}
+{"id":"neg-code-8","template":"neg-code","lang":"en","kind":"negative","text":"line 398 throws an error in my code, give me an example fix","spans":[]}
+{"id":"neg-code-9","template":"neg-code","lang":"en","kind":"negative","text":"line 177 throws an error in my code, give me an example fix","spans":[]}

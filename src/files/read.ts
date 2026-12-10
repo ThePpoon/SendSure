@@ -1,0 +1,71 @@
+import { sendToBackground, type PdfTextResponse } from '../messaging/protocol';
+import { toBase64, type PdfItem } from './pdf';
+
+/**
+ * Reads the text of an attachment so it can be checked before the site gets the file.
+ * Text-like files are read here; PDFs go to the offscreen document (pdf.js). Everything else, and
+ * anything we fail to read, is reported as unread: the user is told it was not checked.
+ */
+export type FileText =
+  | { name: string; kind: 'text'; text: string }
+  | {
+      name: string;
+      kind: 'pdf';
+      text: string;
+      pages: number;
+      pageStarts: number[];
+      /** Open in the offscreen document for page previews (close with PDF_CLOSE). */
+      docId: string;
+      sizes: Array<[number, number]>;
+      items: PdfItem[];
+    }
+  | { name: string; kind: 'unread'; reason: 'type' | 'size' | 'password' | 'scanned' | 'error' };
+
+const TEXTLIKE = /\.(txt|csv|tsv|md|json|log|xml|html?|ya?ml|ini|conf|sql)$/i;
+const MAX_TEXT_BYTES = 5_000_000;
+const MAX_PDF_BYTES = 25_000_000;
+const PDF_TIMEOUT_MS = 30_000;
+
+export const isPdf = (f: File) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
+export const isTextLike = (f: File) => f.type.startsWith('text/') || f.type === 'application/json' || TEXTLIKE.test(f.name);
+
+/** Worth holding the file back for: we can actually read it. */
+export const isReadable = (f: File) => (isPdf(f) ? f.size <= MAX_PDF_BYTES : isTextLike(f) && f.size <= MAX_TEXT_BYTES);
+
+export async function readFileText(f: File): Promise<FileText> {
+  const name = f.name;
+  if (isPdf(f)) {
+    if (f.size > MAX_PDF_BYTES) return { name, kind: 'unread', reason: 'size' };
+    try {
+      const data = toBase64(new Uint8Array(await f.arrayBuffer()));
+      const r = await Promise.race([
+        sendToBackground<PdfTextResponse>({ type: 'PDF_TEXT', data }),
+        new Promise<null>((res) => setTimeout(() => res(null), PDF_TIMEOUT_MS)),
+      ]);
+      if (!r) return { name, kind: 'unread', reason: 'error' };
+      if (!r.ok) return { name, kind: 'unread', reason: r.reason === 'password' ? 'password' : 'error' };
+      if (r.scanned) {
+        void sendToBackground({ type: 'PDF_CLOSE', docId: r.docId }).catch(() => {});
+        return { name, kind: 'unread', reason: 'scanned' };
+      }
+      return { name, kind: 'pdf', text: r.text, pages: r.pages, pageStarts: r.pageStarts, docId: r.docId, sizes: r.sizes, items: r.items };
+    } catch {
+      return { name, kind: 'unread', reason: 'error' };
+    }
+  }
+  if (!isTextLike(f)) return { name, kind: 'unread', reason: 'type' };
+  if (f.size > MAX_TEXT_BYTES) return { name, kind: 'unread', reason: 'size' };
+  try {
+    return { name, kind: 'text', text: await f.text() };
+  } catch {
+    return { name, kind: 'unread', reason: 'error' };
+  }
+}
+
+export const UNREAD_REASON_TH: Record<Extract<FileText, { kind: 'unread' }>['reason'], string> = {
+  type: 'ยังตรวจไฟล์ชนิดนี้ไม่ได้ (เช่น รูปภาพ, Word, Excel)',
+  size: 'ไฟล์ใหญ่เกินกว่าจะตรวจในเครื่อง',
+  password: 'PDF มีรหัสผ่าน อ่านข้อความไม่ได้',
+  scanned: 'PDF เป็นภาพสแกน ยังไม่มีข้อความให้ตรวจ (ต้องใช้ OCR)',
+  error: 'อ่านไฟล์ไม่สำเร็จ',
+};

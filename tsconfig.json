@@ -1,0 +1,10 @@
+{
+  "extends": "./.wxt/tsconfig.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUncheckedIndexedAccess": false,
+    "types": ["chrome"]
+  },
+  "include": [".wxt/wxt.d.ts", "entrypoints", "src", "tests", "eval", "wxt.config.ts", "vitest.config.ts", "playwright.config.ts"]
+}

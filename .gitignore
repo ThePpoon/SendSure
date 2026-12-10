@@ -1,0 +1,11 @@
+node_modules
+.output
+.wxt
+public/ort
+eval/.cache
+test-results
+playwright-report
+*.log
+.profile
+public/fonts
+public/pdfjs

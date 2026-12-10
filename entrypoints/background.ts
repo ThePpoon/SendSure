@@ -1,0 +1,156 @@
+import { isAllowedModelHost, loadSettings, onSettingsChanged } from '../src/storage/settings';
+import type { BgRequest, MlScanResponse, ModelStatus, OffscreenRequest, PdfRedactResponse, PdfRenderResponse, PdfSnapResponse, PdfTextResponse } from '../src/messaging/protocol';
+
+/**
+ * Background service worker: routes messages and owns the offscreen document that hosts the ML model.
+ * MV3 service workers are killed after ~30 s idle, so the model lives in the offscreen document instead
+ * (same pattern LogosGuard and Rescriber use).
+ */
+let status: ModelStatus = { state: 'idle', progress: 0 };
+let creating: Promise<void> | null = null;
+let modelHost = '';
+
+async function ensureOffscreen(): Promise<void> {
+  const contexts = await chrome.runtime.getContexts({ contextTypes: [chrome.runtime.ContextType.OFFSCREEN_DOCUMENT] });
+  if (contexts.length > 0) return;
+  if (!creating) {
+    const wanted = (await loadSettings()).modelHost.trim();
+    // Only https mirrors, or http on this machine: anything else falls back to Hugging Face.
+    modelHost = isAllowedModelHost(wanted) ? wanted : '';
+    creating = chrome.offscreen
+      .createDocument({
+        // Offscreen documents only get chrome.runtime, so settings travel in the URL.
+        url: modelHost ? `offscreen.html?host=${encodeURIComponent(modelHost)}` : 'offscreen.html',
+        reasons: [chrome.offscreen.Reason.WORKERS],
+        justification: 'Runs the on-device privacy model (openai/privacy-filter) and reads PDF attachments, so prompts and files never leave the browser.',
+      })
+      .catch((e: unknown) => {
+        // A racing call may have created it already.
+        if (!String(e).includes('Only a single offscreen')) throw e;
+      })
+      .finally(() => {
+        creating = null;
+      });
+  }
+  await creating;
+}
+
+async function toOffscreen<T>(msg: OffscreenRequest): Promise<T> {
+  await ensureOffscreen();
+  return chrome.runtime.sendMessage(msg) as Promise<T>;
+}
+
+function updateBadge() {
+  const text = status.state === 'loading' ? `${Math.round(status.progress)}%` : status.state === 'error' ? '!' : '';
+  void chrome.action.setBadgeText({ text });
+  void chrome.action.setBadgeBackgroundColor({ color: status.state === 'error' ? '#dc2626' : '#2563eb' });
+}
+
+const hasOffscreen = async () =>
+  (await chrome.runtime.getContexts({ contextTypes: [chrome.runtime.ContextType.OFFSCREEN_DOCUMENT] })).length > 0;
+
+/** Loads the model, but only if the user wants the AI layer (no ~0.8 GB download otherwise). */
+async function warmup() {
+  if (!(await loadSettings()).useMl) return;
+  try {
+    status = await toOffscreen<ModelStatus>({ target: 'offscreen', type: 'WARMUP' });
+    updateBadge();
+  } catch (e) {
+    console.warn('[SendSure] warmup failed', e);
+  }
+}
+
+export default defineBackground(() => {
+  // Let content scripts read/write the per-conversation alias maps kept in session storage.
+  void chrome.storage.session.setAccessLevel({ accessLevel: 'TRUSTED_AND_UNTRUSTED_CONTEXTS' });
+
+  chrome.runtime.onInstalled.addListener(() => void warmup());
+  chrome.runtime.onStartup.addListener(() => void warmup());
+
+  // AI switched off: unload the model. Switched on, or the mirror changed: (re)load it.
+  onSettingsChanged((s) => {
+    void (async () => {
+      await creating;
+      const open = await chrome.runtime.getContexts({ contextTypes: [chrome.runtime.ContextType.OFFSCREEN_DOCUMENT] });
+      if (!s.useMl) {
+        // Free the model's memory. A document holding no model (only PDFs being previewed) is left alone.
+        if (open.length && status.state !== 'idle') await chrome.offscreen.closeDocument();
+        status = { state: 'idle', progress: 0 };
+        updateBadge();
+        return;
+      }
+      if (!open.length) return void warmup();
+      // Compare with the document actually running, not a variable a racing create may not have set yet.
+      const running = open[0]?.documentUrl ? (new URL(open[0].documentUrl).searchParams.get('host') ?? '') : null;
+      if (running === s.modelHost.trim() || (running === null && s.modelHost.trim() === modelHost)) return void (status.state === 'idle' && warmup());
+      if (open.length) await chrome.offscreen.closeDocument();
+      status = { state: 'idle', progress: 0 };
+      await warmup();
+    })();
+  });
+
+  chrome.runtime.onMessage.addListener((msg: BgRequest | OffscreenRequest, _sender, sendResponse) => {
+    if ('target' in msg) return false; // meant for the offscreen document
+
+    switch (msg.type) {
+      case 'MODEL_STATUS_PUSH':
+        status = msg.status;
+        updateBadge();
+        return false;
+
+      case 'MODEL_STATUS':
+        // The offscreen document is the source of truth; fall back to the cached copy. Asking for the status
+        // must not start a download the user turned off.
+        void (async () => {
+          if (!(await hasOffscreen()) && !(await loadSettings()).useMl) return sendResponse(status);
+          toOffscreen<ModelStatus>({ target: 'offscreen', type: 'STATUS' })
+          .then((s) => {
+            status = s;
+            sendResponse(s);
+          })
+          .catch(() => sendResponse(status));
+        })();
+        return true;
+
+      case 'MODEL_WARMUP':
+        void warmup().then(() => sendResponse(status));
+        return true;
+
+      case 'PDF_TEXT':
+        // Needs no model: the offscreen document only loads it when asked (WARMUP / SCAN).
+        toOffscreen<PdfTextResponse>({ target: 'offscreen', type: 'PDF_TEXT', data: msg.data })
+          .then(sendResponse)
+          .catch((e: unknown) => sendResponse({ ok: false, reason: 'error', message: String(e) } satisfies PdfTextResponse));
+        return true;
+
+      case 'PDF_RENDER':
+        toOffscreen<PdfRenderResponse>({ target: 'offscreen', type: 'PDF_RENDER', docId: msg.docId, page: msg.page, width: msg.width })
+          .then(sendResponse)
+          .catch((e: unknown) => sendResponse({ ok: false, error: String(e) } satisfies PdfRenderResponse));
+        return true;
+
+      case 'PDF_SNAP':
+        toOffscreen<PdfSnapResponse>({ target: 'offscreen', type: 'PDF_SNAP', docId: msg.docId, page: msg.page, rects: msg.rects })
+          .then(sendResponse)
+          .catch((e: unknown) => sendResponse({ ok: false, error: String(e) } satisfies PdfSnapResponse));
+        return true;
+
+      case 'PDF_REDACT':
+        toOffscreen<PdfRedactResponse>({ target: 'offscreen', type: 'PDF_REDACT', docId: msg.docId, plan: msg.plan })
+          .then(sendResponse)
+          .catch((e: unknown) => sendResponse({ ok: false, error: String(e) } satisfies PdfRedactResponse));
+        return true;
+
+      case 'PDF_CLOSE':
+        void hasOffscreen().then((open) => open && chrome.runtime.sendMessage({ target: 'offscreen', type: 'PDF_CLOSE', docId: msg.docId }).catch(() => {}));
+        return false;
+
+      case 'ML_SCAN':
+        toOffscreen<MlScanResponse>({ target: 'offscreen', type: 'SCAN', text: msg.text, threshold: msg.threshold })
+          .then(sendResponse)
+          .catch((e: unknown) => sendResponse({ ok: false, error: String(e) } satisfies MlScanResponse));
+        return true;
+    }
+    return false;
+  });
+});

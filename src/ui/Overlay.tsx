@@ -1,0 +1,798 @@
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { isLocked, labelOf } from '../core/types';
+import { Logo } from './Logo';
+import { canvasMeasure, fromBase64, rectsFor } from '../files/pdf';
+import { padBox, type ManualBox } from '../files/redactPlan';
+import { requestPdfRender, requestPdfSnap, type PdfRenderResponse } from '../messaging/protocol';
+import { ui, type FileDecision, type FileFinding, type FileReviewRequest, type ReviewRequest, type ReviewDecision } from './store';
+
+/** Design: canvas "ThaiGuard UI — minimal" (monochrome, tight type, black preview). */
+
+
+function Alert() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7.5v5.5M12 16.4v.1" />
+    </svg>
+  );
+}
+
+export function Overlay() {
+  const state = useSyncExternalStore(ui.subscribe, ui.get);
+  return (
+    <div className="tg-root">
+      {state.review && <ReviewPanel req={state.review} modelLabel={state.modelLabel} onDone={state.review.resolve} />}
+      {!state.review && state.fileReview && <FileReviewPanel req={state.fileReview} onDone={state.fileReview.resolve} />}
+      <div className="tg-toasts">
+        {state.toasts.map((t) => (
+          <div key={t.id} role="status" className={`tg-toast tg-${t.tone}`}>
+            {t.tone === 'warn' ? <Alert /> : <Logo size={18} light />}
+            <div className="tg-toast-body">
+              <div className="tg-toast-title">{t.message}</div>
+              {t.detail && <div className="tg-toast-detail">{t.detail}</div>}
+              {t.action && (
+                <button className="tg-toast-action" onClick={() => { t.action!.run(); ui.dismiss(t.id); }}>
+                  {t.action.label}
+                </button>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+      {state.peek && !state.review && <Peek peek={state.peek} />}
+      {!state.review && !state.fileReview && (state.scanning || state.pending > 0) && (
+        <div className={`tg-pill${state.scanning ? ' tg-scanning' : ''}`} role="status">
+          <span className="tg-dot" />
+          {state.scanning ? 'กำลังตรวจก่อนส่ง…' : `พบข้อมูลส่วนตัว ${state.pending} รายการ · จะถามก่อนส่ง`}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ReviewPanel({
+  req,
+  modelLabel,
+  onDone,
+}: {
+  req: ReviewRequest;
+  modelLabel: string;
+  onDone: (d: ReviewDecision) => void;
+}) {
+  const [selected, setSelected] = useState<boolean[]>(() => req.spans.map(() => true));
+  const hasSecret = req.spans.some(isLocked);
+  const count = selected.filter(Boolean).length;
+  const total = req.spans.length;
+  const allOn = count === total;
+  const confirm = () => onDone({ action: 'redact', selected, send: true });
+  const paste = req.trigger === 'paste';
+  const primaryLabel =
+    total === 0
+      ? 'ส่งข้อความนี้'
+      : paste
+        ? count > 0 ? `แทนที่ ${count} รายการแล้ววาง` : 'วางโดยไม่แทนที่'
+        : count > 0 ? `ยืนยัน แทนที่ ${count} รายการและส่ง` : 'ส่งโดยไม่แทนที่';
+  // Secrets stay selected: they can never be sent as they are.
+  const setAll = (on: boolean) => setSelected(req.spans.map((s) => on || isLocked(s)));
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onDone({ action: 'cancel' });
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [onDone]);
+
+  const preview = useMemo(() => {
+    const parts: Array<{ text: string; alias?: boolean }> = [];
+    let cursor = 0;
+    req.spans.forEach((s, i) => {
+      if (!selected[i]) return;
+      parts.push({ text: req.text.slice(cursor, s.start) });
+      parts.push({ text: `[${req.aliases[i]}]`, alias: true });
+      cursor = s.end;
+    });
+    parts.push({ text: req.text.slice(cursor) });
+    return parts;
+  }, [req, selected]);
+
+  const toggle = (i: number) =>
+    setSelected((prev) => prev.map((v, j) => (j === i ? (isLocked(req.spans[i]!) ? true : !v) : v)));
+
+  return (
+    <div className="tg-backdrop">
+      <div className="tg-panel" role="dialog" aria-modal="true" aria-label="SendSure review">
+        <div className="tg-top">
+          <div className="tg-brand">
+            <Logo size={22} />
+            <span>SendSure</span>
+          </div>
+          {modelLabel && (
+            <div className="tg-model">
+              <span className="tg-dot" />
+              {modelLabel}
+            </div>
+          )}
+        </div>
+
+        <div className="tg-head">
+          <h1 className="tg-title">{total > 0 ? `พบข้อมูลส่วนตัว ${total} รายการ` : 'AI ตรวจไม่ทัน'}</h1>
+          <p className="tg-sub">
+            {total === 0
+              ? 'กฎภาษาไทยไม่พบข้อมูลส่วนตัว แต่โมเดล AI ยังตรวจไม่เสร็จ (เช่น ชื่อภาษาอังกฤษ) ตรวจข้อความเองก่อนส่ง'
+              : paste
+                ? 'เลือกรายการที่จะแทนด้วยรหัสก่อนวาง เว็บจะไม่เห็นค่าจริงของรายการที่เลือก และจะไม่ถามซ้ำตอนส่ง'
+                : 'เลือกรายการที่จะแทนด้วยรหัสก่อนส่ง รายการที่ไม่เลือกจะส่งตามจริง และจะไม่ถามซ้ำในแชทนี้'}
+          </p>
+          {req.mlNote && <p className="tg-note">{req.mlNote}</p>}
+        </div>
+
+        {total > 0 && (
+        <label className="tg-all">
+          <input className="tg-chk" type="checkbox" checked={allOn} onChange={(e) => setAll(e.target.checked)} />
+          เลือกทั้งหมด
+          <span className="tg-all-count">
+            {count}/{total}
+          </span>
+        </label>
+        )}
+
+        <ul className="tg-list">
+          {req.spans.map((s, i) => {
+            const id = `tg-row-${i}`;
+            return (
+              <li key={i} className={`tg-row${selected[i] ? '' : ' tg-off'}`}>
+                <input
+                  id={id}
+                  className="tg-chk"
+                  type="checkbox"
+                  checked={selected[i]}
+                  disabled={isLocked(s)}
+                  onChange={() => toggle(i)}
+                />
+                <label htmlFor={id} className="tg-type">
+                  {labelOf(s)}
+                </label>
+                <span className="tg-orig">{req.text.slice(s.start, s.end)}</span>
+                <code className="tg-alias">[{req.aliases[i]}]</code>
+                <span className="tg-src" title={s.detector}>
+                  {s.source === 'ml' ? 'AI' : s.detector.startsWith('custom:') ? 'องค์กร' : s.source === 'thai' ? 'ไทย' : 'กฎ'}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+
+        <div className="tg-preview-wrap">
+          <div className="tg-label">{paste ? 'สิ่งที่จะวางลงช่องพิมพ์' : 'สิ่งที่ AI จะได้รับ'}</div>
+          <div className="tg-preview">
+            {preview.map((p, i) => (p.alias ? <mark key={i}>{p.text}</mark> : <span key={i}>{p.text}</span>))}
+          </div>
+        </div>
+
+        {hasSecret && (
+          <div className="tg-warn">
+            <Alert />
+            {req.spans.some((s) => s.type === 'SECRET') ? 'มีรหัสลับหรือ API key ส่งค่าจริงไม่ได้' : 'มีข้อมูลที่องค์กรห้ามส่ง ส่งค่าจริงไม่ได้'}
+          </div>
+        )}
+
+        <div className="tg-actions">
+          <button className="tg-btn tg-text" onClick={() => onDone({ action: 'cancel' })}>
+            {paste ? 'ไม่วาง' : 'ยกเลิก'}
+          </button>
+          <div className="tg-grow" />
+          <button className="tg-btn tg-primary" autoFocus onClick={confirm}>
+            {primaryLabel}
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <path d="M5 12h14M13 6l6 6-6 6" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** One distinct value found in a file: all its occurrences share one placeholder and one checkbox. */
+interface FileGroup {
+  alias: string;
+  label: string;
+  value: string;
+  spans: number[];
+  locked: boolean;
+  page?: number;
+  before: string;
+  after: string;
+}
+
+const PREVIEW_CHARS = 8000;
+const flat = (t: string) => t.replace(/\s+/g, ' ');
+
+function groupsOf(f: FileFinding): FileGroup[] {
+  const byAlias = new Map<string, FileGroup>();
+  f.spans.forEach((sp, k) => {
+    const alias = f.aliases[k]!;
+    const g = byAlias.get(alias);
+    if (g) {
+      g.spans.push(k);
+      g.locked ||= isLocked(sp);
+      return;
+    }
+    const page = f.pageStarts ? f.pageStarts.filter((p) => p <= sp.start).length : undefined;
+    const before = flat(f.text.slice(Math.max(0, sp.start - 40), sp.start));
+    const after = flat(f.text.slice(sp.end, sp.end + 40));
+    byAlias.set(alias, {
+      alias,
+      label: labelOf(sp),
+      value: f.text.slice(sp.start, sp.end),
+      spans: [k],
+      locked: isLocked(sp),
+      page,
+      before: (sp.start > 40 ? '…' : '') + before.trimStart(),
+      after: after.trimEnd() + (sp.end + 40 < f.text.length ? '…' : ''),
+    });
+  });
+  return [...byAlias.values()];
+}
+
+/**
+ * Attachments held back before the site gets them: every distinct value found, where it is (page and the
+ * text around it), a tick to replace it or not, and the text that would be pasted instead of the file.
+ */
+function FileReviewPanel({ req, onDone }: { req: FileReviewRequest; onDone: (d: FileDecision) => void }) {
+  const groups = useMemo(() => req.files.map(groupsOf), [req]);
+  const [on, setOn] = useState<boolean[][]>(() => groups.map((gs) => gs.map(() => true)));
+  const [showText, setShowText] = useState(false);
+  /** Boxes the user drew on PDF pages, per file. */
+  const [manual, setManual] = useState<ManualBox[][]>(() => req.files.map(() => []));
+  const drawn = manual.reduce((n, m) => n + m.length, 0);
+  // Which file's pages are shown, and which finding is highlighted (clicked in the list or on the page).
+  const [view, setView] = useState(() => req.files.findIndex((f) => f.pdf && f.spans.length));
+  const [focus, setFocus] = useState<{ fi: number; gi: number } | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const flagged = req.files.filter((f) => f.spans.length > 0);
+  const viewer = view >= 0 ? req.files[view] : undefined;
+  const pick = (fi: number, gi: number, fromPage = false) => {
+    if (req.files[fi]?.pdf) setView(fi);
+    setFocus({ fi, gi });
+    if (fromPage) listRef.current?.querySelector(`[data-g="${fi}-${gi}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  };
+  const allFlagged = flagged.length === req.files.length;
+  const locked = groups.some((gs) => gs.some((g) => g.locked));
+  const distinct = groups.reduce((n, gs) => n + gs.length, 0);
+  const chosen = on.reduce((n, row) => n + row.filter(Boolean).length, 0);
+  const allOn = chosen === distinct;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onDone({ action: 'drop' });
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [onDone]);
+
+  const toggle = (fi: number, gi: number) =>
+    setOn((prev) => prev.map((row, a) => (a !== fi ? row : row.map((v, b) => (b === gi ? groups[fi]![gi]!.locked || !v : v)))));
+  const setAll = (v: boolean) => setOn(groups.map((gs) => gs.map((g) => v || g.locked)));
+
+  /** Per file, per span: replace it? (from the per-value ticks) */
+  const selected = () =>
+    req.files.map((f, fi) => {
+      const sel = f.spans.map(() => true);
+      groups[fi]!.forEach((g, gi) => g.spans.forEach((k) => (sel[k] = on[fi]![gi]!)));
+      return sel;
+    });
+
+  // What would be pasted: each flagged file's text with the ticked values as placeholders.
+  const pasted = useMemo(() => {
+    const parts: Array<{ text: string; alias?: boolean }> = [];
+    let budget = PREVIEW_CHARS;
+    req.files.forEach((f, fi) => {
+      if (!f.spans.length || budget <= 0) return;
+      const tick = new Map<number, boolean>();
+      groups[fi]!.forEach((g, gi) => g.spans.forEach((k) => tick.set(k, on[fi]![gi]!)));
+      parts.push({ text: `${parts.length ? '\n\n' : ''}[ไฟล์ ${f.name}]\n` });
+      let cursor = 0;
+      f.spans.forEach((sp, k) => {
+        if (!tick.get(k) || budget <= 0) return;
+        const chunk = f.text.slice(cursor, sp.start).slice(0, budget);
+        parts.push({ text: chunk });
+        budget -= chunk.length;
+        if (budget <= 0) return;
+        parts.push({ text: `[${f.aliases[k]}]`, alias: true });
+        cursor = sp.end;
+      });
+      if (budget > 0) {
+        const rest = f.text.slice(cursor).slice(0, budget);
+        parts.push({ text: rest });
+        budget -= rest.length;
+      }
+    });
+    const total = req.files.reduce((n, f) => n + (f.spans.length ? f.text.length : 0), 0);
+    if (total > PREVIEW_CHARS) parts.push({ text: `\n… (แสดง ${PREVIEW_CHARS.toLocaleString()} จาก ${total.toLocaleString()} ตัวอักษร)` });
+    return parts;
+  }, [req, groups, on]);
+
+  return (
+    <div className="tg-backdrop">
+      <div className={`tg-panel tg-files${viewer ? ' tg-wide' : ''}`} role="dialog" aria-modal="true" aria-label="SendSure file review">
+        <div className="tg-top">
+          <div className="tg-brand">
+            <Logo size={22} />
+            <span>SendSure</span>
+          </div>
+          <div className="tg-model">ตรวจในเครื่อง · เว็บยังไม่ได้รับไฟล์</div>
+        </div>
+        <div className="tg-head">
+          <h1 className="tg-title">พบข้อมูลส่วนตัวในไฟล์แนบ {distinct} รายการ</h1>
+          <p className="tg-sub">
+            SendSure กักไฟล์ไว้ก่อน เว็บจะได้รับไฟล์ก็ต่อเมื่อคุณเลือก "ปิดข้อมูลแล้วแนบ" จะแนบไฟล์ชนิดเดิม
+            ที่รายการที่เลือกถูกลบออกจริงและแทนด้วยรหัส (ไม่ใช่แค่วาดแถบทับ)
+          </p>
+        </div>
+
+        {distinct > 1 && (
+          <label className="tg-all">
+            <input className="tg-chk" type="checkbox" checked={allOn} onChange={(e) => setAll(e.target.checked)} />
+            เลือกทั้งหมด
+            <span className="tg-all-count">
+              {chosen}/{distinct}
+            </span>
+          </label>
+        )}
+
+        <div className={`tg-fbody${viewer ? ' tg-split' : ''}`}>
+        <div className="tg-col" ref={listRef}>
+        <div className="tg-file-scroll">
+          {req.files.map((f, fi) => (
+            <section key={fi} className="tg-file">
+              <div className="tg-file-head">
+                <span className="tg-file-name">{f.name}</span>
+                <span className="tg-file-meta">
+                  {f.kind === 'unread'
+                    ? 'ตรวจไม่ได้'
+                    : f.spans.length
+                      ? `${groups[fi]!.length} รายการ · ${f.spans.length} ตำแหน่ง`
+                      : 'ไม่พบข้อมูลส่วนตัว'}
+                  {f.kind === 'pdf' && f.pages ? ` · PDF ${f.pages} หน้า` : ''}
+                </span>
+              </div>
+              {f.note && <div className="tg-file-sum">{f.note}</div>}
+              {groups[fi]!.length > 0 && (
+                <ul className="tg-list tg-flist">
+                  {groups[fi]!.map((g, gi) => {
+                    const id = `tg-f-${fi}-${gi}`;
+                    return (
+                      <li
+                        key={g.alias}
+                        data-g={`${fi}-${gi}`}
+                        className={`tg-frow${on[fi]![gi] ? '' : ' tg-off'}${focus?.fi === fi && focus.gi === gi ? ' tg-focus' : ''}`}
+                        onClick={() => pick(fi, gi)}
+                      >
+                        <input id={id} className="tg-chk" type="checkbox" checked={on[fi]![gi]} disabled={g.locked} onChange={() => toggle(fi, gi)} />
+                        <label htmlFor={id} className="tg-type">
+                          {g.label}
+                        </label>
+                        <div className="tg-fval">
+                          <span className="tg-orig">{g.value}</span>
+                          <span className="tg-ctx">
+                            {g.before}
+                            <mark>{flat(g.value)}</mark>
+                            {g.after}
+                          </span>
+                        </div>
+                        <div className="tg-fside">
+                          <code className="tg-alias">[{g.alias}]</code>
+                          <span className="tg-src">
+                            {[g.page ? `หน้า ${g.page}` : '', g.spans.length > 1 ? `×${g.spans.length}` : ''].filter(Boolean).join(' · ')}
+                          </span>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+          ))}
+        </div>
+
+        {(
+          <div className="tg-preview-wrap">
+            <button className="tg-fold" onClick={() => setShowText((v) => !v)} aria-expanded={showText}>
+              {showText ? '▾' : '▸'} ข้อความที่ AI จะอ่านได้
+            </button>
+            {showText && (
+              <div className="tg-preview tg-fpreview">
+                {pasted.map((p, i) => (p.alias ? <mark key={i}>{p.text}</mark> : <span key={i}>{p.text}</span>))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {locked && (
+          <div className="tg-warn">
+            <Alert />
+            มีรหัสลับหรือข้อมูลที่องค์กรห้ามส่ง แนบไฟล์ตามเดิมไม่ได้
+          </div>
+        )}
+        </div>
+        {viewer && (
+          <div className="tg-col tg-col-pdf">
+            <PdfPreview
+              key={view}
+              f={viewer}
+              groups={groups[view]!}
+              on={on[view]!}
+              focus={focus?.fi === view ? focus.gi : null}
+              onPick={(gi) => pick(view, gi, true)}
+              manual={manual[view] ?? []}
+              onManual={(boxes) => setManual((m) => m.map((x, i) => (i === view ? boxes : x)))}
+            />
+          </div>
+        )}
+        </div>
+        <div className="tg-actions">
+          <div className="tg-minor">
+            <button className="tg-btn tg-text" onClick={() => onDone({ action: 'attach' })} disabled={locked}>
+              แนบตามเดิม
+            </button>
+            {req.canPaste && (
+              <button className="tg-btn tg-text" onClick={() => onDone({ action: 'text', selected: selected() })}>
+                วางเป็นข้อความแทน
+              </button>
+            )}
+          </div>
+          <div className="tg-grow" />
+          <button className="tg-btn tg-ghost" onClick={() => onDone({ action: 'drop' })}>
+            {allFlagged ? 'ไม่แนบไฟล์' : 'ไม่แนบไฟล์ที่มีข้อมูล'}
+          </button>
+          {(
+            <button className="tg-btn tg-primary" autoFocus onClick={() => onDone({ action: 'file', selected: selected(), manual })} disabled={chosen + drawn === 0}>
+              {`ปิด ${chosen + drawn} รายการแล้วแนบไฟล์`}
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                <path d="M5 12h14M13 6l6 6-6 6" />
+              </svg>
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const ZOOMS = [1, 1.5, 2, 3];
+/** Page images kept per open PDF (compressed, ~100–400 KB each). */
+const PAGE_CACHE = 30;
+
+/**
+ * A page of the PDF as it looks, with a box over every finding: solid black with its placeholder where the
+ * value will be replaced, dashed where it will be sent as is. Rendered by pdf.js in the offscreen page and
+ * drawn on a canvas inside our closed shadow root, so the page's scripts never see it.
+ *
+ * Sharp: rendered for the size actually shown × screen density × 1.5. Smooth: pages are cached, the next
+ * page and the pages with findings are fetched ahead, and the old page stays up until the new one is ready.
+ */
+function PdfPreview({
+  f,
+  groups,
+  on,
+  focus,
+  onPick,
+  manual,
+  onManual,
+}: {
+  f: FileFinding;
+  groups: FileGroup[];
+  on: boolean[];
+  focus: number | null;
+  onPick: (gi: number) => void;
+  manual: ManualBox[];
+  onManual: (boxes: ManualBox[]) => void;
+}) {
+  const pdf = f.pdf!;
+  const boxes = useMemo(
+    () => {
+      const measure = canvasMeasure();
+      return groups.map((g) => g.spans.flatMap((k) => rectsFor(pdf.items, f.spans[k]!.start, f.spans[k]!.end, f.text, measure)));
+    },
+    [groups, pdf, f],
+  );
+  const pagesWith = useMemo(() => [...new Set(boxes.flat().map((r) => r.p))].sort((a, b) => a - b), [boxes]);
+  const last = pdf.sizes.length - 1;
+  const [page, setPage] = useState(() => pagesWith[0] ?? 0);
+  /** The page whose image is on the canvas (boxes follow it, so they never sit on the wrong page). */
+  const [shown, setShown] = useState<number | null>(null);
+  const [state, setState] = useState<'loading' | 'ok' | 'error'>('loading');
+  const [why, setWhy] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  const [zoom, setZoom] = useState(1);
+  const [stageW, setStageW] = useState(0);
+  const stage = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const focusBox = useRef<HTMLDivElement>(null);
+  const images = useRef(new Map<string, Promise<Blob>>());
+
+  // Width the page is shown at, in CSS pixels (bucketed so small resizes don't re-render).
+  useEffect(() => {
+    const el = stage.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setStageW(Math.max(200, Math.round((el.clientWidth - 28) / 50) * 50)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const pixels = Math.min(3600, Math.round((stageW * zoom * Math.max(1, window.devicePixelRatio || 1) * 1.5) / 100) * 100);
+
+  const image = (p: number, w: number): Promise<Blob> => {
+    const key = `${p}@${w}`;
+    const cache = images.current;
+    let hit = cache.get(key);
+    if (!hit) {
+      hit = Promise.race([
+        requestPdfRender(pdf.docId, p, w),
+        new Promise<PdfRenderResponse>((res) => setTimeout(() => res({ ok: false, error: 'timeout' }), 20_000)),
+      ]).then((r) => {
+        if (!r?.ok) throw new Error(r?.error ?? 'error');
+        return new Blob([fromBase64(r.data)], { type: r.mime || 'image/webp' });
+      });
+      hit.catch(() => cache.delete(key)); // failed renders are retried next time
+      cache.set(key, hit);
+      while (cache.size > PAGE_CACHE) cache.delete(cache.keys().next().value!);
+    }
+    return hit;
+  };
+
+  useEffect(() => {
+    if (!stageW) return;
+    let alive = true;
+    setState('loading');
+    setWhy('');
+    image(page, pixels)
+      .then(async (blob) => {
+        const bmp = await createImageBitmap(blob);
+        const c = canvas.current;
+        if (!alive || !c) return bmp.close();
+        c.width = bmp.width;
+        c.height = bmp.height;
+        c.getContext('2d', { alpha: false })!.drawImage(bmp, 0, 0);
+        bmp.close();
+        setShown(page);
+        setState('ok');
+        // Fetch ahead, one at a time: the next and previous pages, then every page with findings.
+        for (const q of [page + 1, page - 1, ...pagesWith]) {
+          if (!alive) break;
+          if (q >= 0 && q <= last && q !== page) await image(q, pixels).catch(() => {});
+        }
+      })
+      .catch((e: unknown) => {
+        if (!alive) return;
+        const m = String((e as Error)?.message ?? e);
+        setWhy(m === 'closed' ? 'ไฟล์ถูกปิดไปแล้ว ลองแนบใหม่' : m === 'timeout' ? 'ใช้เวลานานเกินไป' : `pdf.js: ${m.slice(0, 80)}`);
+        setState('error');
+      });
+    return () => {
+      alive = false;
+    };
+  }, [pdf.docId, page, pixels, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (focus === null) return;
+    const first = boxes[focus]?.[0];
+    if (first) setPage(first.p);
+  }, [focus, boxes]);
+
+  useEffect(() => {
+    focusBox.current?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
+  }, [focus, shown]);
+
+  // ← / → turn pages (not while typing).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.composedPath()[0];
+      if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement) return;
+      if (e.key === 'ArrowRight') setPage((p) => Math.min(last, p + 1));
+      else if (e.key === 'ArrowLeft') setPage((p) => Math.max(0, p - 1));
+      else return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [last]);
+
+  const at = shown ?? page;
+  const [pw, ph] = pdf.sizes[at] ?? [595, 842];
+  const pct = (v: number, of: number) => `${(v / of) * 100}%`;
+
+  // Boxes as they will be burned in: padded and grown to whole words on the rendered page (snap.ts), asked
+  // of the offscreen document per page. Until they arrive, the padded estimate.
+  const onPage = useMemo(() => groups.flatMap((g, gi) => boxes[gi]!.filter((r) => r.p === at).map((r, j) => ({ gi, j, r }))), [groups, boxes, at]);
+  const [snapped, setSnapped] = useState<Record<number, Array<{ x: number; y: number; w: number; h: number }>>>({});
+  useEffect(() => {
+    if (snapped[at] || !onPage.length) return;
+    let alive = true;
+    void requestPdfSnap(pdf.docId, at, onPage.map((o) => o.r))
+      .then((r) => alive && r.ok && setSnapped((m) => ({ ...m, [at]: r.boxes })))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [at, onPage]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // "ปิดเพิ่มเอง": drag a box over anything the detectors missed.
+  const [drawing, setDrawing] = useState(false);
+  const [drag, setDrag] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+  const pageEl = useRef<HTMLDivElement>(null);
+  const toPage = (e: { clientX: number; clientY: number }) => {
+    const b = pageEl.current!.getBoundingClientRect();
+    return { x: ((e.clientX - b.left) / b.width) * pw, y: ((e.clientY - b.top) / b.height) * ph };
+  };
+  const down = (e: React.PointerEvent) => {
+    if (!drawing || e.button !== 0) return;
+    e.preventDefault();
+    (e.target as Element).setPointerCapture?.(e.pointerId);
+    const p = toPage(e);
+    setDrag({ x0: p.x, y0: p.y, x1: p.x, y1: p.y });
+  };
+  const move = (e: React.PointerEvent) => {
+    if (!drag) return;
+    const p = toPage(e);
+    setDrag({ ...drag, x1: p.x, y1: p.y });
+  };
+  const up = () => {
+    if (!drag) return;
+    const box = { p: at, x: Math.min(drag.x0, drag.x1), y: Math.min(drag.y0, drag.y1), w: Math.abs(drag.x1 - drag.x0), h: Math.abs(drag.y1 - drag.y0) };
+    setDrag(null);
+    if (box.w > 4 && box.h > 3) onManual([...manual, box]);
+  };
+  const zi = ZOOMS.indexOf(zoom);
+
+  return (
+    <div className="tg-pdf">
+      <div className="tg-pdf-bar">
+        <span className="tg-pdf-name">{f.name}</span>
+        <div className="tg-grow" />
+        <button className="tg-pg" onClick={() => setZoom(ZOOMS[Math.max(0, zi - 1)]!)} disabled={zi <= 0} aria-label="ย่อ">
+          −
+        </button>
+        <span className="tg-pdf-num tg-pdf-zoom">{Math.round(zoom * 100)}%</span>
+        <button className="tg-pg" onClick={() => setZoom(ZOOMS[Math.min(ZOOMS.length - 1, zi + 1)]!)} disabled={zi >= ZOOMS.length - 1} aria-label="ขยาย">
+          +
+        </button>
+        <span className="tg-pdf-sep" />
+        <button className={`tg-draw${drawing ? ' on' : ''}`} onClick={() => setDrawing((v) => !v)} aria-pressed={drawing}>
+          {drawing ? 'เสร็จ' : '+ ปิดเพิ่มเอง'}
+        </button>
+        <span className="tg-pdf-sep" />
+        <button className="tg-pg" onClick={() => setPage((p) => Math.max(0, p - 1))} disabled={page === 0} aria-label="หน้าก่อน">
+          ‹
+        </button>
+        <span className="tg-pdf-num tg-pdf-pages">
+          หน้า {page + 1} / {pdf.sizes.length}
+        </span>
+        <button className="tg-pg" onClick={() => setPage((p) => Math.min(last, p + 1))} disabled={page === last} aria-label="หน้าถัดไป">
+          ›
+        </button>
+      </div>
+      {pagesWith.length > 1 && (
+        <div className="tg-pdf-jump">
+          หน้าที่พบข้อมูล
+          {pagesWith.slice(0, 24).map((p) => (
+            <button key={p} className={p === page ? 'on' : ''} onClick={() => setPage(p)}>
+              {p + 1}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="tg-pdf-stage" ref={stage}>
+        <div
+          ref={pageEl}
+          className={`tg-pdf-page${drawing ? ' tg-drawing' : ''}`}
+          style={{ aspectRatio: `${pw} / ${ph}`, width: `${zoom * 100}%` }}
+          onPointerDown={down}
+          onPointerMove={move}
+          onPointerUp={up}
+          onPointerCancel={() => setDrag(null)}
+        >
+          <canvas ref={canvas} className="tg-pdf-canvas" />
+          {shown === null && state === 'loading' && <div className="tg-pdf-msg">กำลังแสดงหน้า…</div>}
+          {state === 'error' && (
+            <div className="tg-pdf-msg">
+              <div>
+                แสดงภาพหน้า {page + 1} ไม่ได้{why ? ` (${why})` : ''}
+                <br />
+                ตำแหน่งที่พบยังแสดงอยู่ และรายการใช้ได้ตามปกติ
+                <br />
+                <button className="tg-pg-retry" onClick={() => setAttempt((n) => n + 1)}>
+                  ลองอีกครั้ง
+                </button>
+              </div>
+            </div>
+          )}
+          {state !== 'error' &&
+            onPage.map(({ gi, j, r }, k) => {
+              const g = groups[gi]!;
+              const b = snapped[at]?.[k] ?? padBox(r);
+              return (
+                <div
+                  key={`${gi}-${j}`}
+                  ref={gi === focus && j === 0 ? focusBox : undefined}
+                  className={`tg-box${on[gi] ? ' tg-box-on' : ''}${gi === focus ? ' tg-box-focus' : ''}`}
+                  style={{ left: pct(b.x, pw), top: pct(b.y, ph), width: pct(b.w, pw), height: pct(b.h, ph) }}
+                  title={`${g.label}: ${on[gi] ? `แทนด้วย [${g.alias}]` : 'ส่งตามจริง'}`}
+                  onClick={() => !drawing && onPick(gi)}
+                >
+                  {on[gi] && <span>{g.alias}</span>}
+                </div>
+              );
+            })}
+          {manual
+            .map((m, i) => ({ m, i }))
+            .filter(({ m }) => m.p === at)
+            .map(({ m, i }) => (
+              <div key={`m${i}`} className="tg-box tg-box-on tg-box-manual" style={{ left: pct(m.x, pw), top: pct(m.y, ph), width: pct(m.w, pw), height: pct(m.h, ph) }} title="ปิดเอง">
+                <button
+                  className="tg-box-x"
+                  aria-label="เอากรอบนี้ออก"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onManual(manual.filter((_, k) => k !== i));
+                  }}
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          {drag && (
+            <div
+              className="tg-box tg-box-drag"
+              style={{
+                left: pct(Math.min(drag.x0, drag.x1), pw),
+                top: pct(Math.min(drag.y0, drag.y1), ph),
+                width: pct(Math.abs(drag.x1 - drag.x0), pw),
+                height: pct(Math.abs(drag.y1 - drag.y0), ph),
+              }}
+            />
+          )}
+        </div>
+        {shown !== null && shown !== page && state === 'loading' && <div className="tg-pdf-loading">กำลังโหลดหน้า {page + 1}…</div>}
+      </div>
+      <div className="tg-pdf-legend">
+        <span className="tg-key tg-key-on" /> แทนด้วยรหัส (AI ไม่เห็นค่าจริง)
+        <span className="tg-key" /> ส่งตามจริง
+        <span className="tg-grow" />
+        {drawing && <span className="tg-draw-hint">ลากบนหน้าเพื่อปิดส่วนที่ระบบไม่เจอ</span>}
+        <span>← → เปลี่ยนหน้า</span>
+      </div>
+    </div>
+  );
+}
+
+/** The real value behind a placeholder, shown only here (closed shadow root), never written into the page. */
+function Peek({ peek }: { peek: NonNullable<ReturnType<typeof ui.get>['peek']> }) {
+  const [copied, setCopied] = useState(false);
+  const x = Math.min(peek.x, window.innerWidth - 280);
+  return (
+    <div
+      className="tg-peek"
+      role="tooltip"
+      style={{ left: Math.max(8, x), top: peek.y + 6 }}
+      onMouseEnter={() => ui.set({ peekHold: true })}
+      onMouseLeave={() => ui.set({ peekHold: false, peek: null })}
+    >
+      <code className="tg-peek-alias">[{peek.alias}]</code>
+      <span className="tg-peek-value">{peek.value}</span>
+      <button
+        className="tg-peek-copy"
+        onClick={() => {
+          void navigator.clipboard.writeText(peek.value).then(() => setCopied(true));
+        }}
+      >
+        {copied ? 'คัดลอกแล้ว' : 'คัดลอก'}
+      </button>
+    </div>
+  );
+}

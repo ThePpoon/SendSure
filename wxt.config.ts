@@ -1,0 +1,41 @@
+import react from '@vitejs/plugin-react';
+import { defineConfig } from 'wxt';
+
+// https://wxt.dev/api/config.html
+export default defineConfig({
+  vite: () => ({ plugins: [react()] }),
+  // Chrome 137+ ignores --load-extension in branded builds, so we don't auto-launch a browser.
+  // Load .output/chrome-mv3-dev via chrome://extensions → "Load unpacked" (HMR still works).
+  webExt: { disabled: true },
+  manifest: {
+    name: 'SendSure — AI Privacy Shield',
+    description:
+      'ปิดบังข้อมูลส่วนตัว (ไทย/อังกฤษ) ก่อนส่งเข้า ChatGPT, Claude, Gemini — ทำงานในเครื่องทั้งหมด',
+    permissions: ['storage', 'offscreen'],
+    host_permissions: [
+      'https://chatgpt.com/*',
+      'https://chat.openai.com/*',
+      'https://claude.ai/*',
+      'https://gemini.google.com/*',
+      // model weights are downloaded once from Hugging Face, then cached
+      'https://huggingface.co/*',
+      'https://*.huggingface.co/*',
+      'https://*.hf.co/*',
+    ],
+    content_security_policy: {
+      // ONNX Runtime Web needs WebAssembly compilation; all scripts stay local.
+      extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'",
+    },
+    action: { default_title: 'SendSure' },
+    // Organisation rules pushed by Chrome enterprise policy (chrome.storage.managed). See README, "องค์กร".
+    storage: { managed_schema: 'managed_schema.json' },
+    // UI fonts (Inter Tight + Anuphan) for the overlay, served from the extension instead of the network.
+    web_accessible_resources: [
+      {
+        resources: ['fonts/*.woff2'],
+        matches: ['https://chatgpt.com/*', 'https://chat.openai.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*'],
+        use_dynamic_url: true,
+      },
+    ],
+  },
+});

@@ -1,0 +1,674 @@
+import { test as base, expect, chromium, type BrowserContext, type Page } from '@playwright/test';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { PDFDocument } from 'pdf-lib';
+import fontkit from '@pdf-lib/fontkit';
+import { readPdf } from '../../src/files/pdf';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+/**
+ * Loads the E2E build of the extension (.output/chrome-mv3-e2e: identical to production except that its shadow
+ * root is open, so Playwright can reach inside) into Playwright's Chromium and runs it against a mock
+ * chatgpt.com page. Hugging Face is resolved to nowhere so the ML model never downloads here: these tests
+ * check the rule layers and the page integration, which must work without the model.
+ */
+const EXT = resolve('.output/chrome-mv3-e2e');
+const MOCK = readFileSync(resolve('tests/e2e/mock-chatgpt.html'), 'utf8');
+
+// Fabricated test data: the ID passes the checksum but belongs to no one.
+const THAI_ID = '1-1037-02071-81-1';
+const PHONE = '081-234-5678';
+const NAME = 'นายสมชาย ใจดี';
+
+const test = base.extend<{ context: BrowserContext; page: Page }>({
+  context: async ({}, use) => {
+    const context = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'tg-e2e-')), {
+      channel: 'chromium',
+      headless: true,
+      args: [
+        `--disable-extensions-except=${EXT}`,
+        `--load-extension=${EXT}`,
+        '--host-resolver-rules=MAP huggingface.co 127.0.0.1, MAP *.huggingface.co 127.0.0.1, MAP *.hf.co 127.0.0.1',
+      ],
+    });
+    await context.route('https://chatgpt.com/**', (route) =>
+      route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: MOCK }),
+    );
+    await use(context);
+    await context.close();
+  },
+  page: async ({ context }, use) => {
+    // Wait for the service worker so the extension is fully loaded.
+    if (!context.serviceWorkers().length) await context.waitForEvent('serviceworker');
+    const page = await context.newPage();
+    await page.goto('https://chatgpt.com/c/e2e-test');
+    await page.waitForSelector('thaiguard-ui', { state: 'attached' });
+    await use(page);
+  },
+});
+
+/** A real paste: the text goes on the clipboard and Ctrl+V inserts it, as a user would. */
+async function paste(page: Page, text: string) {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'https://chatgpt.com' });
+  await page.locator('#prompt-textarea').click();
+  await page.evaluate((t) => navigator.clipboard.writeText(t), text);
+  await page.keyboard.press('Control+V');
+}
+
+const composerText = (page: Page) => page.locator('#prompt-textarea').innerText();
+const sent = (page: Page) => page.evaluate(() => (window as unknown as { __sent: string[] }).__sent);
+const panel = (page: Page) => page.locator('thaiguard-ui').locator('.tg-panel');
+
+const confirmBtn = (page: Page) => panel(page).getByRole('button', { name: /^(ยืนยัน|ส่งโดยไม่แทนที่)/ });
+
+const pasteBtn = (page: Page) => panel(page).getByRole('button', { name: /^(แทนที่ \d+ รายการแล้ววาง|วางโดยไม่แทนที่)/ });
+
+test('paste: asks before the text enters the page; the chosen items go in as placeholders, and send does not ask again', async ({ page }) => {
+  await paste(page, `ผู้ป่วย ${NAME} เลขบัตร ${THAI_ID} โทร ${PHONE}`);
+  await expect(panel(page)).toBeVisible();
+  expect(await composerText(page)).not.toContain('5678'); // nothing entered the page yet
+  await expect(pasteBtn(page)).toHaveText('แทนที่ 3 รายการแล้ววาง');
+  await pasteBtn(page).click();
+  await expect.poll(() => composerText(page)).toContain('[THAI_ID_1]');
+  expect(await composerText(page)).not.toContain('5678');
+
+  await page.keyboard.press('Enter'); // answered once already: straight through
+  await expect.poll(() => sent(page)).toHaveLength(1);
+  await expect(panel(page)).toHaveCount(0);
+  const [msg] = await sent(page);
+  expect(msg).not.toContain('1037');
+  expect(msg).not.toContain('สมชาย');
+});
+
+test('paste: "ไม่วาง" pastes nothing', async ({ page }) => {
+  await paste(page, `โทร ${PHONE}`);
+  await expect(panel(page)).toBeVisible();
+  await panel(page).getByRole('button', { name: 'ไม่วาง' }).click();
+  await expect(panel(page)).toHaveCount(0);
+  expect((await composerText(page)).trim()).toBe('');
+});
+
+test('Enter: review panel, then only placeholders are sent', async ({ page }) => {
+  await page.locator('#prompt-textarea').click();
+  await page.keyboard.type(`โอนเงินให้ ${NAME} เบอร์ ${PHONE} ด่วน`);
+  await page.keyboard.press('Enter');
+
+  await expect(panel(page)).toBeVisible();
+  expect(await sent(page)).toHaveLength(0); // nothing leaves until the user decides
+  await expect(confirmBtn(page)).toHaveText('ยืนยัน แทนที่ 2 รายการและส่ง');
+  await confirmBtn(page).click();
+
+  await expect.poll(() => sent(page)).toHaveLength(1);
+  const [msg] = await sent(page);
+  expect(msg).toContain('[PHONE_1]');
+  expect(msg).toContain('[PERSON_1]');
+  expect(msg).not.toContain('5678');
+  expect(msg).not.toContain('สมชาย');
+});
+
+test('send button: cancel keeps the message unsent', async ({ page }) => {
+  await page.locator('#prompt-textarea').click();
+  await page.keyboard.type(`อีเมล somchai.j@example.com`);
+  await page.locator('#send').click();
+  await expect(panel(page)).toBeVisible();
+  await panel(page).getByRole('button', { name: 'ยกเลิก' }).click();
+  await expect(panel(page)).toBeHidden();
+  expect(await sent(page)).toHaveLength(0);
+  expect(await composerText(page)).toContain('somchai.j@example.com');
+});
+
+test('secret: original cannot be sent', async ({ page }) => {
+  await page.locator('#prompt-textarea').click();
+  // Fake key with the GitHub token shape.
+  await page.keyboard.type('debug this: ghp_aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5');
+  await page.keyboard.press('Enter');
+  await expect(panel(page)).toBeVisible();
+  // "Select all" off still keeps the secret: it can never be sent as it is.
+  await panel(page).getByText('เลือกทั้งหมด').click();
+  await expect(confirmBtn(page)).toHaveText('ยืนยัน แทนที่ 1 รายการและส่ง');
+  await confirmBtn(page).click();
+  await expect.poll(() => sent(page)).toHaveLength(1);
+  expect((await sent(page))[0]).not.toContain('ghp_');
+});
+
+test('clean text is sent without interruption', async ({ page }) => {
+  await page.locator('#prompt-textarea').click();
+  await page.keyboard.type('ช่วยสรุปบทความเรื่องภาวะโลกร้อนให้หน่อย');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => sent(page)).toHaveLength(1);
+  await expect(panel(page)).toHaveCount(0);
+});
+
+test('reply: placeholders stay in the page; pointing at one shows the real value in ThaiGuard\'s own layer', async ({ page }) => {
+  await page.locator('#prompt-textarea').click();
+  await page.keyboard.type(`โทรหา ${PHONE} ได้เลย`);
+  await page.keyboard.press('Enter');
+  await confirmBtn(page).click();
+  await expect.poll(() => sent(page)).toHaveLength(1);
+  expect((await sent(page))[0]).not.toContain('5678'); // the site got the placeholder
+
+  const reply = page.locator('[data-message-author-role="assistant"]');
+  await expect(reply).toContainText('[PHONE_1]'); // the page text is never rewritten with the real value
+  expect(await page.evaluate(() => document.body.innerText)).not.toContain('5678');
+
+  const box = await reply.evaluate((el) => {
+    const t = el.firstChild!;
+    const i = t.textContent!.indexOf('[PHONE_1]');
+    const r = document.createRange();
+    r.setStart(t, i);
+    r.setEnd(t, i + 9);
+    const b = r.getBoundingClientRect();
+    return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
+  });
+  // wait until ThaiGuard has marked the placeholders in the reply
+  await expect.poll(() => page.evaluate(() => (CSS as unknown as { highlights: Map<string, { size: number }> }).highlights.get('thaiguard-rehydrated')?.size ?? 0)).toBeGreaterThan(0);
+  await page.mouse.move(5, 5);
+  await page.mouse.move(box.x, box.y, { steps: 5 }); // a real pointer glides onto the text
+  const peek = page.locator('thaiguard-ui .tg-peek');
+  await expect(peek).toContainText(PHONE);
+});
+
+test('edit message: a Save next to an edited message is checked too (not only the main composer)', async ({ page }) => {
+  await page.locator('#prompt-textarea').click();
+  await page.keyboard.type('ช่วยสรุปบทความนี้หน่อย');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => sent(page)).toHaveLength(1);
+
+  await page.locator('.edit-btn').click();
+  const box = page.locator('.edit-box');
+  await box.press('End');
+  await box.pressSequentially(` ติดต่อ ${NAME} โทร ${PHONE}`);
+  await page.locator('.save-btn').click();
+  await expect(panel(page)).toBeVisible();
+  expect(await sent(page)).toHaveLength(1); // nothing saved yet
+  await confirmBtn(page).click();
+  await expect.poll(() => sent(page)).toHaveLength(2);
+  const edited = (await sent(page))[1]!;
+  expect(edited).toContain('[PHONE_1]');
+  expect(edited).not.toContain('5678');
+});
+
+test('edit message: Enter in the edit box is checked; after confirming, Enter again saves', async ({ page }) => {
+  await page.locator('#prompt-textarea').click();
+  await page.keyboard.type('ทักทาย');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => sent(page)).toHaveLength(1);
+  await page.locator('.edit-btn').click();
+  const box = page.locator('.edit-box');
+  await box.press('End');
+  await box.pressSequentially(` โทร ${PHONE}`);
+  await box.press('Enter');
+  await expect(panel(page)).toBeVisible();
+  await confirmBtn(page).click();
+  await expect(page.locator('thaiguard-ui .tg-toast', { hasText: 'กด Enter อีกครั้ง' })).toBeVisible();
+  await expect.poll(() => page.locator('.edit-box').inputValue()).toContain('[PHONE_1]');
+  await page.locator('.edit-box').press('Enter');
+  await expect.poll(() => sent(page)).toHaveLength(2);
+  expect((await sent(page))[1]).not.toContain('5678');
+});
+
+test('page scripts cannot drive ThaiGuard: a synthetic Enter is not treated as the user', async ({ page }) => {
+  await page.locator('#prompt-textarea').click();
+  await page.keyboard.type(`โทร ${PHONE}`);
+  await page.evaluate(() =>
+    document.getElementById('prompt-textarea')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })),
+  );
+  await page.waitForTimeout(500);
+  await expect(panel(page)).toHaveCount(0); // ThaiGuard only answers to the real user
+});
+
+test('after a send, a value the site still received is flagged (editor ignored the rewrite)', async ({ page }) => {
+  await page.evaluate(() => ((window as unknown as { __sendStale: boolean }).__sendStale = true));
+  await page.locator('#prompt-textarea').click();
+  await page.keyboard.type(`โทร ${PHONE}`);
+  await page.keyboard.press('Enter');
+  await confirmBtn(page).click();
+  await expect.poll(() => sent(page)).toHaveLength(1);
+  expect((await sent(page))[0]).toContain(PHONE); // the stale editor sent the original
+  await expect(page.locator('thaiguard-ui .tg-toast', { hasText: 'ข้อมูลจริงอาจหลุด' })).toBeVisible();
+});
+
+test('fonts: overlay uses the bundled Anuphan (Thai) and Inter Tight, served by the extension', async ({ page }) => {
+  await page.locator('#prompt-textarea').click();
+  await page.keyboard.type(`โทร ${PHONE}`);
+  await page.keyboard.press('Enter');
+  await expect(panel(page)).toBeVisible();
+  const loaded = await page.evaluate(async () => {
+    await document.fonts.ready;
+    return [...document.fonts].filter((f) => f.family.includes('TG') && f.status === 'loaded').map((f) => `${f.family.replace(/"/g, '')} ${f.weight}`);
+  });
+  expect(loaded).toEqual(expect.arrayContaining(['TG Anuphan 500', 'TG Inter Tight 500']));
+  const family = await panel(page).locator('.tg-title').evaluate((el) => getComputedStyle(el).fontFamily);
+  expect(family).toContain('TG Anuphan');
+});
+
+test('self-test from the popup: checks the page, never sends, leaves the composer empty', async ({ context, page }) => {
+  const sw = context.serviceWorkers()[0]!;
+  // Same message the popup sends, routed to the chat tab.
+  const results = (await sw.evaluate(async () => {
+    const [tab] = await chrome.tabs.query({ url: 'https://chatgpt.com/*' });
+    return chrome.tabs.sendMessage(tab!.id!, { type: 'TG_SELFTEST' });
+  })) as Array<{ name: string; ok: boolean; detail?: string }>;
+  const failed = results.filter((r) => !r.ok && r.name !== 'โมเดล AI'); // the model is blocked in tests
+  expect(failed, JSON.stringify(failed)).toEqual([]);
+  expect(results.map((r) => r.name)).toEqual(
+    expect.arrayContaining(['หาช่องพิมพ์เจอ', 'วางข้อความ → แทนที่ก่อนเว็บเห็น', 'ดักปุ่ม Enter ก่อนเว็บส่ง', 'หน้ารีวิวขึ้น']),
+  );
+  expect(await sent(page)).toHaveLength(0);
+  expect((await composerText(page)).trim()).toBe('');
+});
+
+test('self-test refuses to touch a composer that already holds text', async ({ context, page }) => {
+  await page.locator('#prompt-textarea').click();
+  await page.keyboard.type('ร่างข้อความของผู้ใช้');
+  const sw = context.serviceWorkers()[0]!;
+  const results = (await sw.evaluate(async () => {
+    const [tab] = await chrome.tabs.query({ url: 'https://chatgpt.com/*' });
+    return chrome.tabs.sendMessage(tab!.id!, { type: 'TG_SELFTEST' });
+  })) as Array<{ name: string; ok: boolean }>;
+  expect(results.find((r) => r.name === 'ทดสอบการทำงาน')?.ok).toBe(false);
+  expect(await composerText(page)).toContain('ร่างข้อความของผู้ใช้');
+  expect(await sent(page)).toHaveLength(0);
+});
+
+test('ask once: items left unselected are sent as they are and never asked about again in this chat', async ({ page }) => {
+  await page.locator('#prompt-textarea').click();
+  await page.keyboard.type(`ติดต่อ ${NAME} โทร ${PHONE}`);
+  await page.keyboard.press('Enter');
+  await expect(panel(page)).toBeVisible();
+  await panel(page).locator('.tg-row', { hasText: PHONE }).locator('input').uncheck();
+  await expect(confirmBtn(page)).toHaveText('ยืนยัน แทนที่ 1 รายการและส่ง');
+  await confirmBtn(page).click();
+  await expect.poll(() => sent(page)).toHaveLength(1);
+  const [first] = await sent(page);
+  expect(first).toContain('[PERSON_1]');
+  expect(first).toContain(PHONE); // the user chose to keep it
+
+  // Same phone again: not flagged, not asked, sent straight away.
+  await page.locator('#prompt-textarea').click();
+  await page.keyboard.type(`เบอร์เดิม ${PHONE} นะ`);
+  await page.waitForTimeout(400);
+  await expect(page.locator('thaiguard-ui .tg-pill')).toHaveCount(0);
+  await page.keyboard.press('Enter');
+  await expect.poll(() => sent(page)).toHaveLength(2);
+  await expect(panel(page)).toHaveCount(0);
+});
+
+test('Enter inside the review panel confirms it (and Enter in the composer stays blocked)', async ({ page }) => {
+  await page.locator('#prompt-textarea').click();
+  await page.keyboard.type(`โทร ${PHONE}`);
+  await page.keyboard.press('Enter');
+  await expect(panel(page)).toBeVisible();
+  await expect(confirmBtn(page)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => sent(page)).toHaveLength(1);
+  expect((await sent(page))[0]).not.toContain('5678');
+});
+
+test('the pill counts each item once, matching what gets replaced', async ({ page }) => {
+  await page.locator('#prompt-textarea').click();
+  await page.keyboard.type(`ติดต่อ ${NAME} โทร ${PHONE}`);
+  await expect(page.locator('thaiguard-ui .tg-pill')).toContainText('พบข้อมูลส่วนตัว 2 รายการ');
+});
+
+test('after sending, the pill and underlines go away (the site clears the composer itself)', async ({ page }) => {
+  const pill = page.locator('thaiguard-ui .tg-pill');
+  await page.locator('#prompt-textarea').click();
+  await page.keyboard.type(`ติดต่อ ${NAME} โทร ${PHONE}`);
+  await expect(pill).toContainText('พบข้อมูลส่วนตัว 2 รายการ');
+  await page.keyboard.press('Enter');
+  await confirmBtn(page).click();
+  await expect.poll(() => sent(page)).toHaveLength(1);
+  // The mock clears the composer with innerHTML = '' (no input event), as ChatGPT does after a send.
+  await expect(pill).toHaveCount(0);
+  const underlined = await page.evaluate(() => (CSS as unknown as { highlights: Map<string, { size: number }> }).highlights.get('thaiguard-pii')?.size ?? 0);
+  expect(underlined).toBe(0);
+
+  // Typing again starts a fresh count.
+  await page.locator('#prompt-textarea').click();
+  await page.keyboard.type('อีเมล somchai.j@example.com');
+  await expect(pill).toContainText('พบข้อมูลส่วนตัว 1 รายการ');
+});
+
+test('the pill also goes away when the user deletes the text, or a clean message is sent', async ({ page }) => {
+  const pill = page.locator('thaiguard-ui .tg-pill');
+  await page.locator('#prompt-textarea').click();
+  await page.keyboard.type(`โทร ${PHONE}`);
+  await expect(pill).toBeVisible();
+  await page.keyboard.press('Control+A');
+  await page.keyboard.press('Backspace');
+  await expect(pill).toHaveCount(0);
+});
+
+const attached = (page: Page) => page.evaluate(() => (window as unknown as { __attached: string[] }).__attached);
+const filePanel = (page: Page) => page.locator('thaiguard-ui').locator('.tg-files');
+const fixture = (name: string) => readFileSync(resolve('tests/fixtures', name));
+
+test('attachments: a PDF with personal data is held before the site gets it; "ไม่แนบไฟล์" means the site never sees it', async ({ page }) => {
+  await page.locator('#attach').setInputFiles([{ name: 'referral.pdf', mimeType: 'application/pdf', buffer: fixture('patient-th.pdf') }]);
+  await expect(filePanel(page)).toBeVisible({ timeout: 20_000 });
+  await expect(filePanel(page)).toContainText('referral.pdf');
+  await expect(filePanel(page)).toContainText('PDF 2 หน้า');
+  await expect(filePanel(page)).toContainText('เลขบัตรประชาชน');
+  expect(await attached(page)).toEqual([]); // neither "input" nor "change" reached the page
+  await filePanel(page).getByRole('button', { name: 'ไม่แนบไฟล์' }).click();
+  await expect(filePanel(page)).toHaveCount(0);
+  expect(await attached(page)).toEqual([]);
+  expect(await page.locator('#attach').evaluate((i: HTMLInputElement) => i.files?.length ?? 0)).toBe(0);
+});
+
+test('attachments: "วางเป็นข้อความแทน" pastes the file\'s text with placeholders instead of the file', async ({ page }) => {
+  await page.locator('#attach').setInputFiles([{ name: 'patients.csv', mimeType: 'text/csv', buffer: Buffer.from(`ชื่อ,เบอร์\n${NAME},${PHONE}\n`) }]);
+  await expect(filePanel(page)).toBeVisible();
+  await filePanel(page).getByRole('button', { name: 'วางเป็นข้อความแทน' }).click();
+  await expect.poll(() => composerText(page)).toContain('[PHONE_1]');
+  const text = await composerText(page);
+  expect(text).toContain('[ไฟล์ patients.csv]');
+  expect(text).not.toContain('5678');
+  expect(text).not.toContain('สมชาย');
+  expect(await attached(page)).toEqual([]);
+});
+
+test('attachments: the preview lists each value with its page and surrounding text; unticked values stay as they are', async ({ page }) => {
+  await page.locator('#attach').setInputFiles([{ name: 'referral.pdf', mimeType: 'application/pdf', buffer: fixture('patient-th.pdf') }]);
+  const panelF = filePanel(page);
+  await expect(panelF).toBeVisible({ timeout: 20_000 });
+  const row = (value: string) => panelF.locator('.tg-frow').filter({ has: page.locator('.tg-orig', { hasText: value }) });
+  // the relative's phone is on page 2, shown with the words around it
+  const relative = row('089-555-0199');
+  await expect(relative).toContainText('หน้า 2');
+  await expect(relative.locator('.tg-ctx')).toContainText('โทร');
+  await expect(row('1-1037-02071-81-1')).toContainText('[THAI_ID_1]');
+
+  // keep the e-mail as it is
+  const email = row('somchai.j@example.com');
+  await email.locator('input').uncheck();
+  await expect(email.locator('.tg-alias')).toHaveCSS('text-decoration-line', 'line-through');
+
+  // the text preview shows exactly what will be pasted
+  await panelF.getByRole('button', { name: /ข้อความที่ AI จะอ่านได้/ }).click();
+  const preview = panelF.locator('.tg-fpreview');
+  await expect(preview).toContainText('[THAI_ID_1]');
+  await expect(preview).toContainText('somchai.j@example.com');
+  await expect(preview).not.toContainText('1-1037-02071-81-1');
+
+  await panelF.getByRole('button', { name: 'วางเป็นข้อความแทน' }).click();
+  await expect.poll(() => composerText(page)).toContain('[THAI_ID_1]');
+  const text = await composerText(page);
+  expect(text).toContain('somchai.j@example.com'); // the user's choice
+  expect(text).not.toContain('1037');
+  expect(text).not.toContain('0199');
+  expect(await attached(page)).toEqual([]);
+});
+
+test('attachments: the PDF page itself is shown with a box over each finding; clicking a finding turns to its page', async ({ page }) => {
+  await page.locator('#attach').setInputFiles([{ name: 'referral.pdf', mimeType: 'application/pdf', buffer: fixture('patient-th.pdf') }]);
+  const panelF = filePanel(page);
+  await expect(panelF).toBeVisible({ timeout: 20_000 });
+  const viewer = panelF.locator('.tg-pdf');
+  await expect(viewer.locator('.tg-pdf-pages')).toHaveText('หน้า 1 / 2');
+  await expect(viewer.locator('.tg-pdf-msg')).toHaveCount(0, { timeout: 15_000 }); // the page image is drawn
+  // page 1: name, ID, phone, e-mail — each covered by a black box carrying its placeholder
+  await expect(viewer.locator('.tg-box')).toHaveCount(4);
+  await expect(viewer.locator('.tg-box-on', { hasText: 'THAI_ID_1' })).toBeVisible();
+  const pixels = await viewer.locator('.tg-pdf-canvas').evaluate((c: HTMLCanvasElement) => {
+    const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+    let dark = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i]! < 128) dark++;
+    return { w: c.width, dark };
+  });
+  expect(pixels.w).toBeGreaterThan(300);
+  expect(pixels.dark).toBeGreaterThan(500); // real text was rendered, not a blank page
+
+  // unticking a value turns its box into a dashed outline (sent as is)
+  const row = (value: string) => panelF.locator('.tg-frow').filter({ has: page.locator('.tg-orig', { hasText: value }) });
+  await row('somchai.j@example.com').locator('input').uncheck();
+  await expect(viewer.locator('.tg-box:not(.tg-box-on)')).toHaveCount(1);
+
+  // a finding on page 2: the viewer follows it
+  await row('089-555-0199').locator('.tg-orig').click();
+  await expect(viewer.locator('.tg-pdf-pages')).toHaveText('หน้า 2 / 2');
+  await expect(viewer.locator('.tg-box-focus')).toContainText('PHONE_2');
+
+  // arrow keys turn pages; the old page stays up until the new one is drawn, so boxes never show on the wrong page
+  await page.keyboard.press('ArrowLeft');
+  await expect(viewer.locator('.tg-pdf-pages')).toHaveText('หน้า 1 / 2');
+  await expect(viewer.locator('.tg-box')).toHaveCount(4);
+
+  // zoom renders a sharper image, not a stretched one
+  const px = () => viewer.locator('.tg-pdf-canvas').evaluate((c: HTMLCanvasElement) => c.width);
+  const before = await px();
+  await viewer.getByRole('button', { name: 'ขยาย' }).click();
+  await expect(viewer.locator('.tg-pdf-zoom')).toHaveText('150%');
+  await expect.poll(px, { timeout: 15_000 }).toBeGreaterThan(before * 1.3);
+});
+
+/** Bytes of the n-th file the page received. */
+const receivedBytes = async (page: Page, n = 0) =>
+  new Uint8Array(await page.evaluate(async (i) => Array.from(new Uint8Array(await (window as unknown as { __files: File[] }).__files[i]!.arrayBuffer())), n));
+
+async function pdfText(bytes: Uint8Array) {
+  const doc = await pdfjs.getDocument({ data: bytes }).promise;
+  let text = '';
+  for (let n = 1; n <= doc.numPages; n++) text += (await (await doc.getPage(n)).getTextContent()).items.map((i) => ('str' in i ? i.str : '')).join('') + '\n';
+  const info = (await doc.getMetadata()).info as Record<string, unknown>;
+  return { text, pages: doc.numPages, info };
+}
+
+test('attachments: "ปิดข้อมูลแล้วแนบ" attaches a PDF with the values really gone (not just covered), the rest still readable', async ({ page }) => {
+  await page.locator('#attach').setInputFiles([{ name: 'referral.pdf', mimeType: 'application/pdf', buffer: fixture('patient-th.pdf') }]);
+  const panelF = filePanel(page);
+  await expect(panelF).toBeVisible({ timeout: 20_000 });
+  const row = (value: string) => panelF.locator('.tg-frow').filter({ has: page.locator('.tg-orig', { hasText: value }) });
+  await row('somchai.j@example.com').locator('input').uncheck(); // the user keeps the e-mail
+  await panelF.getByRole('button', { name: /^ปิด \d+ รายการแล้วแนบไฟล์/ }).click();
+  await expect.poll(() => attached(page), { timeout: 30_000 }).toEqual(['input-event', 'pick:referral-redacted.pdf']);
+
+  const out = await pdfText(await receivedBytes(page));
+  expect(out.pages).toBe(2);
+  // the values are not in the file at all
+  for (const gone of ['1-1037-02071-81-1', '1037', '081-555-0142', '089-555-0199', 'สมชาย', 'มาลี']) expect(out.text).not.toContain(gone);
+  // the AI can still read the page, with placeholders where the values were
+  expect(out.text).toContain('[THAI_ID_1]');
+  expect(out.text).toContain('[PHONE_2]');
+  expect(out.text).toContain('ไข้สูง');
+  expect(out.text).toContain('somchai.j@example.com'); // the user's choice
+  expect(out.info.Producer).toBe('SendSure');
+});
+
+/** Renders page 1 of a PDF in a browser page and returns the share of dark pixels inside a rectangle (PDF points, top-left origin). */
+async function darkShare(page: Page, bytes: Uint8Array, rect: { x: number; y: number; w: number; h: number }) {
+  const v = await page.context().newPage();
+  await v.route('http://view.test/**', (r) => {
+    const u = new URL(r.request().url()).pathname;
+    if (u === '/pdf.mjs') return r.fulfill({ contentType: 'text/javascript', body: readFileSync(resolve('node_modules/pdfjs-dist/build/pdf.mjs')) });
+    if (u === '/pdf.worker.mjs') return r.fulfill({ contentType: 'text/javascript', body: readFileSync(resolve('node_modules/pdfjs-dist/build/pdf.worker.mjs')) });
+    if (u === '/doc.pdf') return r.fulfill({ contentType: 'application/pdf', body: Buffer.from(bytes) });
+    return r.fulfill({ contentType: 'text/html', body: '<canvas id=c></canvas>' });
+  });
+  await v.goto('http://view.test/');
+  const share = await v.evaluate(async (rc) => {
+    const lib = await import('/pdf.mjs' as string);
+    lib.GlobalWorkerOptions.workerSrc = '/pdf.worker.mjs';
+    const doc = await lib.getDocument({ url: '/doc.pdf' }).promise;
+    const pg = await doc.getPage(1);
+    const vp = pg.getViewport({ scale: 2 });
+    const c = document.getElementById('c') as HTMLCanvasElement;
+    c.width = vp.width;
+    c.height = vp.height;
+    const ctx = c.getContext('2d')!;
+    await pg.render({ canvasContext: ctx, viewport: vp }).promise;
+    const d = ctx.getImageData(Math.round(rc.x * 2), Math.round(rc.y * 2), Math.round(rc.w * 2), Math.round(rc.h * 2)).data;
+    let dark = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i]! < 60 && d[i + 1]! < 60 && d[i + 2]! < 60) dark++;
+    return dark / (d.length / 4);
+  }, rect);
+  await v.close();
+  return share;
+}
+
+test('attachments: when the PDF splits a word (Canva-style), the black box still covers all of it', async ({ page }) => {
+  // "วงศ์สวัส" and "ดิ์ชัย" are drawn as two runs with a small kerning gap, as design tools do: the text
+  // comes back as "วงศ์สวัส ดิ์ชัย", so the name detector only sees half the surname.
+  const pdf = await PDFDocument.create();
+  pdf.registerFontkit(fontkit);
+  const font = await pdf.embedFont(readFileSync(resolve('public/fonts/pdf/thai.ttf')), { subset: false, features: { calt: false, ccmp: false, liga: false, mark: false, mkmk: false, locl: false } });
+  const pg = pdf.addPage([595, 842]);
+  const size = 16, y = 842 - 120;
+  const head = 'ผู้จัดทำ นายธนพล วงศ์สวัส';
+  pg.drawText(head, { x: 60, y, size, font });
+  const tailX = 60 + font.widthOfTextAtSize(head, size) + size * 0.12;
+  pg.drawText('ดิ์ชัย', { x: tailX, y, size, font });
+  pg.drawText('มีหน้าที่ดูแลงานออกแบบ', { x: 60, y: y - 40, size, font });
+  const bytes = await pdf.save();
+  const tail = { x: tailX + 1, y: 842 - y - size * 0.55, w: font.widthOfTextAtSize('ดิ์ชัย', size) - 2, h: size * 0.5 };
+
+  await page.locator('#attach').setInputFiles([{ name: 'portfolio.pdf', mimeType: 'application/pdf', buffer: Buffer.from(bytes) }]);
+  const panelF = filePanel(page);
+  await expect(panelF).toBeVisible({ timeout: 20_000 });
+  await panelF.getByRole('button', { name: /^ปิด \d+ รายการแล้วแนบไฟล์/ }).click();
+  await expect.poll(() => attached(page), { timeout: 30_000 }).toEqual(['input-event', 'pick:portfolio-redacted.pdf']);
+  const out = await receivedBytes(page);
+  expect(await darkShare(page, out, tail)).toBeGreaterThan(0.9); // the tail of the surname is under the box
+});
+
+test('attachments: a box drawn by hand covers what the detectors missed, and its text leaves the file', async ({ page }) => {
+  const fixtureBytes = new Uint8Array(fixture('patient-th.pdf'));
+  const doc = await pdfjs.getDocument({ data: fixtureBytes.slice() }).promise;
+  const layout = await readPdf(doc as never);
+  const at = layout.text.indexOf('ไข้สูง');
+  const item = layout.items.find((it) => it.s <= at && at < it.e)!;
+  const [pw, ph] = layout.sizes[0]!;
+
+  await page.locator('#attach').setInputFiles([{ name: 'referral.pdf', mimeType: 'application/pdf', buffer: fixture('patient-th.pdf') }]);
+  const panelF = filePanel(page);
+  await expect(panelF).toBeVisible({ timeout: 20_000 });
+  const viewer = panelF.locator('.tg-pdf');
+  await expect(viewer.locator('.tg-pdf-msg')).toHaveCount(0, { timeout: 15_000 });
+  await viewer.getByRole('button', { name: '+ ปิดเพิ่มเอง' }).click();
+  // Drag across the whole "อาการ: ไข้สูง 3 วัน" line.
+  const box = (await viewer.locator('.tg-pdf-page').boundingBox())!;
+  const px = (x: number, y: number) => ({ x: box.x + (x / pw) * box.width, y: box.y + (y / ph) * box.height });
+  const a = px(item.x - 4, item.y - 3);
+  const b = px(item.x + 220, item.y + item.h + 4);
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move(b.x, b.y, { steps: 6 });
+  await page.mouse.up();
+  await expect(viewer.locator('.tg-box-manual')).toHaveCount(1);
+  await viewer.getByRole('button', { name: 'เสร็จ' }).click();
+
+  await panelF.getByRole('button', { name: /^ปิด \d+ รายการแล้วแนบไฟล์/ }).click();
+  await expect.poll(() => attached(page), { timeout: 30_000 }).toEqual(['input-event', 'pick:referral-redacted.pdf']);
+  const out = await pdfText(await receivedBytes(page));
+  expect(out.text).not.toContain('ไข้สูง');
+  expect(out.text).toContain('[REDACTED]');
+  expect(out.text).toContain('[THAI_ID_1]'); // the found values too
+});
+
+test('attachments: a text file comes back as the same kind of file, with placeholders', async ({ page }) => {
+  await page.locator('#attach').setInputFiles([{ name: 'patients.csv', mimeType: 'text/csv', buffer: Buffer.from(`ชื่อ,เบอร์\n${NAME},${PHONE}\n${NAME},${PHONE}\n`) }]);
+  await expect(filePanel(page)).toBeVisible();
+  await filePanel(page).getByRole('button', { name: /^ปิด \d+ รายการแล้วแนบไฟล์/ }).click();
+  await expect.poll(() => attached(page)).toEqual(['input-event', 'pick:patients-redacted.csv']);
+  const csv = new TextDecoder().decode(await receivedBytes(page));
+  expect(csv).not.toContain('5678');
+  expect(csv).not.toContain('สมชาย');
+  expect(csv.match(/\[PHONE_1\]/g)).toHaveLength(2);
+});
+
+test('attachments: "แนบตามเดิม" hands the file to the site exactly as picked', async ({ page }) => {
+  await page.locator('#attach').setInputFiles([{ name: 'patients.csv', mimeType: 'text/csv', buffer: Buffer.from(`โทร ${PHONE}`) }]);
+  await expect(filePanel(page)).toBeVisible();
+  await filePanel(page).getByRole('button', { name: 'แนบตามเดิม' }).click();
+  await expect.poll(() => attached(page)).toEqual(['input-event', 'pick:patients.csv']);
+});
+
+test('attachments: clean files go through after the check; images and scans are let through with a "not checked" notice', async ({ page }) => {
+  await page.locator('#attach').setInputFiles([
+    { name: 'report.pdf', mimeType: 'application/pdf', buffer: fixture('clean-th.pdf') },
+    { name: 'scan.pdf', mimeType: 'application/pdf', buffer: fixture('scan.pdf') },
+    { name: 'photo.png', mimeType: 'image/png', buffer: Buffer.from('89504e47', 'hex') },
+  ]);
+  await expect.poll(() => attached(page), { timeout: 20_000 }).toEqual(['input-event', 'pick:report.pdf', 'pick:scan.pdf', 'pick:photo.png']);
+  await expect(filePanel(page)).toHaveCount(0);
+  const note = page.locator('thaiguard-ui .tg-toast', { hasText: 'ยังไม่ได้ตรวจ' });
+  await expect(note).toContainText('scan.pdf');
+  await expect(note).toContainText('ภาพสแกน');
+});
+
+test('attachments: a dropped file is held too, and the drop is replayed on the same spot if the user allows it', async ({ page }) => {
+  await page.evaluate(([name, phone]) => {
+    const dt = new DataTransfer();
+    dt.items.add(new File([`ติดต่อ ${name} โทร ${phone}`], 'contacts.txt', { type: 'text/plain' }));
+    document.getElementById('dropzone')!.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+  }, [NAME, PHONE]);
+  await expect(filePanel(page)).toBeVisible();
+  expect(await attached(page)).toEqual([]);
+  await filePanel(page).getByRole('button', { name: 'แนบตามเดิม' }).click();
+  await expect.poll(() => attached(page)).toEqual(['drop:contacts.txt']);
+});
+
+test('new chat: after the site gives the chat its id, placeholders in the reply can still be revealed', async ({ page }) => {
+  await page.goto('https://chatgpt.com/'); // a brand-new chat has no id yet
+  await page.waitForSelector('thaiguard-ui', { state: 'attached' });
+  await page.locator('#prompt-textarea').click();
+  await page.keyboard.type(`โทรหา ${PHONE} ได้เลย`);
+  await page.keyboard.press('Enter');
+  await confirmBtn(page).click();
+  await expect.poll(() => sent(page)).toHaveLength(1);
+  // ChatGPT moves to /c/<id> right after the first send, without reloading the page.
+  await page.evaluate(() => history.pushState({}, '', '/c/assigned-after-first-send'));
+  await page.evaluate(() => {
+    const bot = document.createElement('div');
+    bot.dataset.messageAuthorRole = 'assistant';
+    bot.textContent = 'ได้เลย จะโทรหา [PHONE_1] ให้';
+    document.getElementById('thread')!.appendChild(bot);
+  });
+  await expect
+    .poll(() => page.evaluate(() => (CSS as unknown as { highlights: Map<string, { size: number }> }).highlights.get('thaiguard-rehydrated')?.size ?? 0))
+    .toBeGreaterThan(1); // the echo reply plus the new one
+  // and the same phone in the next message gets the same placeholder (one map for the whole chat)
+  await page.locator('#prompt-textarea').click();
+  await page.keyboard.type(`ย้ำอีกครั้ง ${PHONE}`);
+  await page.keyboard.press('Enter');
+  await confirmBtn(page).click();
+  await expect.poll(() => sent(page)).toHaveLength(2);
+  expect((await sent(page))[1]).toContain('[PHONE_1]');
+});
+
+test('organisation rules: added on the options page, applied in the chat at once (block + allow-list)', async ({ context, page }) => {
+  const sw = context.serviceWorkers()[0]!;
+  const extId = new URL(sw.url()).host;
+  const opts = await context.newPage();
+  await opts.goto(`chrome-extension://${extId}/options.html`);
+  await expect(opts.getByRole('heading', { name: 'ข้อมูลขององค์กร' })).toBeVisible();
+
+  // A code-name rule from the template, marked "never send the original" by the template itself.
+  await opts.getByRole('button', { name: /ชื่อโครงการลับ/ }).click();
+  await opts.locator('.card textarea').first().fill('Project Falcon');
+  // The company's own hotline is not a secret.
+  await opts.getByLabel('รายการที่ไม่ต้องถาม').fill('02-123-4567');
+  // Live tester shows the rule working before the user even goes to the chat.
+  await opts.getByLabel('ข้อความทดลอง').fill('งาน Project Falcon โทร 02-123-4567');
+  await expect(opts.locator('.found')).toContainText('ชื่อโครงการลับ');
+  await expect(opts.locator('.found')).not.toContainText('02-123-4567');
+  await expect(opts.getByRole('status')).toContainText('บันทึกแล้ว');
+
+  await page.bringToFront();
+  await page.locator('#prompt-textarea').click();
+  await page.keyboard.type('สรุป project falcon ให้หน่อย ถ้าติดขัดโทร 02-123-4567');
+  await page.keyboard.press('Enter');
+  await expect(panel(page)).toBeVisible();
+  const row = panel(page).locator('.tg-row', { hasText: 'falcon' });
+  await expect(row).toContainText('ชื่อโครงการลับ');
+  await expect(row.locator('input')).toBeDisabled(); // block: cannot be unticked
+  await expect(panel(page).locator('.tg-row')).toHaveCount(1); // the hotline is not asked about
+  await confirmBtn(page).click();
+  await expect.poll(() => sent(page)).toHaveLength(1);
+  const [msg] = await sent(page);
+  expect(msg).toContain('[PROJECT_1]');
+  expect(msg).not.toMatch(/falcon/i);
+  expect(msg).toContain('02-123-4567');
+});

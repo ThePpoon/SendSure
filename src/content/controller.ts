@@ -1,0 +1,854 @@
+import { digitsOnly } from '../core/normalize';
+import { familyOf, isLocked, labelOf, type EntityType, type Span } from '../core/types';
+import { readFileText, isReadable, UNREAD_REASON_TH, type FileText } from '../files/read';
+import { applyChosen, planRedaction, propagate, type ManualBox } from '../files/redactPlan';
+import { canvasMeasure, fromBase64 } from '../files/pdf';
+import { aliasFor, aliasKey, findAliases, type AliasMap } from '../pipeline/alias';
+import { combine, detectLocal, filterEnabled } from '../pipeline/detect';
+import { redact, type Replacement } from '../pipeline/redact';
+import { requestPdfRedact, sendToBackground, type MlScanResponse, type ModelStatus } from '../messaging/protocol';
+import { editableFrom, findComposer, findMainComposer, findSendButton, getComposerText, type SiteAdapter } from '../sites/adapter';
+import { isSyntheticPaste, writeComposer } from '../sites/editor';
+import { loadAliasMap, loadKept, saveAliasMap, saveKept } from '../storage/aliasStore';
+import { appendAudit } from '../storage/audit';
+import { loadSettings, onSettingsChanged, type Settings } from '../storage/settings';
+import { compileOrg, type CompiledOrg } from '../org/rules';
+import { loadOrg, onOrgChanged } from '../org/store';
+import { ensureHighlightStyle, highlightStrings, markAt, markPlaceholders, type PlaceholderMark } from '../ui/highlight';
+import { ui, type ReviewDecision } from '../ui/store';
+import { runSelfTest, type SelfTestResult } from './selftest';
+
+// Short on purpose: the user is waiting on Enter. Slower answers are treated as "AI could not check" (asked).
+const ML_TIMEOUT_MS = 3000;
+/** How long to watch for the sent message to appear in the thread, to verify what the site received. */
+const VERIFY_MS = 10_000;
+/** Words on a button that submits what was typed next to it ("Send" / "Save" under an edited message). */
+const SUBMIT_WORDS = /send|submit|save|update|ส่ง|บันทึก|ตกลง|อัปเดต/i;
+
+const fromOurUi = (e: Event) => e.composedPath().some((n) => (n as Element).tagName === 'THAIGUARD-UI');
+
+/** How a caught send continues once the user has decided. */
+/** Where held attachments came from, to hand them back the same way. */
+type FileOrigin =
+  | { kind: 'input'; input: HTMLInputElement }
+  | { kind: 'drop'; target: EventTarget | null; x: number; y: number }
+  | { kind: 'paste'; target: EventTarget | null };
+
+interface SendRoute {
+  /** The site's main composer: re-sent with its own send button. */
+  main: boolean;
+  /** The button the user clicked, re-clicked for other boxes ("edit message" Send/Save). */
+  button?: HTMLElement;
+}
+
+/**
+ * Wires ThaiGuard into an AI chat page:
+ *  - paste: if the pasted text holds personal data, ask once before it enters the page (or replace silently,
+ *    if the user turned that on);
+ *  - send (Enter / send button) in ANY box on the page: scanned (rules, plus AI for the main composer); if
+ *    anything is found the user picks what to replace, the text is rewritten, and only then is it sent;
+ *  - after a send: the message the site shows is checked for any value that should have been replaced;
+ *  - replies: placeholders are marked, and the real value shows in ThaiGuard's closed layer on pointing.
+ * Only trusted (real user) events are acted on, so page scripts cannot drive it, and our own re-send passes.
+ */
+export class Controller {
+  private settings!: Settings;
+  /** Organisation rules + allow-list, compiled once per change. */
+  private org: CompiledOrg = compileOrg({ rules: [], allow: [] });
+  private model: ModelStatus = { state: 'idle', progress: 0 };
+  private map!: AliasMap;
+  private mapKey = '';
+  private gating = false;
+  private typingTimer = 0;
+  private revealTimer = 0;
+  private lastUrl = location.href;
+  /** The last box the user typed in, for submit buttons that sit next to it. */
+  private lastEditable: HTMLElement | null = null;
+  private marks: PlaceholderMark[] = [];
+  private peekTimer = 0;
+  /** While the self-test runs: no real send, no audit entries, and its synthetic events are accepted. */
+  selfTestActive = false;
+
+  constructor(private site: SiteAdapter) {}
+
+  async start() {
+    // Settings and organisation rules load together: every ms before the listeners exist is a window
+    // in which a fast Enter would go out unchecked.
+    const [settings, org] = await Promise.all([loadSettings(), loadOrg()]);
+    this.settings = settings;
+    this.org = compileOrg(org);
+    onSettingsChanged((s) => {
+      this.settings = s;
+      this.liveText = null; // switched off, or kinds of data changed: recount (or clear) the pill
+      this.scheduleLiveCheck();
+      this.scheduleReveal();
+    });
+    onOrgChanged(() =>
+      void loadOrg().then((cfg) => {
+        this.org = compileOrg(cfg);
+        this.liveText = null;
+        this.scheduleLiveCheck();
+      }),
+    );
+    await this.syncConversation(true);
+    ensureHighlightStyle();
+
+    // Capture phase on window: we run before the site's own handlers.
+    window.addEventListener('paste', (e) => this.onPaste(e), true);
+    window.addEventListener('keydown', (e) => this.onKeydown(e), true);
+    window.addEventListener('click', (e) => this.onClick(e), true);
+    document.addEventListener('input', (e) => this.onInput(e), true);
+    document.addEventListener('focusin', (e) => {
+      if (!e.isTrusted || fromOurUi(e)) return;
+      const box = editableFrom(e.target);
+      if (box) this.lastEditable = box;
+    }, true);
+    document.addEventListener('pointermove', (e) => this.onPointer(e), { passive: true, capture: true });
+    // Attachments: held back before the site sees them (sites like ChatGPT upload on attach, not on send),
+    // read, and released only as the user decides. Capture on window runs before every page handler.
+    window.addEventListener('input', (e) => this.onFileInput(e), true);
+    window.addEventListener('change', (e) => this.onFileInput(e), true);
+    window.addEventListener('drop', (e) => this.onDrop(e), true);
+
+    new MutationObserver(() => {
+      this.scheduleReveal();
+      this.scheduleLiveCheck(); // the site may have cleared or replaced the composer (e.g. right after sending)
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+    setInterval(() => void this.syncConversation(false), 1000);
+    void this.pollModel();
+
+    // "Keep" choices edited in the popup apply at once.
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === 'session' && changes[`kept:${this.mapKey}`]) {
+        void loadKept(this.mapKey).then((k) => {
+          this.kept = k;
+          this.liveText = null;
+          this.scheduleLiveCheck();
+        });
+      }
+    });
+
+    // Self-test from the popup ("ทดสอบระบบบนหน้านี้"): checks this page with fake data, never sends.
+    chrome.runtime.onMessage.addListener((msg: { type?: string }, _sender, sendResponse) => {
+      if (msg?.type !== 'TG_SELFTEST') return false;
+      void runSelfTest(this).then(sendResponse, (e: unknown) =>
+        sendResponse([{ name: 'การทดสอบ', ok: false, detail: String((e as Error)?.message ?? e) }] satisfies SelfTestResult[]),
+      );
+      return true;
+    });
+  }
+
+  // ---------------------------------------------------------------- hooks for the self-test
+
+  get siteAdapter() { return this.site; }
+  get currentSettings() { return this.settings; }
+  get modelStatus() { return this.model; }
+  get isGating() { return this.gating; }
+  snapshotMap(): AliasMap { return structuredClone(this.map); }
+  async restoreMap(m: AliasMap) {
+    this.map = m;
+    await this.persistMap();
+  }
+
+  private audit(entry: Parameters<typeof appendAudit>[0]) {
+    if (!this.selfTestActive) return appendAudit(entry);
+  }
+
+  /** Real user input only (plus the self-test's own synthetic events). */
+  private trusted(e: Event) {
+    return e.isTrusted || this.selfTestActive;
+  }
+
+  // ---------------------------------------------------------------- conversation / alias map
+
+  private keyFor(url: URL) {
+    const id = this.site.conversationId(url);
+    return id ? `${this.site.id}:${id}` : `${this.site.id}:new:${sessionId}`;
+  }
+
+  private async syncConversation(initial: boolean) {
+    if (!initial && location.href === this.lastUrl) return;
+    const prevKey = this.mapKey;
+    const nextKey = this.keyFor(new URL(location.href));
+    this.lastUrl = location.href;
+    if (nextKey === prevKey) return;
+    if (prevKey.includes(':new:') && !nextKey.includes(':new:')) {
+      // A new chat just got its id: carry the placeholders and the user's "keep" choices over.
+      if (this.map && Object.keys(this.map.byAlias).length) await saveAliasMap(nextKey, this.map);
+      if (this.kept.size) await saveKept(nextKey, this.kept);
+    }
+    this.mapKey = nextKey;
+    this.map = await loadAliasMap(nextKey);
+    this.kept = await loadKept(nextKey);
+    this.liveText = null; // another chat: recount from scratch
+    this.scheduleLiveCheck();
+    this.scheduleReveal();
+  }
+
+  private async persistMap() {
+    await saveAliasMap(this.mapKey, this.map);
+  }
+
+  // ---------------------------------------------------------------- "ask once": values the user chose to keep
+
+  /** Values the user decided to send as they are, in this conversation: never asked about again. */
+  private kept = new Set<string>();
+
+  private isKept(s: Span, text: string): boolean {
+    return !isLocked(s) && this.kept.has(aliasKey(familyOf(s), text.slice(s.start, s.end)));
+  }
+
+  private async keep(spans: Span[], text: string) {
+    let added = false;
+    for (const s of spans) {
+      if (isLocked(s)) continue; // secrets and blocked organisation data are never remembered as allowed
+      this.kept.add(aliasKey(familyOf(s), text.slice(s.start, s.end)));
+      added = true;
+    }
+    if (added && !this.selfTestActive) await saveKept(this.mapKey, this.kept);
+  }
+
+  // ---------------------------------------------------------------- detection
+
+  private async pollModel() {
+    try {
+      this.model = await sendToBackground<ModelStatus>({ type: 'MODEL_STATUS' });
+    } catch {
+      /* extension reloaded */
+    }
+    ui.set({ modelLabel: modelLabel(this.model) });
+    setTimeout(() => void this.pollModel(), this.model.state === 'ready' ? 15000 : 2000);
+  }
+
+  private async scanMl(text: string): Promise<{ spans: Span[]; note?: string; incomplete?: boolean }> {
+    if (!this.settings.useMl) return { spans: [] };
+    if (this.model.state !== 'ready') return { spans: [], note: `โมเดล AI ยังไม่พร้อม (${modelLabel(this.model)}) — ใช้กฎภาษาไทยอย่างเดียว` };
+    const res = await Promise.race([
+      sendToBackground<MlScanResponse>({ type: 'ML_SCAN', text, threshold: this.settings.mlThreshold }),
+      new Promise<MlScanResponse>((r) => setTimeout(() => r({ ok: false, error: 'timeout' }), ML_TIMEOUT_MS)),
+    ]).catch((e: unknown) => ({ ok: false as const, error: String(e) }));
+    if (!res.ok) {
+      const why = res.error === 'timeout' ? 'ตรวจไม่ทันใน 3 วินาที' : 'ตรวจไม่สำเร็จ';
+      return { spans: [], note: `โมเดล AI ${why} — ผลด้านล่างมาจากกฎภาษาไทยอย่างเดียว`, incomplete: true };
+    }
+    return { spans: res.spans };
+  }
+
+  /** Placeholders and kept values are never findings. */
+  private notAsked(spans: Span[], text: string): Span[] {
+    const placeholders = findAliases(text, this.map);
+    return spans.filter((s) => !placeholders.some((p) => s.start < p.end && p.start < s.end) && !this.isKept(s, text));
+  }
+
+  /** Rules only, merged: instant, for decisions that must be made inside an event handler. */
+  private localSpans(text: string): Span[] {
+    return this.notAsked(combine(detectLocal(text, { enabled: this.settings.enabled, org: this.org })), text);
+  }
+
+  /** All layers. */
+  private async detectAll(text: string, withMl: boolean) {
+    const local = detectLocal(text, { enabled: this.settings.enabled, org: this.org });
+    const ml = withMl ? await this.scanMl(text) : { spans: [] as Span[] };
+    const spans = this.notAsked(filterEnabled(combine(local, ml.spans, text, { org: this.org }), this.settings.enabled), text);
+    return { spans, note: ml.note, usedMl: ml.spans.length > 0 || (withMl && !ml.note), mlIncomplete: !!ml.incomplete };
+  }
+
+  private review(text: string, spans: Span[], trigger: 'send' | 'paste', note?: string, mlIncomplete = false): Promise<ReviewDecision> {
+    // Preview the placeholders without committing them to the map yet.
+    const preview: AliasMap = structuredClone(this.map);
+    const aliases = spans.map((s) => aliasFor(preview, s.type, text.slice(s.start, s.end), s.tag));
+    return ui.review({ text, spans, aliases, mlNote: note, trigger, mlIncomplete });
+  }
+
+  // ---------------------------------------------------------------- paste: ask before it enters the page
+
+  private onPaste(e: ClipboardEvent) {
+    if (this.resumingFiles || !this.settings.active || isSyntheticPaste() || fromOurUi(e)) return;
+    const pasted = [...(e.clipboardData?.files ?? [])];
+    if (pasted.length && this.shouldHold(pasted)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      void this.holdFiles(pasted, { kind: 'paste', target: e.target });
+      return;
+    }
+    if (!this.trusted(e)) return;
+    const editor = editableFrom(e.target);
+    if (!editor) return;
+    const text = e.clipboardData?.getData('text/plain');
+    if (!text) return;
+    const mlReady = this.settings.useMl && this.model.state === 'ready';
+
+    if (this.settings.autoRedactPaste) {
+      // Opt-in: replace without asking.
+      if (this.localSpans(text).length === 0 && !mlReady) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      void this.redactPasteSilently(editor, text, mlReady);
+      return;
+    }
+    if (!this.settings.askOnPaste || this.localSpans(text).length === 0) return; // AI findings are asked at send
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    void this.askPaste(editor, text, mlReady);
+  }
+
+  private async askPaste(editor: HTMLElement, text: string, withMl: boolean) {
+    if (this.gating) return;
+    this.gating = true;
+    const caret = saveCaret(editor);
+    try {
+      const { spans, note, usedMl } = await this.detectAll(text, withMl);
+      const insert = (t: string) => {
+        restoreCaret(editor, caret);
+        writeComposer(editor, t, 'insert');
+      };
+      if (spans.length === 0) return insert(text);
+      const decision = await this.review(text, spans, 'paste', note);
+      const base = { ts: Date.now(), site: this.site.id, trigger: 'paste' as const, counts: countTypes(spans), usedMl };
+      if (decision.action === 'cancel') {
+        void this.audit({ ...base, action: 'cancelled' });
+        return; // nothing pasted
+      }
+      if (decision.action === 'original') {
+        await this.keep(spans, text);
+        void this.audit({ ...base, action: 'sent_original' });
+        return insert(text);
+      }
+      const chosen = spans.filter((_, i) => decision.selected[i]);
+      await this.keep(spans.filter((_, i) => !decision.selected[i]), text);
+      const r = redact(text, chosen, this.map);
+      await this.persistMap();
+      void this.audit({ ...base, counts: countTypes(chosen), action: chosen.length ? 'redacted' : 'sent_original' });
+      insert(r.text);
+    } catch (err) {
+      console.warn('[SendSure] paste check failed:', (err as Error)?.message ?? err); // no content
+      ui.toast({ tone: 'warn', message: 'SendSure ตรวจข้อความที่วางไม่สำเร็จ ยังไม่ได้วาง ลองวางอีกครั้ง' }, 6000);
+    } finally {
+      this.gating = false;
+    }
+  }
+
+  private async redactPasteSilently(editor: HTMLElement, text: string, withMl: boolean) {
+    const { spans, usedMl } = await this.detectAll(text, withMl);
+    if (spans.length === 0) return void writeComposer(editor, text, 'insert');
+    const r = redact(text, spans, this.map);
+    writeComposer(editor, r.text, 'insert');
+    await this.persistMap();
+    void this.audit({ ts: Date.now(), site: this.site.id, trigger: 'paste', action: 'redacted', counts: countTypes(spans), usedMl });
+    ui.toast({ tone: 'success', message: `แทนที่ข้อมูลส่วนตัว ${r.replacements.length} รายการก่อนวาง`, detail: r.replacements.map((x) => x.alias).join(' · ') });
+  }
+
+  // ---------------------------------------------------------------- attachments: hold, read, ask, release
+
+  /** True while we hand files back to the page ourselves: our own events must pass. */
+  private resumingFiles = false;
+  /** Files the user already decided about: a page re-dispatching its own events is not asked again. */
+  private decidedFiles = new WeakSet<File>();
+
+  private shouldHold(files: File[]): boolean {
+    if (files.every((f) => this.decidedFiles.has(f))) return false;
+    if (files.some(isReadable)) return true;
+    this.noteUnread(files.map((f) => ({ name: f.name, kind: 'unread', reason: 'type' })));
+    files.forEach((f) => this.decidedFiles.add(f));
+    return false;
+  }
+
+  /**
+   * File pickers fire "input" then "change". Both are stopped before the page sees them; the files are
+   * checked once, on "change". Synthetic events are held too: what matters is that no file reaches the
+   * site unchecked, and the panel can only be answered by a real click in our closed shadow root.
+   */
+  private onFileInput(e: Event) {
+    const input = e.target;
+    if (!(input instanceof HTMLInputElement) || input.type !== 'file' || !input.files?.length) return;
+    if (this.resumingFiles || !this.settings.active) return;
+    const files = [...input.files];
+    if (e.type === 'input') {
+      if (files.some(isReadable) && !files.every((f) => this.decidedFiles.has(f))) e.stopImmediatePropagation();
+      return;
+    }
+    if (!this.shouldHold(files)) return;
+    e.stopImmediatePropagation();
+    void this.holdFiles(files, { kind: 'input', input });
+  }
+
+  private onDrop(e: DragEvent) {
+    if (this.resumingFiles || !this.settings.active || fromOurUi(e)) return;
+    const files = [...(e.dataTransfer?.files ?? [])];
+    if (!files.length || !this.shouldHold(files)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    void this.holdFiles(files, { kind: 'drop', target: e.target, x: e.clientX, y: e.clientY });
+  }
+
+  private async holdFiles(files: File[], origin: FileOrigin) {
+    ui.set({ scanning: true });
+    let checked: Array<{ file: File; read: FileText; spans: Span[] }>;
+    try {
+      checked = await Promise.all(
+        files.map(async (file) => {
+          const read = await readFileText(file);
+          return { file, read, spans: read.kind === 'unread' ? [] : this.localSpans(read.text) };
+        }),
+      );
+    } finally {
+      ui.set({ scanning: false });
+    }
+    files.forEach((f) => this.decidedFiles.add(f));
+    // PDFs stay open in the offscreen page for the previews; close them once the user has decided.
+    const closePdfs = () => {
+      for (const c of checked) if (c.read.kind === 'pdf') void sendToBackground({ type: 'PDF_CLOSE', docId: c.read.docId }).catch(() => {});
+    };
+    const flagged = checked.filter((c) => c.spans.length > 0);
+    const unread = checked.filter((c) => c.read.kind === 'unread');
+    if (unread.length) this.noteUnread(unread.map((c) => c.read));
+    if (!flagged.length) {
+      closePdfs();
+      return this.releaseFiles(origin, files);
+    }
+
+    // Where "paste as text" goes: the main prompt box, or the box the user last typed in.
+    const composer =
+      findMainComposer(this.site) ?? (this.lastEditable?.isConnected ? this.lastEditable : null) ?? findComposer(this.site);
+    // Preview placeholders on a copy of the map, in the same order the real replacement will use.
+    const preview: AliasMap = structuredClone(this.map);
+    const decision = await ui.fileReview({
+      canPaste: !!composer,
+      files: checked.map(({ file, read, spans }) => {
+        const text = read.kind === 'unread' ? '' : read.text;
+        return {
+          name: file.name,
+          kind: read.kind,
+          pages: read.kind === 'pdf' ? read.pages : undefined,
+          pageStarts: read.kind === 'pdf' ? read.pageStarts : undefined,
+          text,
+          spans,
+          aliases: spans.map((sp) => aliasFor(preview, sp.type, text.slice(sp.start, sp.end), sp.tag)),
+          note: read.kind === 'unread' ? UNREAD_REASON_TH[read.reason] : undefined,
+          pdf: read.kind === 'pdf' ? { docId: read.docId, sizes: read.sizes, items: read.items } : undefined,
+        };
+      }),
+    });
+
+    const all = flagged.flatMap((c) => c.spans);
+    const base = { ts: Date.now(), site: this.site.id, trigger: 'file' as const, counts: countTypes(all), usedMl: false };
+    const clean = files.filter((f) => !flagged.some((c) => c.file === f));
+    if (decision.action === 'attach') {
+      closePdfs();
+      if (!this.selfTestActive) void this.audit({ ...base, action: 'sent_original' });
+      return this.releaseFiles(origin, files);
+    }
+    if (decision.action === 'file') {
+      try {
+        const out = await this.redactFiles(files, checked, decision.selected, decision.manual);
+        if (!this.selfTestActive) void this.audit({ ...base, action: 'redacted' });
+        this.releaseFiles(origin, out);
+      } catch (e) {
+        const why = String((e as Error)?.message ?? e);
+        ui.toast(
+          {
+            tone: 'warn',
+            message: 'สร้างไฟล์ที่ปิดข้อมูลไม่สำเร็จ ยังไม่ได้แนบไฟล์นั้น',
+            detail: why.startsWith('verify') ? 'ตรวจซ้ำแล้วยังพบค่าจริงในไฟล์ใหม่ จึงไม่แนบ — ลองเลือก "วางเป็นข้อความแทน"' : `(${why.slice(0, 80)}) ลองแนบใหม่ หรือเลือก "วางเป็นข้อความแทน"`,
+          },
+          12000,
+        );
+        this.releaseFiles(origin, clean);
+      } finally {
+        closePdfs();
+      }
+      return;
+    }
+    closePdfs();
+    if (decision.action === 'text' && composer) {
+      let replaced = 0;
+      const blocks: string[] = [];
+      for (const [i, c] of checked.entries()) {
+        if (!c.spans.length || c.read.kind === 'unread') continue;
+        const chosen = c.spans.filter((sp, k) => decision.selected[i]?.[k] !== false || isLocked(sp));
+        const left = c.spans.filter((sp) => !chosen.includes(sp));
+        if (left.length) await this.keep(left, c.read.text); // asked once: not asked again at send
+        const r = redact(c.read.text, chosen, this.map);
+        replaced += r.replacements.length;
+        blocks.push(`[ไฟล์ ${c.file.name}]\n${r.text}`);
+      }
+      await this.persistMap();
+      writeComposer(composer, `${blocks.join('\n\n')}\n`, 'insert');
+      ui.toast({ tone: 'success', message: `วางเนื้อหาไฟล์แบบแทนที่แล้ว ${replaced} ตำแหน่ง`, detail: 'ไฟล์ต้นฉบับไม่ได้ถูกแนบ' });
+      if (!this.selfTestActive) void this.audit({ ...base, action: 'redacted' });
+    } else if (!this.selfTestActive) {
+      void this.audit({ ...base, action: 'cancelled' });
+    }
+    this.releaseFiles(origin, clean);
+  }
+
+  /**
+   * Redacted copies of the files with findings, same type and order; clean files pass as they are.
+   * PDFs: built in the offscreen document (pages with findings re-drawn with the values burned out, see
+   * entrypoints/offscreen/redact.ts). Text files: the same text with placeholders. Every other occurrence
+   * of a chosen value in the file is replaced too.
+   */
+  private async redactFiles(files: File[], checked: Array<{ file: File; read: FileText; spans: Span[] }>, selected: boolean[][], manual: ManualBox[][] = []): Promise<File[]> {
+    const progress = ++this.fileJob;
+    ui.toast({ tone: 'info', message: 'กำลังสร้างไฟล์ที่ปิดข้อมูล…', detail: 'ทำในเครื่อง ไฟล์ยังไม่ถูกส่ง' }, 4000);
+    const out: File[] = [];
+    let replaced = 0;
+    for (const file of files) {
+      const i = checked.findIndex((c) => c.file === file);
+      const c = checked[i];
+      const drawn = manual[i] ?? [];
+      if (!c || (!c.spans.length && !drawn.length) || c.read.kind === 'unread') {
+        out.push(file);
+        continue;
+      }
+      const text = c.read.text;
+      const pick = c.spans.filter((sp, k) => selected[i]?.[k] !== false || isLocked(sp));
+      const left = c.spans.filter((sp) => !pick.includes(sp));
+      if (left.length) await this.keep(left, text); // asked once: not asked again at send
+      const chosen = propagate(
+        text,
+        pick.map((sp) => ({ start: sp.start, end: sp.end, alias: aliasFor(this.map, sp.type, text.slice(sp.start, sp.end), sp.tag) })),
+      );
+      replaced += chosen.length;
+      const dot = file.name.lastIndexOf('.');
+      const stem = dot > 0 ? file.name.slice(0, dot) : file.name;
+      const ext = dot > 0 ? file.name.slice(dot) : '';
+      let made: File;
+      if (c.read.kind === 'pdf') {
+        if (c.read.sizes.length !== c.read.pages) throw new Error('ไฟล์ยาวเกินกว่าที่ตรวจได้ทั้งหมด');
+        const plan = planRedaction(text, c.read.items, c.read.pages, chosen, canvasMeasure(), drawn);
+        const r = await requestPdfRedact(c.read.docId, plan);
+        if (!r.ok) throw new Error(r.error);
+        made = new File([fromBase64(r.data)], `${stem}-redacted${ext || '.pdf'}`, { type: 'application/pdf' });
+      } else {
+        made = new File([applyChosen(text, chosen)], `${stem}-redacted${ext}`, { type: file.type || 'text/plain' });
+      }
+      this.decidedFiles.add(made); // ours: never held again
+      out.push(made);
+    }
+    await this.persistMap();
+    if (progress === this.fileJob)
+      ui.toast({ tone: 'success', message: `แนบไฟล์ที่ปิดข้อมูลแล้ว ${replaced} ตำแหน่ง`, detail: 'ไฟล์ต้นฉบับไม่ได้ถูกส่ง' });
+    return out;
+  }
+  private fileJob = 0;
+
+  /** Hands files back to the page as if the user had just picked/dropped/pasted them. Empty = nothing reaches it. */
+  private releaseFiles(origin: FileOrigin, files: File[]) {
+    const dt = new DataTransfer();
+    files.forEach((f) => dt.items.add(f));
+    this.resumingFiles = true;
+    try {
+      if (origin.kind === 'input') {
+        const { input } = origin;
+        if (!files.length) {
+          input.value = '';
+          return;
+        }
+        // Different files (fewer, or redacted copies): put exactly these in the input before the page reads it.
+        const now = [...(input.files ?? [])];
+        if (files.length !== now.length || files.some((f, i) => f !== now[i])) input.files = dt.files;
+        input.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      } else if (origin.kind === 'drop') {
+        const target = origin.target instanceof Node && origin.target.isConnected ? origin.target : document.body;
+        if (!files.length) {
+          target.dispatchEvent(new DragEvent('dragleave', { bubbles: true, composed: true })); // let the site drop its "drop here" overlay
+          return;
+        }
+        target.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, composed: true, dataTransfer: dt, clientX: origin.x, clientY: origin.y }));
+      } else if (files.length) {
+        const target = origin.target instanceof Node && origin.target.isConnected ? origin.target : (findMainComposer(this.site) ?? document.body);
+        target.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, composed: true, clipboardData: dt }));
+      }
+    } finally {
+      this.resumingFiles = false;
+    }
+  }
+
+  private noteUnread(files: FileText[]) {
+    const unread = files.filter((f): f is Extract<FileText, { kind: 'unread' }> => f.kind === 'unread');
+    if (!unread.length || !this.settings.active) return;
+    const reasons = [...new Set(unread.map((f) => UNREAD_REASON_TH[f.reason]))];
+    ui.toast({ tone: 'info', message: `ยังไม่ได้ตรวจ ${unread.map((f) => f.name).join(', ')}`, detail: `${reasons.join(' · ')} — ตรวจเองว่าไม่มีข้อมูลส่วนตัวก่อนส่ง` }, 9000);
+  }
+
+  // ---------------------------------------------------------------- send gate (every box on the page)
+
+  private onKeydown(e: KeyboardEvent) {
+    if (e.key !== 'Enter' || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
+    if (!this.settings.active || !this.trusted(e)) return; // our own re-sends are synthetic, so they pass
+    if (ui.get().review) {
+      // Enter inside our own review panel confirms it (the focused button); anywhere else it must not send.
+      if (fromOurUi(e)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return;
+    }
+    if (fromOurUi(e)) return;
+    const editor = editableFrom(e.composedPath()[0] ?? e.target);
+    if (!editor) return;
+    const text = getComposerText(editor);
+    if (!text.trim()) return;
+    const main = editor === findMainComposer(this.site);
+    // Other boxes ("edit message"): decided instantly with the rules, so a clean message is never held up.
+    if (!main && this.localSpans(text).length === 0) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    void this.gate(editor, { main });
+  }
+
+  private onClick(e: MouseEvent) {
+    if (!this.settings.active || !this.trusted(e) || fromOurUi(e)) return;
+    const target = e.target as Element | null;
+    const button = target?.closest?.<HTMLElement>('button, [role="button"], input[type="submit"]');
+    if (!button) return;
+
+    if (button.matches(this.site.sendButtonSelectors.join(','))) {
+      const editor = findMainComposer(this.site) ?? findComposer(this.site);
+      if (!editor || !getComposerText(editor).trim()) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      void this.gate(editor, { main: true });
+      return;
+    }
+    // A Send/Save button next to another box the user typed in (e.g. under an edited message).
+    const editor = this.lastEditable;
+    if (!editor?.isConnected || editor === findMainComposer(this.site) || !isSubmitLike(button) || !isNear(button, editor)) return;
+    const text = getComposerText(editor);
+    if (!text.trim() || this.localSpans(text).length === 0) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    void this.gate(editor, { main: false, button });
+  }
+
+  private async gate(editor: HTMLElement, route: SendRoute) {
+    if (this.gating) return;
+    this.gating = true;
+    ui.set({ scanning: true }); // instant feedback: the send was caught and is being checked
+    try {
+      const text = getComposerText(editor);
+      // The AI layer runs for the main composer; other boxes were already found to hold something by the rules.
+      const { spans, note, usedMl, mlIncomplete } = await this.detectAll(text, route.main);
+      ui.set({ scanning: false });
+      const base = { ts: Date.now(), site: this.site.id, trigger: 'send' as const, counts: countTypes(spans), usedMl };
+
+      if (spans.length === 0) {
+        if (mlIncomplete) {
+          // The AI could not check in time: nothing found is not the same as nothing there. Ask once.
+          const d = await this.review(text, [], 'send', note, true);
+          if (d.action === 'cancel') return;
+        } else if (note) ui.toast({ tone: 'info', message: note }, 3000);
+        return this.resend(editor, route, []);
+      }
+
+      const decision = await this.review(text, spans, 'send', note, mlIncomplete);
+      if (decision.action === 'cancel') {
+        void this.audit({ ...base, action: 'cancelled' });
+        return;
+      }
+      if (decision.action === 'original') {
+        await this.keep(spans, text); // the user answered once: don't ask about these values again in this chat
+        void this.audit({ ...base, action: 'sent_original' });
+        return this.resend(editor, route, []);
+      }
+      const chosen = spans.filter((_, i) => decision.selected[i]);
+      await this.keep(spans.filter((_, i) => !decision.selected[i]), text);
+      if (chosen.length === 0) {
+        void this.audit({ ...base, action: 'sent_original' });
+        return this.resend(editor, route, []);
+      }
+      const r = redact(text, chosen, this.map);
+      if (!writeComposer(editor, r.text, 'replace')) {
+        ui.toast({ tone: 'warn', message: 'แทนที่ข้อความในช่องพิมพ์ไม่สำเร็จ — ยังไม่ได้ส่ง กรุณาตรวจข้อความก่อนส่งเอง' }, 8000);
+        return;
+      }
+      await this.persistMap();
+      void this.audit({ ...base, counts: countTypes(chosen), action: 'redacted' });
+      highlightStrings(null, []);
+      this.resend(editor, route, r.replacements);
+    } catch (e) {
+      // Never fail silently, and never fall back to sending the original: tell the user instead.
+      console.warn('[SendSure] send check failed:', (e as Error)?.message ?? e); // no prompt content
+      ui.toast({ tone: 'warn', message: 'SendSure ตรวจข้อความไม่สำเร็จ ยังไม่ได้ส่ง ลองกดส่งอีกครั้ง' }, 6000);
+    } finally {
+      this.gating = false;
+      ui.set({ scanning: false });
+    }
+  }
+
+  /** Continue the send the user started. Our clicks and keys are synthetic, so our own handlers let them pass. */
+  private resend(editor: HTMLElement, route: SendRoute, replacements: Replacement[]) {
+    if (this.selfTestActive) return; // the self-test never sends anything
+    if (!route.main) {
+      if (route.button) setTimeout(() => route.button!.click(), 80);
+      else ui.toast({ tone: 'info', message: 'ตรวจแล้ว กด Enter อีกครั้งเพื่อส่ง' }, 4000);
+      return;
+    }
+    const userSel = this.site.userMessageSelectors.join(',');
+    const before = userSel ? document.querySelectorAll(userSel).length : 0;
+    setTimeout(() => {
+      const button = findSendButton(this.site);
+      if (button && !button.disabled) button.click();
+      else {
+        editor.focus();
+        for (const type of ['keydown', 'keypress', 'keyup'] as const) {
+          editor.dispatchEvent(new KeyboardEvent(type, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+        }
+      }
+      // The message is gone: drop the pill and underlines now, then re-read whatever the composer holds.
+      ui.set({ pending: 0 });
+      highlightStrings(null, []);
+      this.liveText = null;
+      this.scheduleLiveCheck();
+      if (replacements.length && userSel) void this.verifySent(userSel, before, replacements);
+    }, 80); // give the editor a tick to commit the rewritten text
+  }
+
+  /**
+   * After a send, read the message as the site shows it and make sure no replaced value is in it. This catches
+   * an editor that ignored our rewrite (its state still holding the original) — the one failure we cannot see
+   * from the composer alone.
+   */
+  private async verifySent(selector: string, before: number, replacements: Replacement[]) {
+    const end = Date.now() + VERIFY_MS;
+    while (Date.now() < end) {
+      await new Promise((r) => setTimeout(r, 300));
+      const list = document.querySelectorAll(selector);
+      if (list.length <= before) continue;
+      const shown = list[list.length - 1]!.textContent ?? '';
+      const shownDigits = digitsOnly(shown);
+      const leaked = replacements.filter((x) => {
+        const d = digitsOnly(x.original);
+        return d.length >= 6 ? shownDigits.includes(d) : shown.includes(x.original.trim());
+      });
+      if (leaked.length) {
+        ui.toast(
+          {
+            tone: 'warn',
+            message: 'ข้อมูลจริงอาจหลุดไปกับข้อความที่ส่ง',
+            detail: `${leaked.map((x) => x.alias).join(' · ')} — ควรลบข้อความนั้นในแชท และแจ้งทีม SendSure`,
+          },
+          20000,
+        );
+        void this.audit({ ts: Date.now(), site: this.site.id, trigger: 'send', action: 'leak', counts: countTypes(leaked.map((x) => x.span)), usedMl: false });
+      }
+      return;
+    }
+  }
+
+  // ---------------------------------------------------------------- live highlighting while typing
+
+  private onInput(e: Event) {
+    const composer = findComposer(this.site);
+    if (!composer || !composer.contains(e.target as Node)) return;
+    this.scheduleLiveCheck();
+  }
+
+  /** Text the pill and underlines were last computed for; null forces a recheck. */
+  private liveText: string | null = null;
+
+  /**
+   * Re-counts what the composer holds. Runs on typing AND on any page change, because sites clear or swap the
+   * composer themselves after sending (no `input` event), and the pill must then go away.
+   */
+  private scheduleLiveCheck() {
+    clearTimeout(this.typingTimer);
+    this.typingTimer = window.setTimeout(() => this.liveCheck(), 250);
+  }
+
+  private liveCheck() {
+    const composer = findComposer(this.site);
+    const text = composer && this.settings.active ? getComposerText(composer) : '';
+    if (text === this.liveText) return; // nothing changed (most page mutations are the reply streaming in)
+    this.liveText = text;
+    if (!composer || !text.trim()) {
+      highlightStrings(null, []);
+      ui.set({ pending: 0 });
+      return;
+    }
+    // Merged, so one name found by two rules counts once; values the user chose to keep are not flagged again.
+    const live = this.localSpans(text);
+    highlightStrings(composer, live.map((s) => text.slice(s.start, s.end)));
+    ui.set({ pending: live.length });
+  }
+
+  // ---------------------------------------------------------------- real values in replies, in our own layer
+
+  private scheduleReveal() {
+    clearTimeout(this.revealTimer);
+    this.revealTimer = window.setTimeout(() => {
+      if (!this.settings?.rehydrate || !this.map || Object.keys(this.map.byAlias).length === 0) {
+        this.marks = markPlaceholders([], this.map ?? { byAlias: {}, byKey: {} });
+        return;
+      }
+      const roots = this.site.messageSelectors.flatMap((sel) => Array.from(document.querySelectorAll(sel)));
+      this.marks = markPlaceholders(roots, this.map);
+    }, 200);
+  }
+
+  private onPointer(e: PointerEvent) {
+    if (!this.marks.length || fromOurUi(e)) return; // over our tooltip: keep it
+    const m = markAt(this.marks, e.clientX, e.clientY);
+    clearTimeout(this.peekTimer);
+    if (m) {
+      const r = m.range.getBoundingClientRect();
+      const value = this.map.byAlias[m.alias];
+      if (value !== undefined && ui.get().peek?.alias !== m.alias) ui.set({ peek: { alias: m.alias, value, x: r.left, y: r.bottom } });
+    } else if (ui.get().peek) {
+      this.peekTimer = window.setTimeout(() => {
+        if (!ui.get().peekHold) ui.set({ peek: null });
+      }, 300);
+    }
+  }
+}
+
+const sessionId = Math.random().toString(36).slice(2, 8);
+
+function countTypes(spans: Span[]): Partial<Record<EntityType, number>> {
+  const c: Partial<Record<EntityType, number>> = {};
+  for (const s of spans) c[s.type] = (c[s.type] ?? 0) + 1;
+  return c;
+}
+
+function isSubmitLike(b: HTMLElement): boolean {
+  const label = `${b.getAttribute('aria-label') ?? ''} ${b.getAttribute('data-testid') ?? ''} ${b.textContent ?? ''}`;
+  return (b as HTMLButtonElement).type === 'submit' || SUBMIT_WORDS.test(label);
+}
+
+/** The button sits within a few levels of the box (same edit form), not anywhere on the page. */
+function isNear(button: Element, editor: Element): boolean {
+  let a: Element | null = editor;
+  for (let i = 0; i < 6 && a; i++) {
+    a = a.parentElement;
+    if (a?.contains(button)) return true;
+  }
+  return false;
+}
+
+type Caret = { start: number; end: number } | Range | null;
+
+function saveCaret(el: HTMLElement): Caret {
+  if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) return { start: el.selectionStart ?? 0, end: el.selectionEnd ?? 0 };
+  const sel = window.getSelection();
+  return sel && sel.rangeCount && el.contains(sel.getRangeAt(0).startContainer) ? sel.getRangeAt(0).cloneRange() : null;
+}
+
+function restoreCaret(el: HTMLElement, caret: Caret) {
+  el.focus();
+  if (!caret) return;
+  if (caret instanceof Range) {
+    const sel = window.getSelection();
+    sel?.removeAllRanges();
+    sel?.addRange(caret);
+  } else if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) {
+    el.setSelectionRange(caret.start, caret.end);
+  }
+}
+
+export function modelLabel(m: ModelStatus): string {
+  if (m.state === 'ready') return `AI พร้อม · ${m.device === 'webgpu' ? 'GPU' : 'CPU'}`;
+  if (m.state === 'loading') return `กำลังโหลดโมเดล ${Math.round(m.progress)}%`;
+  if (m.state === 'error') return 'โมเดลโหลดไม่สำเร็จ';
+  return 'โมเดลยังไม่เริ่ม';
+}

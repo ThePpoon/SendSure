@@ -1,0 +1,65 @@
+{
+  "name": "thaiguard",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ThaiGuard — redacts Thai & English personal data before it reaches AI chatbots. Runs fully in the browser.",
+  "type": "module",
+  "scripts": {
+    "dev": "wxt",
+    "build": "wxt build",
+    "zip": "wxt zip",
+    "postinstall": "wxt prepare && node scripts/copy-ort.mjs && node scripts/copy-fonts.mjs && node scripts/copy-pdfjs.mjs && node scripts/make-pdf-fonts.mjs",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "wxt build && wxt build --mode e2e && playwright test --project=default",
+    "eval": "tsx eval/score.ts --mode rules",
+    "eval:gen": "tsx eval/gen-dataset.ts && tsx eval/gen-thai-depth.ts",
+    "eval:ml": "tsx eval/score.ts --mode all",
+    "typecheck": "tsc --noEmit",
+    "serve-model": "node scripts/serve-model.mjs",
+    "test:e2e:ml": "wxt build --mode e2e && playwright test --project=ml",
+    "launch": "node scripts/launch.mjs",
+    "eval:thai": "tsx eval/score.ts --data thai-depth --mode rules",
+    "eval:thai:ml": "tsx eval/score.ts --data thai-depth --mode all",
+    "smoke:chatgpt": "node scripts/smoke-chatgpt.mjs",
+    "eval:everyday": "tsx eval/score.ts --data everyday --mode all && tsx eval/score.ts --data everyday-holdout --mode all"
+  },
+  "dependencies": {
+    "@fontsource/anuphan": "^5.3.1",
+    "@fontsource/inter-tight": "^5.3.1",
+    "@huggingface/transformers": "^4.3.2",
+    "@pdf-lib/fontkit": "^1.1.1",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^6.5.438",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/chrome": "^0.1.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "prosemirror-commands": "^1.7.2",
+    "prosemirror-keymap": "^1.2.3",
+    "prosemirror-model": "^1.25.13",
+    "prosemirror-schema-basic": "^1.2.5",
+    "prosemirror-state": "^1.4.4",
+    "prosemirror-view": "^1.44.3",
+    "quill": "^2.0.3",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.0",
+    "vite": "7.3.8",
+    "vitest": "3.2.7",
+    "wxt": "0.20.27"
+  },
+  "allowScripts": {
+    "esbuild": true,
+    "onnxruntime-node": true,
+    "protobufjs": false
+  },
+  "overrides": {
+    "rollup": "npm:@rollup/wasm-node@^4.70.1",
+    "vite": "7.3.8"
+  }
+}

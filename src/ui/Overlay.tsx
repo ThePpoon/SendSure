@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { isLocked, labelOf } from '../core/types';
 import { Logo } from './Logo';
 import { canvasMeasure, fromBase64, rectsFor } from '../files/pdf';
@@ -8,6 +8,35 @@ import { ui, type FileDecision, type FileFinding, type FileReviewRequest, type R
 
 /** Design: canvas "ThaiGuard UI — minimal" (monochrome, tight type, black preview). */
 
+
+/**
+ * Window title bar in the macOS style: red closes (same as cancel), green fills the screen, yellow is
+ * shown greyed out as macOS does for an action that doesn't apply (a pending question can't be minimised).
+ */
+function TitleBar({ onClose, max, onZoom, right }: { onClose: () => void; max: boolean; onZoom: () => void; right?: ReactNode }) {
+  return (
+    <div className="tg-top tg-mac">
+      <div className="tg-lights">
+        <button className="tg-light tg-close" onClick={onClose} aria-label="ปิดหน้าต่าง" title="ปิด">
+          <svg viewBox="0 0 10 10" aria-hidden="true">
+            <path d="M3 3l4 4M7 3L3 7" />
+          </svg>
+        </button>
+        <span className="tg-light tg-min" aria-hidden="true" title="ใช้ไม่ได้ขณะรอคำตอบ" />
+        <button className="tg-light tg-zoom" onClick={onZoom} aria-label={max ? 'ย่อกลับ' : 'ขยายเต็มจอ'} aria-pressed={max} title={max ? 'ย่อกลับ' : 'ขยายเต็มจอ'}>
+          <svg viewBox="0 0 10 10" aria-hidden="true">
+            {max ? <path d="M6 1v3h3M4 9V6H1" /> : <path d="M2.5 6.5v-4h4M7.5 3.5v4h-4" />}
+          </svg>
+        </button>
+      </div>
+      <div className="tg-wintitle">
+        <Logo size={15} />
+        SendSure
+      </div>
+      <div className="tg-top-right">{right}</div>
+    </div>
+  );
+}
 
 function Alert() {
   return (
@@ -61,15 +90,21 @@ function ReviewPanel({
   onDone: (d: ReviewDecision) => void;
 }) {
   const [selected, setSelected] = useState<boolean[]>(() => req.spans.map(() => true));
+  const [max, setMax] = useState(false);
   const hasSecret = req.spans.some(isLocked);
   const count = selected.filter(Boolean).length;
   const total = req.spans.length;
   const allOn = count === total;
   const confirm = () => onDone({ action: 'redact', selected, send: true });
   const paste = req.trigger === 'paste';
+  const social = req.mode === 'social';
+  // Social sites: values are partially masked (aliases hold the masked text), not replaced by placeholders.
+  const shown = (i: number) => (social ? req.aliases[i]! : `[${req.aliases[i]}]`);
   const primaryLabel =
     total === 0
       ? 'ส่งข้อความนี้'
+      : social
+        ? count > 0 ? `ปิดบางส่วน ${count} รายการแล้ว${paste ? 'วาง' : 'ส่ง'}` : paste ? 'วางโดยไม่ปิด' : 'ส่งโดยไม่ปิด'
       : paste
         ? count > 0 ? `แทนที่ ${count} รายการแล้ววาง` : 'วางโดยไม่แทนที่'
         : count > 0 ? `ยืนยัน แทนที่ ${count} รายการและส่ง` : 'ส่งโดยไม่แทนที่';
@@ -90,7 +125,7 @@ function ReviewPanel({
     req.spans.forEach((s, i) => {
       if (!selected[i]) return;
       parts.push({ text: req.text.slice(cursor, s.start) });
-      parts.push({ text: `[${req.aliases[i]}]`, alias: true });
+      parts.push({ text: shown(i), alias: true });
       cursor = s.end;
     });
     parts.push({ text: req.text.slice(cursor) });
@@ -102,25 +137,28 @@ function ReviewPanel({
 
   return (
     <div className="tg-backdrop">
-      <div className="tg-panel" role="dialog" aria-modal="true" aria-label="SendSure review">
-        <div className="tg-top">
-          <div className="tg-brand">
-            <Logo size={22} />
-            <span>SendSure</span>
-          </div>
-          {modelLabel && (
-            <div className="tg-model">
-              <span className="tg-dot" />
-              {modelLabel}
-            </div>
-          )}
-        </div>
+      <div className={`tg-panel${max ? ' tg-max' : ''}`} role="dialog" aria-modal="true" aria-label="SendSure review">
+        <TitleBar
+          onClose={() => onDone({ action: 'cancel' })}
+          max={max}
+          onZoom={() => setMax((v) => !v)}
+          right={
+            modelLabel && (
+              <div className="tg-model">
+                <span className="tg-dot" />
+                {modelLabel}
+              </div>
+            )
+          }
+        />
 
         <div className="tg-head">
-          <h1 className="tg-title">{total > 0 ? `พบข้อมูลส่วนตัว ${total} รายการ` : 'AI ตรวจไม่ทัน'}</h1>
+          <h1 className="tg-title">{total > 0 ? (social ? `พบข้อมูลที่ไม่ควรโพสต์ ${total} รายการ` : `พบข้อมูลส่วนตัว ${total} รายการ`) : 'AI ตรวจไม่ทัน'}</h1>
           <p className="tg-sub">
             {total === 0
               ? 'กฎภาษาไทยไม่พบข้อมูลส่วนตัว แต่โมเดล AI ยังตรวจไม่เสร็จ (เช่น ชื่อภาษาอังกฤษ) ตรวจข้อความเองก่อนส่ง'
+              : social
+                ? 'ข้อความนี้คนอื่นจะเห็น รายการที่เลือกจะถูกปิดบางส่วนก่อนส่ง รายการที่ไม่เลือกจะส่งตามจริง และจะไม่ถามซ้ำในหน้านี้'
               : paste
                 ? 'เลือกรายการที่จะแทนด้วยรหัสก่อนวาง เว็บจะไม่เห็นค่าจริงของรายการที่เลือก และจะไม่ถามซ้ำตอนส่ง'
                 : 'เลือกรายการที่จะแทนด้วยรหัสก่อนส่ง รายการที่ไม่เลือกจะส่งตามจริง และจะไม่ถามซ้ำในแชทนี้'}
@@ -155,7 +193,7 @@ function ReviewPanel({
                   {labelOf(s)}
                 </label>
                 <span className="tg-orig">{req.text.slice(s.start, s.end)}</span>
-                <code className="tg-alias">[{req.aliases[i]}]</code>
+                <code className="tg-alias">{shown(i)}</code>
                 <span className="tg-src" title={s.detector}>
                   {s.source === 'ml' ? 'AI' : s.detector.startsWith('custom:') ? 'องค์กร' : s.source === 'thai' ? 'ไทย' : 'กฎ'}
                 </span>
@@ -165,7 +203,7 @@ function ReviewPanel({
         </ul>
 
         <div className="tg-preview-wrap">
-          <div className="tg-label">{paste ? 'สิ่งที่จะวางลงช่องพิมพ์' : 'สิ่งที่ AI จะได้รับ'}</div>
+          <div className="tg-label">{paste ? 'สิ่งที่จะวางลงช่องพิมพ์' : social ? 'สิ่งที่คนอื่นจะเห็น' : 'สิ่งที่ AI จะได้รับ'}</div>
           <div className="tg-preview">
             {preview.map((p, i) => (p.alias ? <mark key={i}>{p.text}</mark> : <span key={i}>{p.text}</span>))}
           </div>
@@ -245,6 +283,7 @@ function FileReviewPanel({ req, onDone }: { req: FileReviewRequest; onDone: (d: 
   const groups = useMemo(() => req.files.map(groupsOf), [req]);
   const [on, setOn] = useState<boolean[][]>(() => groups.map((gs) => gs.map(() => true)));
   const [showText, setShowText] = useState(false);
+  const [max, setMax] = useState(false);
   /** Boxes the user drew on PDF pages, per file. */
   const [manual, setManual] = useState<ManualBox[][]>(() => req.files.map(() => []));
   const drawn = manual.reduce((n, m) => n + m.length, 0);
@@ -317,14 +356,13 @@ function FileReviewPanel({ req, onDone }: { req: FileReviewRequest; onDone: (d: 
 
   return (
     <div className="tg-backdrop">
-      <div className={`tg-panel tg-files${viewer ? ' tg-wide' : ''}`} role="dialog" aria-modal="true" aria-label="SendSure file review">
-        <div className="tg-top">
-          <div className="tg-brand">
-            <Logo size={22} />
-            <span>SendSure</span>
-          </div>
-          <div className="tg-model">ตรวจในเครื่อง · เว็บยังไม่ได้รับไฟล์</div>
-        </div>
+      <div className={`tg-panel tg-files${viewer ? ' tg-wide' : ''}${max ? ' tg-max' : ''}`} role="dialog" aria-modal="true" aria-label="SendSure file review">
+        <TitleBar
+          onClose={() => onDone({ action: 'drop' })}
+          max={max}
+          onZoom={() => setMax((v) => !v)}
+          right={<div className="tg-model">ตรวจในเครื่อง · เว็บยังไม่ได้รับไฟล์</div>}
+        />
         <div className="tg-head">
           <h1 className="tg-title">พบข้อมูลส่วนตัวในไฟล์แนบ {distinct} รายการ</h1>
           <p className="tg-sub">

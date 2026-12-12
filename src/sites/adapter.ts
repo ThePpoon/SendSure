@@ -3,8 +3,13 @@
  * when something breaks, fix the selectors here (and nowhere else).
  */
 export interface SiteAdapter {
-  id: 'chatgpt' | 'claude' | 'gemini' | 'generic';
+  id: 'chatgpt' | 'claude' | 'gemini' | 'facebook' | 'instagram' | 'messenger' | 'generic';
   name: string;
+  /**
+   * ai: an AI chat — values become placeholders the AI answers with, revealed on hover.
+   * social: people read what is sent — only serious data is flagged, and it is partially masked.
+   */
+  kind: 'ai' | 'social';
   matches(host: string): boolean;
   /** Prompt input: a contenteditable (ProseMirror/Quill) or a textarea. */
   composerSelectors: string[];
@@ -15,6 +20,8 @@ export interface SiteAdapter {
   userMessageSelectors: string[];
   /** Stable id for the current conversation, or null on a brand-new chat. */
   conversationId(url: URL): string | null;
+  /** Where to look for a prompt box when there is no single main composer (social sites, self-test). */
+  fallbackComposerSelectors?: string[];
 }
 
 /** The site's main prompt box, by selector only (no focus fallback). */
@@ -29,13 +36,18 @@ export function findMainComposer(a: SiteAdapter): HTMLElement | null {
 export function findComposer(a: SiteAdapter): HTMLElement | null {
   const main = findMainComposer(a);
   if (main) return main;
-  // Fallback: the focused editable element.
+  // Fallback: the focused editable element, then the site's usual prompt boxes.
   const active = document.activeElement as HTMLElement | null;
   if (active && (active.isContentEditable || active instanceof HTMLTextAreaElement)) return active;
+  for (const sel of a.fallbackComposerSelectors ?? []) {
+    const el = document.querySelector<HTMLElement>(sel);
+    if (el && el.isConnected) return el;
+  }
   return null;
 }
 
 export function findSendButton(a: SiteAdapter): HTMLButtonElement | null {
+  if (!a.sendButtonSelectors.length) return null;
   for (const sel of a.sendButtonSelectors) {
     const el = document.querySelector<HTMLButtonElement>(sel);
     if (el && el.isConnected) return el;

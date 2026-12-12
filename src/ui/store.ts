@@ -10,6 +10,8 @@ export interface ReviewRequest {
   aliases: string[];
   mlNote?: string;
   trigger: 'send' | 'paste';
+  /** ai: placeholders for an AI · social: partial masks for people (aliases then hold the masked text). */
+  mode?: 'ai' | 'social';
   /** The AI layer timed out or failed: nothing may have been found, so the user decides. */
   mlIncomplete?: boolean;
 }

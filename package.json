@@ -22,7 +22,9 @@
     "eval:thai": "tsx eval/score.ts --data thai-depth --mode rules",
     "eval:thai:ml": "tsx eval/score.ts --data thai-depth --mode all",
     "smoke:chatgpt": "node scripts/smoke-chatgpt.mjs",
-    "eval:everyday": "tsx eval/score.ts --data everyday --mode all && tsx eval/score.ts --data everyday-holdout --mode all"
+    "eval:everyday": "tsx eval/score.ts --data everyday --mode all && tsx eval/score.ts --data everyday-holdout --mode all",
+    "site": "vite --config site/vite.config.ts",
+    "site:build": "vite build --config site/vite.config.ts"
   },
   "dependencies": {
     "@fontsource/anuphan": "^5.3.1",
@@ -35,11 +37,14 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@fontsource/montserrat": "^5.3.1",
+    "@lexical/plain-text": "^0.54.0",
     "@playwright/test": "^1.65.2",
     "@types/chrome": "^0.1.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^5.2.0",
+    "lexical": "^0.54.0",
     "prosemirror-commands": "^1.7.2",
     "prosemirror-keymap": "^1.2.3",
     "prosemirror-model": "^1.25.13",

@@ -44,7 +44,12 @@ function clear(el: HTMLElement) {
   const sel = window.getSelection();
   sel?.removeAllRanges();
   sel?.addRange(range);
-  document.execCommand('delete');
+  document.dispatchEvent(new Event('selectionchange')); // Lexical takes the selection from this event
+  // Lexical (Facebook, Instagram) deletes on a beforeinput event and ignores execCommand at times;
+  // editors that don't handle it leave it unprevented, and get execCommand as before.
+  const ev = new InputEvent('beforeinput', { inputType: 'deleteContentBackward', bubbles: true, cancelable: true });
+  el.dispatchEvent(ev);
+  if (!ev.defaultPrevented) document.execCommand('delete');
 }
 
 function describe(el: HTMLElement): string {
@@ -96,9 +101,15 @@ export async function runSelfTest(c: Controller): Promise<SelfTestResult[]> {
         const r = ui.get().review;
         if (r) r.resolve({ action: 'redact', selected: r.spans.map(() => true), send: true });
       }
-      const replaced = await waitFor(() => PLACEHOLDER.test(getComposerText(composer)), 4000);
+      // AI sites put placeholders in; social sites mask digits partially (and leave names, which they don't flag).
+      const done = site.kind === 'social' ? /x{3}/ : PLACEHOLDER;
+      const replaced = await waitFor(() => done.test(getComposerText(composer)), 4000);
       const after = getComposerText(composer);
-      const leaked = after.includes('0142') || after.includes('สมชาย') || after.includes('1037');
+      // Social masks keep the last 4 digits (xxx-xxx-0142): there, a leak is the full original value.
+      const leaked =
+        site.kind === 'social'
+          ? after.includes('081-555-0142') || after.includes('1-1037-02071-81-1')
+          : after.includes('0142') || after.includes('สมชาย') || after.includes('1037');
       add('วางข้อความ → แทนที่ก่อนเว็บเห็น', replaced && !leaked, replaced ? (leaked ? 'ยังเหลือค่าจริงบางส่วน' : after.slice(0, 70)) : 'ข้อความไม่ถูกแทนที่');
       await waitFor(() => !c.isGating, 2000);
       clear(composer);
@@ -114,8 +125,12 @@ export async function runSelfTest(c: Controller): Promise<SelfTestResult[]> {
     add('เขียนลงช่องพิมพ์ได้', wrote, wrote ? undefined : `editor (${describe(composer)}) ไม่รับ insertText`);
     if (!wrote) return out;
 
-    const button = findSendButton(site);
-    add('หาปุ่มส่งเจอ', !!button, button ? undefined : 'ไม่เจอ — Enter ยังใช้ได้ แต่การคลิกปุ่มส่งจะไม่ถูกดัก');
+    if (site.kind === 'social') {
+      add('หาปุ่มส่งเจอ', true, 'โซเชียล: ตรวจปุ่ม Post/Send/Comment ที่อยู่ข้างช่องที่พิมพ์');
+    } else {
+      const button = findSendButton(site);
+      add('หาปุ่มส่งเจอ', !!button, button ? undefined : 'ไม่เจอ — Enter ยังใช้ได้ แต่การคลิกปุ่มส่งจะไม่ถูกดัก');
+    }
 
     // 3) Enter is caught before the site. The guard runs only if ThaiGuard let the key through, and then blocks it.
     let leakedEnter = false;

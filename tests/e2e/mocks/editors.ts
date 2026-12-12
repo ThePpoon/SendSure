@@ -12,8 +12,10 @@ import { schema } from 'prosemirror-schema-basic';
 import { keymap } from 'prosemirror-keymap';
 import { baseKeymap, splitBlock } from 'prosemirror-commands';
 import Quill from 'quill/core';
+import { $getRoot, COMMAND_PRIORITY_HIGH, createEditor, KEY_ENTER_COMMAND } from 'lexical';
+import { registerPlainText } from '@lexical/plain-text';
 
-type Site = 'chatgpt' | 'claude' | 'gemini';
+type Site = 'chatgpt' | 'claude' | 'gemini' | 'facebook' | 'instagram';
 
 declare global {
   interface Window {
@@ -25,6 +27,14 @@ declare global {
 const thread = () => document.getElementById('thread')!;
 
 function addMessages(site: Site, text: string) {
+  if (site === 'facebook' || site === 'instagram') {
+    // People read it: no AI reply.
+    const post = document.createElement('div');
+    post.className = 'posted';
+    post.textContent = text;
+    thread().appendChild(post);
+    return;
+  }
   const user = document.createElement(site === 'gemini' ? 'user-query' : 'div');
   if (site === 'chatgpt') user.dataset.messageAuthorRole = 'user';
   if (site === 'claude') user.dataset.testid = 'user-message';
@@ -93,8 +103,40 @@ function quill() {
   document.getElementById('send')!.addEventListener('click', send);
 }
 
+/**
+ * Lexical, as Facebook and Instagram use it: a contenteditable role="textbox", plain text, Enter submits
+ * (comments, chats) and so does the Post/Send button next to it. Sending reads Lexical's own state.
+ */
+function lexical(site: 'facebook' | 'instagram') {
+  const root = document.getElementById('editor')!;
+  const editor = createEditor({ namespace: 'mock', onError: (e) => console.error(e) });
+  editor.setRootElement(root);
+  registerPlainText(editor);
+  const text = () => editor.getEditorState().read(() => $getRoot().getTextContent()).trim();
+  const send = () => {
+    const t = text();
+    if (!t) return;
+    window.__sent.push(t);
+    editor.update(() => $getRoot().clear());
+    addMessages(site, t);
+  };
+  editor.registerCommand(
+    KEY_ENTER_COMMAND,
+    (e: KeyboardEvent | null) => {
+      if (e?.shiftKey) return false;
+      e?.preventDefault();
+      send();
+      return true;
+    },
+    COMMAND_PRIORITY_HIGH,
+  );
+  window.__editorText = text;
+  document.getElementById('send')!.addEventListener('click', send);
+}
+
 export function setup(site: Site) {
   window.__sent = [];
   if (site === 'gemini') quill();
+  else if (site === 'facebook' || site === 'instagram') lexical(site);
   else proseMirror(site);
 }

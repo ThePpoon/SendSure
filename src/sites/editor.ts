@@ -16,11 +16,14 @@ function selectAll(el: HTMLElement) {
   const sel = window.getSelection();
   sel?.removeAllRanges();
   sel?.addRange(range);
+  // Lexical (Facebook, Instagram) reads the selection on "selectionchange", which the browser fires later:
+  // tell it now, or the paste below lands at the old caret instead of replacing everything.
+  document.dispatchEvent(new Event('selectionchange'));
 }
 
 const squash = (s: string) => s.replace(/\s+/g, ' ').trim();
 
-export function writeComposer(el: HTMLElement, text: string, mode: 'replace' | 'insert'): boolean {
+export async function writeComposer(el: HTMLElement, text: string, mode: 'replace' | 'insert'): Promise<boolean> {
   el.focus();
 
   if (el instanceof HTMLTextAreaElement) {
@@ -45,10 +48,18 @@ export function writeComposer(el: HTMLElement, text: string, mode: 'replace' | '
   }
   if (!handled) document.execCommand('insertText', false, text);
 
-  if (mode === 'replace' && squash(getComposerText(el)) !== squash(text)) {
-    // Last resort for editors that ignored both paths.
-    selectAll(el);
-    document.execCommand('insertText', false, text);
+  if (mode === 'replace') {
+    const done = () => squash(getComposerText(el)) === squash(text);
+    // Some editors (Lexical: Facebook, Instagram) apply a paste a moment later: wait for it before
+    // deciding it was ignored, or the fallback below writes the text a second time.
+    for (let i = 0; i < 8 && !done(); i++) await new Promise((r) => setTimeout(r, 16));
+    if (!done()) {
+      // Last resort for editors that ignored both paths.
+      selectAll(el);
+      document.execCommand('insertText', false, text);
+      for (let i = 0; i < 8 && !done(); i++) await new Promise((r) => setTimeout(r, 16));
+    }
+    return done();
   }
-  return mode !== 'replace' || squash(getComposerText(el)) === squash(text);
+  return true;
 }

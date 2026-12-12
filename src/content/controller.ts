@@ -2,6 +2,7 @@ import { digitsOnly } from '../core/normalize';
 import { familyOf, isLocked, labelOf, type EntityType, type Span } from '../core/types';
 import { readFileText, isReadable, UNREAD_REASON_TH, type FileText } from '../files/read';
 import { applyChosen, planRedaction, propagate, type ManualBox } from '../files/redactPlan';
+import { maskText, maskValue, SOCIAL_TYPES } from '../pipeline/mask';
 import { canvasMeasure, fromBase64 } from '../files/pdf';
 import { aliasFor, aliasKey, findAliases, type AliasMap } from '../pipeline/alias';
 import { combine, detectLocal, filterEnabled } from '../pipeline/detect';
@@ -23,7 +24,7 @@ const ML_TIMEOUT_MS = 3000;
 /** How long to watch for the sent message to appear in the thread, to verify what the site received. */
 const VERIFY_MS = 10_000;
 /** Words on a button that submits what was typed next to it ("Send" / "Save" under an edited message). */
-const SUBMIT_WORDS = /send|submit|save|update|ส่ง|บันทึก|ตกลง|อัปเดต/i;
+const SUBMIT_WORDS = /send|submit|save|update|post|share|comment|reply|publish|ส่ง|บันทึก|ตกลง|อัปเดต|โพสต์|แชร์|แสดงความคิดเห็น|ตอบกลับ|เผยแพร่/i;
 
 const fromOurUi = (e: Event) => e.composedPath().some((n) => (n as Element).tagName === 'THAIGUARD-UI');
 
@@ -240,24 +241,41 @@ export class Controller {
     return spans.filter((s) => !placeholders.some((p) => s.start < p.end && p.start < s.end) && !this.isKept(s, text));
   }
 
-  /** Rules only, merged: instant, for decisions that must be made inside an event handler. */
-  private localSpans(text: string): Span[] {
-    return this.notAsked(combine(detectLocal(text, { enabled: this.settings.enabled, org: this.org })), text);
+  /** Social sites (people read what is sent): only serious data, partially masked; see src/pipeline/mask.ts. */
+  private get social() {
+    return this.site.kind === 'social';
   }
 
-  /** All layers. */
-  private async detectAll(text: string, withMl: boolean) {
+  private scope(spans: Span[]): Span[] {
+    return this.social ? spans.filter((s) => SOCIAL_TYPES.has(s.type)) : spans;
+  }
+
+  /** Placeholders (AI sites) or partial masks (social sites) for the chosen spans. */
+  private replace(text: string, chosen: Span[]) {
+    return this.social ? maskText(text, chosen) : redact(text, chosen, this.map);
+  }
+
+  /** Rules only, merged: instant, for decisions that must be made inside an event handler. */
+  private localSpans(text: string): Span[] {
+    return this.notAsked(this.scope(combine(detectLocal(text, { enabled: this.settings.enabled, org: this.org }))), text);
+  }
+
+  /** All layers (the AI model only on AI sites: on social sites the rules decide, instantly). */
+  private async detectAll(text: string, withMlIn: boolean) {
+    const withMl = withMlIn && !this.social;
     const local = detectLocal(text, { enabled: this.settings.enabled, org: this.org });
     const ml = withMl ? await this.scanMl(text) : { spans: [] as Span[] };
-    const spans = this.notAsked(filterEnabled(combine(local, ml.spans, text, { org: this.org }), this.settings.enabled), text);
+    const spans = this.notAsked(this.scope(filterEnabled(combine(local, ml.spans, text, { org: this.org }), this.settings.enabled)), text);
     return { spans, note: ml.note, usedMl: ml.spans.length > 0 || (withMl && !ml.note), mlIncomplete: !!ml.incomplete };
   }
 
   private review(text: string, spans: Span[], trigger: 'send' | 'paste', note?: string, mlIncomplete = false): Promise<ReviewDecision> {
     // Preview the placeholders without committing them to the map yet.
     const preview: AliasMap = structuredClone(this.map);
-    const aliases = spans.map((s) => aliasFor(preview, s.type, text.slice(s.start, s.end), s.tag));
-    return ui.review({ text, spans, aliases, mlNote: note, trigger, mlIncomplete });
+    const aliases = this.social
+      ? spans.map((s) => maskValue(s.type, text.slice(s.start, s.end)))
+      : spans.map((s) => aliasFor(preview, s.type, text.slice(s.start, s.end), s.tag));
+    return ui.review({ text, spans, aliases, mlNote: note, trigger, mlIncomplete, mode: this.site.kind });
   }
 
   // ---------------------------------------------------------------- paste: ask before it enters the page
@@ -316,7 +334,7 @@ export class Controller {
       }
       const chosen = spans.filter((_, i) => decision.selected[i]);
       await this.keep(spans.filter((_, i) => !decision.selected[i]), text);
-      const r = redact(text, chosen, this.map);
+      const r = this.replace(text, chosen);
       await this.persistMap();
       void this.audit({ ...base, counts: countTypes(chosen), action: chosen.length ? 'redacted' : 'sent_original' });
       insert(r.text);
@@ -330,9 +348,9 @@ export class Controller {
 
   private async redactPasteSilently(editor: HTMLElement, text: string, withMl: boolean) {
     const { spans, usedMl } = await this.detectAll(text, withMl);
-    if (spans.length === 0) return void writeComposer(editor, text, 'insert');
-    const r = redact(text, spans, this.map);
-    writeComposer(editor, r.text, 'insert');
+    if (spans.length === 0) return void (await writeComposer(editor, text, 'insert'));
+    const r = this.replace(text, spans);
+    await writeComposer(editor, r.text, 'insert');
     await this.persistMap();
     void this.audit({ ts: Date.now(), site: this.site.id, trigger: 'paste', action: 'redacted', counts: countTypes(spans), usedMl });
     ui.toast({ tone: 'success', message: `แทนที่ข้อมูลส่วนตัว ${r.replacements.length} รายการก่อนวาง`, detail: r.replacements.map((x) => x.alias).join(' · ') });
@@ -348,7 +366,8 @@ export class Controller {
   private shouldHold(files: File[]): boolean {
     if (files.every((f) => this.decidedFiles.has(f))) return false;
     if (files.some(isReadable)) return true;
-    this.noteUnread(files.map((f) => ({ name: f.name, kind: 'unread', reason: 'type' })));
+    // Photos and videos are what social sites are for: no "not checked" notice on every upload there.
+    if (!this.social) this.noteUnread(files.map((f) => ({ name: f.name, kind: 'unread', reason: 'type' })));
     files.forEach((f) => this.decidedFiles.add(f));
     return false;
   }
@@ -473,7 +492,7 @@ export class Controller {
         blocks.push(`[ไฟล์ ${c.file.name}]\n${r.text}`);
       }
       await this.persistMap();
-      writeComposer(composer, `${blocks.join('\n\n')}\n`, 'insert');
+      await writeComposer(composer, `${blocks.join('\n\n')}\n`, 'insert');
       ui.toast({ tone: 'success', message: `วางเนื้อหาไฟล์แบบแทนที่แล้ว ${replaced} ตำแหน่ง`, detail: 'ไฟล์ต้นฉบับไม่ได้ถูกแนบ' });
       if (!this.selfTestActive) void this.audit({ ...base, action: 'redacted' });
     } else if (!this.selfTestActive) {
@@ -604,7 +623,7 @@ export class Controller {
     const button = target?.closest?.<HTMLElement>('button, [role="button"], input[type="submit"]');
     if (!button) return;
 
-    if (button.matches(this.site.sendButtonSelectors.join(','))) {
+    if (this.site.sendButtonSelectors.length && button.matches(this.site.sendButtonSelectors.join(','))) {
       const editor = findMainComposer(this.site) ?? findComposer(this.site);
       if (!editor || !getComposerText(editor).trim()) return;
       e.preventDefault();
@@ -614,7 +633,7 @@ export class Controller {
     }
     // A Send/Save button next to another box the user typed in (e.g. under an edited message).
     const editor = this.lastEditable;
-    if (!editor?.isConnected || editor === findMainComposer(this.site) || !isSubmitLike(button) || !isNear(button, editor)) return;
+    if (!editor?.isConnected || editor === findMainComposer(this.site) || !isSubmitLike(button) || !isNear(button, editor, this.social ? 12 : 6)) return;
     const text = getComposerText(editor);
     if (!text.trim() || this.localSpans(text).length === 0) return;
     e.preventDefault();
@@ -658,8 +677,8 @@ export class Controller {
         void this.audit({ ...base, action: 'sent_original' });
         return this.resend(editor, route, []);
       }
-      const r = redact(text, chosen, this.map);
-      if (!writeComposer(editor, r.text, 'replace')) {
+      const r = this.replace(text, chosen);
+      if (!(await writeComposer(editor, r.text, 'replace'))) {
         ui.toast({ tone: 'warn', message: 'แทนที่ข้อความในช่องพิมพ์ไม่สำเร็จ — ยังไม่ได้ส่ง กรุณาตรวจข้อความก่อนส่งเอง' }, 8000);
         return;
       }
@@ -817,9 +836,12 @@ function isSubmitLike(b: HTMLElement): boolean {
 }
 
 /** The button sits within a few levels of the box (same edit form), not anywhere on the page. */
-function isNear(button: Element, editor: Element): boolean {
+function isNear(button: Element, editor: Element, levels = 6): boolean {
+  // In the same dialog (a Facebook post composer: the Post button sits in the dialog's footer).
+  const dialog = editor.closest('[role="dialog"]');
+  if (dialog && dialog.contains(button)) return true;
   let a: Element | null = editor;
-  for (let i = 0; i < 6 && a; i++) {
+  for (let i = 0; i < levels && a; i++) {
     a = a.parentElement;
     if (a?.contains(button)) return true;
   }

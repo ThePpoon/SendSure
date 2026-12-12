@@ -10,13 +10,19 @@ export default defineConfig({
   manifest: {
     name: 'SendSure — AI Privacy Shield',
     description:
-      'ปิดบังข้อมูลส่วนตัว (ไทย/อังกฤษ) ก่อนส่งเข้า ChatGPT, Claude, Gemini — ทำงานในเครื่องทั้งหมด',
+      'ปิดบังข้อมูลส่วนตัว (ไทย/อังกฤษ) ก่อนส่งเข้า ChatGPT, Claude, Gemini และก่อนโพสต์บน Facebook, Instagram — ทำงานในเครื่องทั้งหมด',
     permissions: ['storage', 'offscreen'],
     host_permissions: [
       'https://chatgpt.com/*',
       'https://chat.openai.com/*',
       'https://claude.ai/*',
       'https://gemini.google.com/*',
+      // social sites: checked before posting (src/sites/sites.ts, kind 'social')
+      'https://www.facebook.com/*',
+      'https://web.facebook.com/*',
+      'https://m.facebook.com/*',
+      'https://www.instagram.com/*',
+      'https://www.messenger.com/*',
       // model weights are downloaded once from Hugging Face, then cached
       'https://huggingface.co/*',
       'https://*.huggingface.co/*',
@@ -33,7 +39,7 @@ export default defineConfig({
     web_accessible_resources: [
       {
         resources: ['fonts/*.woff2'],
-        matches: ['https://chatgpt.com/*', 'https://chat.openai.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*'],
+        matches: ['https://chatgpt.com/*', 'https://chat.openai.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*', 'https://www.facebook.com/*', 'https://web.facebook.com/*', 'https://m.facebook.com/*', 'https://www.instagram.com/*', 'https://www.messenger.com/*'],
         use_dynamic_url: true,
       },
     ],

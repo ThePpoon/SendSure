@@ -2,7 +2,17 @@
 
 > ชื่อผลิตภัณฑ์: **SendSure** (เดิมชื่อชั่วคราว ThaiGuard — ชื่อในโค้ด/โฟลเดอร์/storage key ยังเป็น `thaiguard` เพื่อไม่ให้ค่าที่ผู้ใช้บันทึกไว้หาย) · โลโก้: `assets/brand/` สร้าง SVG ใหม่ด้วย `node scripts/trace-logo.mjs` และไอคอนด้วย `node scripts/make-icons.mjs`
 
-Chrome extension (MV3) ที่ปิดบังข้อมูลส่วนตัวก่อนส่งเข้า ChatGPT / Claude / Gemini — **ตรวจในเครื่องทั้งหมด ไม่มี server**
+Chrome extension (MV3) ที่ปิดบังข้อมูลส่วนตัวก่อนส่งเข้า ChatGPT / Claude / Gemini และก่อนโพสต์บน **Facebook / Instagram / Messenger** — **ตรวจในเครื่องทั้งหมด ไม่มี server**
+
+**สองโหมด** (`SiteAdapter.kind` ใน `src/sites/sites.ts`):
+| | แชท AI (ChatGPT, Claude, Gemini) | โซเชียล (Facebook, Instagram, Messenger บนเว็บ) |
+|---|---|---|
+| คนอ่าน | AI ที่ตอบกลับ | คน |
+| จับอะไร | ข้อมูลส่วนตัวทุกประเภท + โมเดล AI (เลือกเปิด) | เฉพาะข้อมูลร้ายแรง: เลขบัตร เบอร์ อีเมล ที่อยู่ บัญชี บัตรเครดิต พาสปอร์ต HN รหัสลับ กฎองค์กร — **ไม่ถามชื่อ แท็ก ลิงก์** ที่เป็นเรื่องปกติของโพสต์ · ใช้กฎในเครื่องอย่างเดียว (ทันที) |
+| แทนด้วย | รหัส `[PHONE_1]` ชี้ดูค่าจริงได้ | ปิดบางส่วน `xxx-xxx-5678`, `s***@example.com`, `(ที่อยู่ถูกซ่อน)` (`src/pipeline/mask.ts`) |
+| ช่องที่ตรวจ | ช่องพิมพ์หลัก + กล่องแก้ไขข้อความ | ทุกช่อง (โพสต์ คอมเมนต์ แชท) ผ่าน Enter หรือปุ่ม Post/Send/Comment/โพสต์/ส่ง ที่อยู่ข้างช่อง (ไม่พึ่งชื่อ class ที่ Facebook สุ่มเปลี่ยน) |
+
+ทดสอบกับ **Lexical ตัวจริง** (editor ของ Facebook/IG) บนหน้าจำลอง — ยังไม่ได้ทดสอบบน facebook.com / instagram.com จริง: กด "ทดสอบ" ใน popup บนเว็บจริงก่อนเดโม · แอป FB/IG บนมือถือใช้ไม่ได้ (Chrome มือถือไม่รองรับ extension)
 
 - พิมพ์ → **ไม่แก้อะไรเอง** แค่ขีดเส้นใต้ข้อมูลส่วนตัว + ป้ายขวาบน "พบข้อมูลส่วนตัว N รายการ · จะถามก่อนส่ง"
 - วางข้อความที่มีข้อมูลส่วนตัว → **ถามทันทีก่อนเข้าเว็บ** ("แทนที่ N รายการแล้ววาง" / "ไม่วาง") ค่าจริงจึงไม่เข้าหน้าเว็บโดยไม่ได้ตั้งใจ · ตอบแล้วตอนส่งไม่ถามซ้ำ
@@ -176,12 +186,12 @@ SHA-256 ที่ตรวจแล้ว: q4 data `f30998e2…4dbb496`, q4f16 d
 
 | คำสั่ง | ทำอะไร | สถานะล่าสุด |
 |---|---|---|
-| `npm test` | unit (Vitest) — detectors, ภาษาไทยเชิงลึก, pipeline, ML filter, การหลบเลี่ยง, กฎองค์กร, อ่าน PDF + ตำแหน่งบนหน้า, แผนปิดข้อมูลไฟล์, ขยายแถบตามหมึก | 172/172 ผ่าน |
+| `npm test` | unit (Vitest) — detectors, ภาษาไทยเชิงลึก, pipeline, ML filter, การหลบเลี่ยง, กฎองค์กร, อ่าน PDF + ตำแหน่งบนหน้า, แผนปิดข้อมูลไฟล์, ขยายแถบตามหมึก, ปิดบางส่วน (โซเชียล) | 176/176 ผ่าน |
 | `npm run eval` / `npm run eval:thai` | eval กฎอย่างเดียว (ทันที) → `eval/report.md` / `eval/report-thai-depth.md` | — |
 | `npm run eval:ml` / `npm run eval:thai:ml` | ablation 5 โหมด + ตารางราย template (ผล ML cache ไว้ใน `eval/.cache/ml-spans-*.json` → รันซ้ำ ~1 วิ) | ตารางด้านบน |
 | `npm run eval:everyday` | อัตราถามผิดบนข้อความทั่วไปที่ไม่มีข้อมูลส่วนตัว (ชุดแรก + ชุด held-out) | ตารางด้านบน |
 | `npm run eval:gen` | สร้างชุดข้อมูลทั้งสองชุดใหม่ (seed คงที่) | |
-| `npm run test:e2e` | Playwright: โหลด extension จริงบน mock chatgpt.com (paste, Enter, ยกเลิก, secret, ข้อความปกติ, hover, แก้ข้อความ, ไฟล์แนบ PDF/ข้อความ ทั้งเลือกไฟล์และลากวาง, องค์กร, ฟอนต์, self-test) **+ หน้าจำลองที่ใช้ editor จริง** (ProseMirror แบบ ChatGPT/Claude, Quill แบบ Gemini — ปุ่มส่งอ่านจาก state ของ editor ไม่ใช่ DOM) | 56/56 ผ่าน |
+| `npm run test:e2e` | Playwright: โหลด extension จริงบน mock chatgpt.com (paste, Enter, ยกเลิก, secret, ข้อความปกติ, hover, แก้ข้อความ, ไฟล์แนบ PDF/ข้อความ ทั้งเลือกไฟล์และลากวาง, องค์กร, ฟอนต์, self-test) **+ หน้าจำลองที่ใช้ editor จริง** (ProseMirror แบบ ChatGPT/Claude, Quill แบบ Gemini — ปุ่มส่งอ่านจาก state ของ editor ไม่ใช่ DOM) **+ Lexical แบบ Facebook/IG (โหมดโซเชียล)** | 66/66 ผ่าน |
 | `npm run test:e2e:ml` | โมเดลจริงใน offscreen ผ่าน mirror (ต้องมี cache) | ผ่าน (WebGPU, พร้อมใน 8 วิ) |
 
 ครั้งแรกต้อง `npx playwright install chromium` (Chrome ปกติ 137+ ไม่รับ `--load-extension`)

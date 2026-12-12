@@ -19,7 +19,7 @@ const PHONE = '081-234-5678';
 const NAME = 'นายสมชาย ใจดี';
 
 interface SiteCase {
-  id: 'chatgpt' | 'claude' | 'gemini';
+  id: 'chatgpt' | 'claude' | 'gemini' | 'facebook' | 'instagram';
   origin: string;
   path: string;
   composer: string;
@@ -47,6 +47,24 @@ const SITES: SiteCase[] = [
     path: '/app/e2e-test',
     composer: 'rich-textarea .ql-editor',
     body: `<div id="thread"></div><rich-textarea><div id="editor"></div></rich-textarea><button class="send-button" aria-label="Send message" id="send">Send</button>`,
+  },
+];
+
+// Social sites: Lexical editors, no stable ids or classes, Post/Send buttons that are <div role="button">.
+const SOCIAL: SiteCase[] = [
+  {
+    id: 'facebook',
+    origin: 'https://www.facebook.com',
+    path: '/groups/e2e',
+    composer: '[contenteditable="true"][role="textbox"]',
+    body: `<div id="thread"></div><div role="dialog" aria-label="Create post"><div class="x1a2b3c"><div id="editor" contenteditable="true" role="textbox" aria-label="What's on your mind?"></div></div><div class="x9y8z7"><div class="x4d5e6"><div role="button" tabindex="0" aria-label="Post" id="send"><span>Post</span></div></div></div></div>`,
+  },
+  {
+    id: 'instagram',
+    origin: 'https://www.instagram.com',
+    path: '/direct/t/e2e',
+    composer: '[contenteditable="true"][role="textbox"]',
+    body: `<div id="thread"></div><div class="dm"><div id="editor" contenteditable="true" role="textbox" aria-label="Message..."></div><div role="button" tabindex="0" id="send">Send</div></div>`,
   },
 ];
 
@@ -209,9 +227,116 @@ for (const site of SITES) {
       }, site.origin)) as Array<{ name: string; ok: boolean; detail?: string }>;
       const failed = results.filter((r) => !r.ok && r.name !== 'โมเดล AI');
       expect(failed, JSON.stringify(failed)).toEqual([]);
-      expect(results.find((r) => r.name === 'เว็บที่รองรับ')?.detail).toBe({ chatgpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini' }[site.id]);
+      expect(results.find((r) => r.name === 'เว็บที่รองรับ')?.detail).toBe(({ chatgpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini' } as Record<string, string>)[site.id]);
       expect(await sent(p)).toHaveLength(0);
       await expect.poll(() => editorText(p)).toBe('');
+    });
+  });
+}
+
+// ------------------------------------------------------------------ social sites (Facebook, Instagram)
+
+for (const site of SOCIAL) {
+  const test = base.extend<{ context: BrowserContext; page: Page }>({
+    context: async ({}, use) => {
+      const context = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'tg-e2e-')), {
+        channel: 'chromium',
+        headless: true,
+        args: [
+          `--disable-extensions-except=${EXT}`,
+          `--load-extension=${EXT}`,
+          '--host-resolver-rules=MAP huggingface.co 127.0.0.1, MAP *.huggingface.co 127.0.0.1, MAP *.hf.co 127.0.0.1',
+        ],
+      });
+      const js = await editorsJs();
+      await context.route(`${site.origin}/**`, (route) => {
+        const path = new URL(route.request().url()).pathname;
+        if (path === '/__tg_mock/editors.js') return route.fulfill({ contentType: 'text/javascript', body: js });
+        if (path === '/__tg_mock/quill.css') return route.fulfill({ contentType: 'text/css', body: quillCss });
+        return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: page(site) });
+      });
+      await use(context);
+      await context.close();
+    },
+    page: async ({ context }, use) => {
+      if (!context.serviceWorkers().length) await context.waitForEvent('serviceworker');
+      const p = await context.newPage();
+      await p.goto(site.origin + site.path);
+      await p.waitForSelector(site.composer);
+      await p.waitForSelector('thaiguard-ui', { state: 'attached' });
+      await use(p);
+    },
+  });
+
+  const composer = (p: Page) => p.locator(site.composer);
+  const editorText = (p: Page) => p.evaluate(() => window.__editorText());
+  const sent = (p: Page) => p.evaluate(() => window.__sent);
+  const panel = (p: Page) => p.locator('thaiguard-ui').locator('.tg-panel');
+  const maskBtn = (p: Page) => panel(p).getByRole('button', { name: /^ปิดบางส่วน \d+ รายการแล้ว(ส่ง|วาง)/ });
+
+  test.describe(`${site.id} (real Lexical editor, social mode)`, () => {
+    test('Enter: serious data is asked about and partially masked; Enter again posts the masked text', async ({ page: p }) => {
+      await composer(p).click();
+      await p.keyboard.type(`ติดต่อ ${NAME} โทร ${PHONE} เลขบัตร ${THAI_ID}`);
+      await p.keyboard.press('Enter');
+      await expect(panel(p)).toBeVisible();
+      await expect(panel(p).locator('.tg-title')).toHaveText('พบข้อมูลที่ไม่ควรโพสต์ 2 รายการ'); // the name is not flagged on social sites
+      await expect(panel(p).locator('.tg-preview')).toContainText('xxx-xxx-5678');
+      expect(await sent(p)).toHaveLength(0);
+      await maskBtn(p).click();
+      await expect.poll(() => editorText(p)).toContain('xxx-xxx-5678');
+      expect(await editorText(p)).not.toContain(PHONE);
+      await composer(p).press('Enter');
+      await expect.poll(() => sent(p)).toHaveLength(1);
+      const [msg] = await sent(p);
+      expect(msg).toContain('xxx-xxx-5678');
+      expect(msg).not.toContain(PHONE);
+      expect(msg).not.toContain('1037');
+      expect(msg).toContain('สมชาย'); // names are left alone: people tag friends
+    });
+
+    test('the Post/Send button next to the box is gated too, and clicked again after masking', async ({ page: p }) => {
+      await composer(p).click();
+      await p.keyboard.type(`โอนเข้าบัญชีนี้ได้เลย อีเมล somchai.j@example.com เลขบัตร ${THAI_ID}`);
+      await p.locator('#send').click();
+      await expect(panel(p)).toBeVisible();
+      await maskBtn(p).click();
+      await expect.poll(() => sent(p)).toHaveLength(1);
+      const [msg] = await sent(p);
+      expect(msg).toContain('s***@example.com');
+      expect(msg).not.toContain('somchai.j@');
+      expect(msg).not.toContain('1037');
+    });
+
+    test('an everyday post with names and tags goes straight through', async ({ page: p }) => {
+      await composer(p).click();
+      await p.keyboard.type(`วันนี้ไปเที่ยวเชียงใหม่กับ ${NAME} และ @malee.r สนุกมาก`);
+      await p.keyboard.press('Enter');
+      await expect.poll(() => sent(p)).toHaveLength(1);
+      await expect(panel(p)).toHaveCount(0);
+    });
+
+    test('paste: asks before the text enters the box, and pastes the masked text', async ({ page: p }) => {
+      await p.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: site.origin });
+      await composer(p).click();
+      await p.evaluate((t) => navigator.clipboard.writeText(t), `ขายต่อ ติดต่อ ${PHONE}`);
+      await p.keyboard.press('Control+V');
+      await expect(panel(p)).toBeVisible();
+      expect(await editorText(p)).toBe('');
+      await maskBtn(p).click();
+      await expect.poll(() => editorText(p)).toContain('xxx-xxx-5678');
+      expect(await editorText(p)).not.toContain(PHONE);
+    });
+
+    test('popup self-test passes on this site', async ({ context, page: p }) => {
+      const sw = context.serviceWorkers()[0]!;
+      const results = (await sw.evaluate(async (origin) => {
+        const [tab] = await chrome.tabs.query({ url: `${origin}/*` });
+        return chrome.tabs.sendMessage(tab!.id!, { type: 'TG_SELFTEST' });
+      }, site.origin)) as Array<{ name: string; ok: boolean; detail?: string }>;
+      const failed = results.filter((r) => !r.ok && r.name !== 'โมเดล AI');
+      expect(failed, JSON.stringify(failed)).toEqual([]);
+      expect(await sent(p)).toHaveLength(0);
     });
   });
 }

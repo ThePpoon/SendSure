@@ -16,7 +16,7 @@ import './site.css';
 
 /**
  * SendSure landing page (English). One idea per section, short copy, the product shown as a flow inside
- * macOS-style windows, quiet proof, one call to action. Every button is a placeholder (href="#",
+ * flat monochrome panels, quiet proof, one call to action. Every button is a placeholder (href="#",
  * data-todo) to be wired up later. All examples use fabricated data.
  */
 
@@ -74,16 +74,11 @@ function Section({ id, className = '', children }: { id?: string; className?: st
   );
 }
 
-/** A window in the macOS style: traffic lights, centred title, optional toolbar on the right. */
-function MacWindow({ title, children, className = '', tools }: { title: string; children: ReactNode; className?: string; tools?: ReactNode }) {
+/** A flat panel in the brand's monochrome language: title on the left, optional tools on the right. */
+function Panel({ title, children, className = '', tools }: { title: string; children: ReactNode; className?: string; tools?: ReactNode }) {
   return (
     <div className={`win ${className}`}>
       <div className="win-bar">
-        <span className="lights" aria-hidden="true">
-          <i className="l-close" />
-          <i className="l-min" />
-          <i className="l-zoom" />
-        </span>
         <span className="win-title">{title}</span>
         <span className="win-tools">{tools}</span>
       </div>
@@ -253,7 +248,7 @@ function FlowMock({ step }: { step: number }) {
     </>
   );
   return (
-    <MacWindow title="AI Chat" className="mock" tools={<span className="win-chip">SendSure on</span>}>
+    <Panel title="AI Chat" className="mock" tools={<span className="win-chip">SendSure on</span>}>
       <div className="mock-body">
         {step >= 3 && (
           <>
@@ -268,7 +263,7 @@ function FlowMock({ step }: { step: number }) {
           </>
         )}
         {step === 2 && (
-          <MacWindow title="SendSure" className="mini-review">
+          <Panel title="SendSure" className="mini-review">
             <div className="mini-title">3 personal items found</div>
             {[
               ['Name', 'Mr. Somchai Jaidee', 'PERSON_1'],
@@ -283,7 +278,7 @@ function FlowMock({ step }: { step: number }) {
               </div>
             ))}
             <div className="mini-btn">Replace 3 items and send →</div>
-          </MacWindow>
+          </Panel>
         )}
       </div>
       {step < 3 && (
@@ -295,7 +290,7 @@ function FlowMock({ step }: { step: number }) {
           </p>
         </div>
       )}
-    </MacWindow>
+    </Panel>
   );
 }
 
@@ -383,7 +378,7 @@ function Demo() {
         <p className="eyebrow">Try it</p>
         <h2>Type anything. Nothing is sent.</h2>
         <p className="sub">This box runs the same detection engine as SendSure, right in your browser. Turn off your Wi-Fi and keep typing. Thai works too.</p>
-        <MacWindow title="SendSure — Live check" className="demo-win" tools={<span className="win-meta">checked in {ms < 1 ? ms.toFixed(2) : ms.toFixed(1)} ms</span>}>
+        <Panel title="SendSure — Live check" className="demo-win" tools={<span className="win-meta">checked in {ms < 1 ? ms.toFixed(2) : ms.toFixed(1)} ms</span>}>
           <div className="demo-grid">
             <div className="demo-col">
               <div className="demo-label">
@@ -412,7 +407,7 @@ function Demo() {
               <div className="demo-out">{parts.map((p, i) => (/^\[[A-Z_]+_\d+\]$/.test(p) ? <span key={i} className="chip">{p}</span> : <span key={i}>{p}</span>))}</div>
             </div>
           </div>
-        </MacWindow>
+        </Panel>
       </div>
     </Section>
   );
@@ -447,7 +442,7 @@ function PdfCompare() {
             </li>
           </ul>
           <div>
-            <MacWindow title="referral.pdf" className="compare-win" tools={<span className="win-meta">sample · fabricated data</span>}>
+            <Panel title="referral.pdf" className="compare-win" tools={<span className="win-meta">sample · fabricated data</span>}>
               <div className="compare-stage" style={{ ['--pos' as string]: `${pos}%` }}>
                 <img src="/pdf-before.png" alt="Original PDF (fabricated data)" draggable={false} />
                 <img className="after" src="/pdf-after.png" alt="Redacted PDF" draggable={false} />
@@ -455,7 +450,7 @@ function PdfCompare() {
                 <span className="compare-tag left">Original</span>
                 <span className="compare-tag right">Redacted</span>
               </div>
-            </MacWindow>
+            </Panel>
             <input className="compare-range" type="range" min={0} max={100} value={pos} onChange={(e) => setPos(Number(e.target.value))} aria-label="Slide to compare" />
           </div>
         </div>
@@ -565,17 +560,16 @@ function ThaiDepth() {
   );
 }
 
-// ------------------------------------------------------------------ teams: a System Settings-style window
+// ------------------------------------------------------------------ teams: the extension's settings panel
 
 const SETTINGS_NAV = ['General', 'Detection', 'Organisation', 'Files', 'Privacy', 'About'];
 
 function SettingsMock() {
   const [active, setActive] = useState('Organisation');
   return (
-    <MacWindow title="SendSure Settings" className="settings">
+    <Panel title="SendSure Settings" className="settings">
       <div className="set-grid">
         <aside className="set-side">
-          <div className="set-search">Search</div>
           <div className="set-profile">
             <Logo size={26} />
             <div>
@@ -585,7 +579,6 @@ function SettingsMock() {
           </div>
           {SETTINGS_NAV.map((n) => (
             <button key={n} className={n === active ? 'on' : ''} onClick={() => setActive(n)}>
-              <i className={`ico ico-${n.toLowerCase()}`} />
               {n}
             </button>
           ))}
@@ -645,7 +638,7 @@ function SettingsMock() {
           )}
         </div>
       </div>
-    </MacWindow>
+    </Panel>
   );
 }
 

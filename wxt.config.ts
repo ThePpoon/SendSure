@@ -11,7 +11,8 @@ export default defineConfig({
     name: 'SendSure — AI Privacy Shield',
     description:
       'ปิดบังข้อมูลส่วนตัว (ไทย/อังกฤษ) ก่อนส่งเข้า ChatGPT, Claude, Gemini และก่อนโพสต์บน Facebook, Instagram — ทำงานในเครื่องทั้งหมด',
-    permissions: ['storage', 'offscreen'],
+    // alarms: the Team plan's periodic rule sync (src/team). No permission warning.
+    permissions: ['storage', 'offscreen', 'alarms'],
     host_permissions: [
       'https://chatgpt.com/*',
       'https://chat.openai.com/*',
@@ -33,7 +34,7 @@ export default defineConfig({
       extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'",
     },
     action: { default_title: 'SendSure' },
-    // Organisation rules pushed by Chrome enterprise policy (chrome.storage.managed). See README, "องค์กร".
+    // Organisation rules and the Team licence pushed by Chrome enterprise policy (chrome.storage.managed). See README, "องค์กร".
     storage: { managed_schema: 'managed_schema.json' },
     // UI fonts (Inter Tight + Anuphan) for the overlay, served from the extension instead of the network.
     web_accessible_resources: [

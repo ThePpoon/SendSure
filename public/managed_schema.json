@@ -2,19 +2,41 @@
   "type": "object",
   "properties": {
     "rules": {
-      "title": "ThaiGuard organisation rules",
+      "title": "SendSure organisation rules",
       "description": "Data the organisation treats as sensitive. kind: words | pattern (# digit, @ letter, * letter or digit) | regex.",
       "type": "array",
       "items": {
         "type": "object",
         "properties": {
-          "id": { "type": "string" },
-          "name": { "type": "string" },
-          "tag": { "type": "string" },
-          "kind": { "type": "string", "enum": ["words", "pattern", "regex"] },
-          "terms": { "type": "array", "items": { "type": "string" } },
-          "block": { "type": "boolean" },
-          "enabled": { "type": "boolean" }
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "tag": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "words",
+              "pattern",
+              "regex"
+            ]
+          },
+          "terms": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "block": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
         }
       }
     },
@@ -22,7 +44,19 @@
       "title": "Values never flagged",
       "description": "E.g. the company's public hotline or name.",
       "type": "array",
-      "items": { "type": "string" }
+      "items": {
+        "type": "string"
+      }
+    },
+    "license": {
+      "title": "SendSure Team licence",
+      "description": "Licence key from the SendSure console (SS1.…). Turns on Team features: rules synced from the console and, if the organisation enables them, content-free stats. Verified offline.",
+      "type": "string"
+    },
+    "apiBase": {
+      "title": "SendSure API origin (optional)",
+      "description": "Only for testing or self-hosting, e.g. https://sendsure.example. Leave unset.",
+      "type": "string"
     }
   }
 }

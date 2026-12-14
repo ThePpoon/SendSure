@@ -10,7 +10,9 @@ import { labelOf, familyOf } from '../../src/core/types';
 import { detect } from '../../src/pipeline/detect';
 import { compileOrg, mergeOrg, parseOrg, sanitizeTag, termError, type CustomRule, type OrgConfig, type RuleKind } from '../../src/org/rules';
 import { loadAdminOrg, loadUserOrg, onOrgChanged, saveUserOrg } from '../../src/org/store';
+import { loadTeamOrg } from '../../src/team/store';
 import { Wordmark } from '../../src/ui/Logo';
+import { TeamSection } from './Team';
 import './options.css';
 
 /**
@@ -149,6 +151,7 @@ function Tester({ org }: { org: OrgConfig }) {
 
 function Options() {
   const [admin, setAdmin] = useState<OrgConfig>({ rules: [], allow: [] });
+  const [team, setTeam] = useState<OrgConfig>({ rules: [], allow: [] });
   const [user, setUser] = useState<OrgConfig | null>(null);
   const [allowText, setAllowText] = useState('');
   const [status, setStatus] = useState('');
@@ -158,13 +161,17 @@ function Options() {
   useEffect(() => {
     const load = () => {
       void loadAdminOrg().then(setAdmin);
+      void loadTeamOrg().then(setTeam);
       void loadUserOrg().then((u) => {
         setUser((prev) => prev ?? u);
         setAllowText((prev) => prev || u.allow.join('\n'));
       });
     };
     load();
-    onOrgChanged(() => void loadAdminOrg().then(setAdmin));
+    onOrgChanged(() => {
+      void loadAdminOrg().then(setAdmin);
+      void loadTeamOrg().then(setTeam);
+    });
   }, []);
 
   const update = (next: OrgConfig) => {
@@ -179,7 +186,7 @@ function Options() {
   };
 
   if (!user) return null;
-  const merged = mergeOrg(admin, user);
+  const merged = mergeOrg(mergeOrg(admin, team), user);
   const setRule = (i: number, r: CustomRule) => update({ ...user, rules: user.rules.map((x, j) => (j === i ? r : x)) });
   const addRule = (t: (typeof TEMPLATES)[number]['rule'] | null) =>
     update({
@@ -223,6 +230,23 @@ function Options() {
       </header>
 
       <Tester org={merged} />
+
+      <TeamSection />
+
+      {team.rules.length + team.allow.length > 0 && (
+        <section>
+          <h2>
+            จากคอนโซลขององค์กร <span className="pill dark">ล็อก</span>
+          </h2>
+          <p className="sub">ผู้ดูแลแก้ได้ในคอนโซล SendSure แผน Team ซิงก์มาเก็บในเครื่องนี้ ใช้ได้แม้ออฟไลน์</p>
+          <div className="cards">
+            {team.rules.map((r) => (
+              <RuleCard key={r.id} rule={r} readOnly />
+            ))}
+          </div>
+          {team.allow.length > 0 && <div className="hint">ยกเว้น: {team.allow.join(', ')}</div>}
+        </section>
+      )}
 
       {admin.rules.length + admin.allow.length > 0 && (
         <section>

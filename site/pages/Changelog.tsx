@@ -1,0 +1,107 @@
+import { useT } from '../i18n';
+import { Page } from '../ui';
+
+/** Newest first, by date (from git history); the extension is still at v0.1.0 (package.json). */
+export default function Changelog() {
+  const t = useT();
+  const releases: Array<{ version: string; date: string; dateTh: string; groups: Array<[string, string[]]> }> = [
+    {
+      version: t('ยังไม่ออก', 'Unreleased'),
+      date: '',
+      dateTh: '',
+      groups: [
+        [
+          t('เว็บไซต์', 'Website'),
+          [
+            t('เว็บไซต์ภาษาไทยและอังกฤษ พร้อมหน้าราคา สำหรับองค์กร ความปลอดภัย คู่มือ และติดต่อเรา', 'Thai and English website with pricing, business, security, docs and contact pages'),
+            t('นโยบายความเป็นส่วนตัว ข้อตกลงการใช้งาน และนโยบายการคืนเงิน', 'Privacy policy, terms of service and refund policy'),
+          ],
+        ],
+        [
+          t('แผน Team (ยังไม่เปิดขาย)', 'Team plan (not on sale yet)'),
+          [
+            t('คอนโซลบนเว็บ: องค์กร สมาชิก การชำระเงิน ใบเสร็จ/ใบกำกับภาษี', 'Web console: organisations, members, billing, receipts and tax invoices'),
+            t('จัดการกฎขององค์กรจากคอนโซล แล้วส่งถึงส่วนขยายของทุกคน', 'Manage organisation rules in the console and deliver them to everyone’s extension'),
+            t('คีย์ใบอนุญาตลงนามแบบ Ed25519 ตรวจได้แบบออฟไลน์ แจกผ่าน Chrome policy หรือวางในหน้าตั้งค่า', 'Ed25519-signed licence keys, verified offline, deployed by Chrome policy or pasted in settings'),
+            t('สถิติขององค์กรแบบเลือกเปิด: วันที่ ประเภทข้อมูล จำนวน ไม่มีเนื้อหา', 'Opt-in organisation stats: date, data type and count; never content'),
+          ],
+        ],
+        [
+          t('ส่วนขยาย', 'Extension'),
+          [
+            t('หน้าตั้งค่ามีส่วน “แผน Team” สำหรับใส่คีย์ ไม่ใส่ = ทำงานเหมือนเดิมทุกอย่าง ไม่ติดต่อ server', 'Settings gain a “Team plan” section for the key. Without one everything works as before and nothing contacts a server'),
+          ],
+        ],
+      ],
+    },
+    {
+      version: 'v0.1.0',
+      date: '12 December 2026',
+      dateTh: '12 ธันวาคม 2569',
+      groups: [
+        [
+          t('ใหม่', 'New'),
+          [
+            t(
+              'Facebook, Instagram และ Messenger บนเว็บ: ตรวจโพสต์ คอมเมนต์ และแชท และปิดบางส่วนแทนการใช้รหัส (xxx-xxx-5678)',
+              'Facebook, Instagram and Messenger on the web: posts, comments and chats are checked, with partial masking instead of placeholders (xxx-xxx-5678)',
+            ),
+            t('หน้ารีวิวและ popup ใหม่ในสไตล์ macOS', 'New macOS-style review panel and popup'),
+            t('เว็บไซต์แรกของ SendSure พร้อมเดโมที่ใช้ตัวตรวจจริง', 'First SendSure website, with a demo running the real engine'),
+          ],
+        ],
+      ],
+    },
+    {
+      version: 'v0.1.0',
+      date: '10 December 2026',
+      dateTh: '10 ธันวาคม 2569',
+      groups: [
+        [
+          t('รุ่นแรก', 'First release'),
+          [
+            t('ตรวจก่อนส่งบน ChatGPT, Claude และ Gemini: ตอนวาง ตอนกด Enter หรือปุ่มส่ง', 'Checks before sending on ChatGPT, Claude and Gemini: on paste, on Enter and on the send button'),
+            t(
+              'ตัวตรวจสามชั้น: กฎ (checksum เลขบัตร, Luhn) ภาษาไทยเชิงลึก และโมเดล AI ในเครื่องที่เลือกเปิดได้',
+              'Three detection layers: rules (ID checksum, Luhn), Thai depth, and an optional on-device AI model',
+            ),
+            t('แทนค่าด้วยรหัสอย่าง [PERSON_1] และชี้ดูค่าจริงในคำตอบ', 'Placeholders such as [PERSON_1], with real values on hover in replies'),
+            t('PDF และไฟล์ข้อความ: กักก่อนเว็บได้รับ แสดงหน้าจริง และสร้างไฟล์ที่ปิดข้อมูลแล้ว', 'PDFs and text files: held before upload, real page previews, and redacted copies'),
+            t('กฎขององค์กร และการแจกผ่าน Chrome enterprise policy', 'Organisation rules and Chrome enterprise policy rollout'),
+          ],
+        ],
+        [
+          t('ความปลอดภัย', 'Security'),
+          [t('ตรวจและแก้ช่องโหว่ H1–H5 และ M1–M5 (ดูหน้าความปลอดภัย)', 'Security review: issues H1–H5 and M1–M5 fixed (see the Security page)')],
+        ],
+      ],
+    },
+  ];
+
+  return (
+    <Page eyebrow={t('มีอะไรใหม่', 'Changelog')} title={t('มีอะไรใหม่ใน SendSure', 'What’s new in SendSure')}>
+      <div className="wrap" style={{ paddingBottom: 'clamp(72px, 10vw, 120px)' }}>
+        {releases.map((r) => (
+          <section className="release" key={r.date || r.version}>
+            <div className="release-side">
+              <b>{r.date ? t(r.dateTh, r.date) : r.version}</b>
+              {r.date && <time>{r.version}</time>}
+            </div>
+            <div>
+              {r.groups.map(([h, items]) => (
+                <div key={h}>
+                  <h3>{h}</h3>
+                  <ul>
+                    {items.map((i) => (
+                      <li key={i}>{i}</li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
+    </Page>
+  );
+}

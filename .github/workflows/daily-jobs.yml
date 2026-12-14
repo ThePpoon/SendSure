@@ -1,0 +1,28 @@
+# SendSure's daily job: renewal/expiry notices and deleting organisation stats older than 13 months.
+# Calls POST /api/cron/daily on the live API. Needs two repository secrets (Settings → Secrets and variables →
+# Actions): SENDSURE_API_URL (e.g. https://sendsure.example, no trailing slash) and CRON_SECRET (the same value
+# as the API's). Until both are set the job skips itself. Scheduled runs only happen on the default branch.
+name: Daily jobs
+
+on:
+  schedule:
+    - cron: '0 2 * * *' # 02:00 UTC = 09:00 Bangkok
+  workflow_dispatch: {}
+
+permissions: {}
+
+jobs:
+  daily:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Call the daily endpoint
+        env:
+          API: ${{ secrets.SENDSURE_API_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$API" ] || [ -z "$CRON_SECRET" ]; then
+            echo "::notice::SENDSURE_API_URL or CRON_SECRET isn't set; skipping."
+            exit 0
+          fi
+          curl -fsS --retry 3 --retry-all-errors -X POST "$API/api/cron/daily" -H "authorization: Bearer $CRON_SECRET"

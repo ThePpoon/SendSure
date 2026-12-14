@@ -10,3 +10,11 @@ playwright-report
 public/fonts
 public/pdfjs
 site/dist
+site/dist-ssr
+.env
+.env.*
+!.env.example
+
+# Supabase CLI local state
+supabase/.branches
+supabase/.temp

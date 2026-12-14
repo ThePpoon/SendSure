@@ -165,6 +165,69 @@ Dev: `npm run dev` แล้ว Load unpacked `.output/chrome-mv3-dev` (auto-rel
 > **Windows Smart App Control**: บล็อก native binary ที่ไม่มีลายเซ็น (เช่น rolldown ของ Vite 8) → โปรเจกต์นี้ล็อก
 > Vite 7 + `@rollup/wasm-node` ไว้ใน `overrides` อย่าอัปเกรด wxt/vite โดยไม่ทดสอบบนเครื่อง Windows
 
+## เว็บไซต์ (`site/`)
+
+ไทยเป็นค่าเริ่มต้นที่ `/` อังกฤษที่ `/en/` · ทุกหน้า pre-render เป็น HTML คงที่ (ไม่มี SSG framework: `site/build.ts` ใช้ Vite 7 ตัวเดิม build client + SSR แล้ว render ทีละหน้า) · เดโมใช้ตัวตรวจจริงจาก `src/`
+
+```bash
+npm run site          # dev → http://localhost:5180 (ทุกหน้า, render ฝั่ง client)
+npm run site:build    # → site/dist: 26 หน้า + คอนโซล /app/ + 404.html, sitemap.xml, robots.txt, _headers (Cloudflare Pages)
+npm run site:preview  # เปิด site/dist ที่ http://localhost:5181
+```
+
+- ค่าธุรกิจทั้งหมด (URL ร้าน Chrome Web Store, อีเมล, ข้อมูลผู้ขาย, ราคา) อยู่ใน `site/config.ts` ที่เดียว · ค่าใน `[วงเล็บ]` คือ placeholder ที่แสดงเป็นแถบเหลืองบนเว็บ · ปุ่ม "ติดตั้ง" ไปหน้าคู่มือติดตั้งจนกว่าจะใส่ URL ร้านจริง
+- หน้าใหม่: `site/routes.ts` (path + title/description สองภาษา) แล้วสร้าง `site/pages/*.tsx` · ข้อความเขียนคู่กัน `t('ไทย', 'English')`
+- ภาพ Open Graph: `node scripts/make-og.mjs` → `site/public/og.png`
+- ไม่มีคุกกี้ ไม่มี analytics ไม่มีสคริปต์บุคคลที่สาม (CSP ใน `site/public/_headers`) — ถ้าเพิ่ม ต้องแก้ข้อความท้ายเว็บใน `site/ui.tsx`
+
+## บัญชีและการชำระเงิน (แผน Team/Enterprise เท่านั้น)
+
+ส่วนขยายไม่ใช้ส่วนนี้เลย: คนใช้คนเดียวไม่ต้องมีบัญชี และทุกอย่างที่ส่วนขยายทำยังฟรีและทำงานออฟไลน์ · server เก็บได้แค่บัญชี การชำระเงิน ใบอนุญาต และกฎขององค์กร **ห้ามมีข้อความ ไฟล์ หรือค่าที่ตรวจพบ** (มี test ตรวจว่าไม่มีคอลัมน์แบบนั้น)
+
+| ส่วน | ที่อยู่ |
+|---|---|
+| ฐานข้อมูล + RLS | `supabase/migrations/*.sql` (Supabase: Postgres + Auth ด้วยลิงก์อีเมล/Google) |
+| API | `server/` (ไม่ผูก framework) → Cloudflare Pages Function `functions/api/[[path]].ts` · local: `scripts/api-dev.ts` |
+| คอนโซล | `/app/` (`site/pages/app/`) โหลด Supabase เฉพาะหน้านี้ · noindex · ไม่อยู่ใน sitemap |
+| ชำระเงิน | Stripe **test mode เท่านั้น** (API ปฏิเสธ `sk_live_` จนกว่าจะตั้ง `ALLOW_LIVE_PAYMENTS=true`) · บัตร = ต่ออายุอัตโนมัติ · พร้อมเพย์ = ใบแจ้งหนี้ทุกรอบ (Stripe เก็บพร้อมเพย์อัตโนมัติไม่ได้) |
+| Webhook | `POST /api/stripe/webhook` ตรวจลายเซ็น HMAC ก่อนอ่านทุกครั้ง · ประมวลผลแต่ละ event ครั้งเดียว · อ่านสถานะจริงจาก Stripe ใหม่ทุกครั้ง |
+| ใบเสร็จ/ใบกำกับภาษี | ออกเลขเรียง `RC-ปี-000001` (หรือ `TX-` เมื่อ `vatRegistered: true`) ตอน `invoice.paid` · เก็บ snapshot ผู้ซื้อ/ผู้ขาย · พิมพ์จากคอนโซล |
+| อีเมล | Resend: ต้อนรับ, คำเชิญ, ใบเสร็จ, ชำระไม่สำเร็จ, ใกล้หมดอายุ · ไม่มี key = แค่ log ผู้รับและหัวเรื่อง |
+| ชำระไม่สำเร็จ | Stripe ลองเก็บซ้ำเอง · ฟีเจอร์ Team ใช้ต่อได้ 14 วันนับจากครั้งแรกที่ล้มเหลว (`server/entitlement.ts`) |
+
+รันในเครื่อง (ต้องมี Docker สำหรับ Supabase local):
+
+```bash
+cp .env.example .env
+npm run db:start      # Supabase local (ใช้ supabase/config.toml + migrations) → พิมพ์ URL และ key ให้ใส่ใน .env
+                      # อีเมลลิงก์เข้าสู่ระบบไปที่ Mailpit http://127.0.0.1:54324 (ไม่ส่งออกจริง)
+npm run api:dev       # API → http://localhost:8788
+npm run site          # เว็บ + คอนโซลที่ http://localhost:5180/app/ (proxy /api ไป :8788)
+stripe listen --forward-to localhost:8788/api/stripe/webhook   # Stripe CLI: ได้ whsec_ ใส่ STRIPE_WEBHOOK_SECRET
+```
+
+- Stripe (test mode): สร้าง product "SendSure Team" ราคา THB ต่อที่นั่ง แบบรายเดือนและรายปี → ใส่ `STRIPE_PRICE_TEAM_MONTHLY/YEARLY` · เปิดพร้อมเพย์และบัตรใน Payment methods · เปิด Customer portal · บัตรทดสอบ `4242 4242 4242 4242`
+- งานรายวัน (แจ้งใกล้หมดอายุ + ลบสถิติที่เกิน 13 เดือน): `POST /api/cron/daily` พร้อม `Authorization: Bearer $CRON_SECRET` · production เรียกโดย GitHub Actions `.github/workflows/daily-jobs.yml` ทุกวัน 09:00 น. (ต้องตั้ง repository secrets `SENDSURE_API_URL` และ `CRON_SECRET`) · ในเครื่อง: `npm run cron:daily`
+- test ฐานข้อมูล (`tests/unit/db/`) รัน migration จริงใน PGlite (Postgres แบบ WASM) ไม่ต้องใช้ Docker · test API (`tests/unit/server/`) ใช้ Stripe/Supabase/Resend ปลอม
+
+### แผน Team: ใบอนุญาต กฎจากคอนโซล สถิติ หลังบ้าน
+
+ส่วนขยายที่ **ไม่มีคีย์** ทำงานเหมือนเดิมทุกอย่างและไม่ติดต่อ server เลย · คีย์เปิดได้แค่ฟีเจอร์ Team
+
+| ส่วน | ที่อยู่ |
+|---|---|
+| รูปแบบคีย์ | `src/license/license.ts`: `SS1.<payload>.<ลายเซ็น Ed25519>` ตรวจในเครื่องด้วย public key ใน `src/license/key.ts` (ไม่ต้องต่อเน็ต) |
+| คีย์ลงนาม | `npx tsx scripts/license-keygen.ts [kid]` → private key ใส่ `.env` (`LICENSE_SIGNING_KEY`, `LICENSE_KEY_ID`) · public key ใส่ `key.ts` · **`dev1` เป็นคีย์พัฒนา: สร้างคีย์จริงก่อนเปิดตัวแล้วลบ dev1** |
+| ส่วนขยาย | `src/team/store.ts`: คีย์จาก Chrome policy (`license` ใน `managed_schema.json`) หรือวางในหน้าตั้งค่า → ซิงก์กฎทุก 6 ชม. (`alarms`, ไม่มีคำเตือนสิทธิ์) ผ่าน CORS ไม่ต้องขอ host permission · กฎที่ซิงก์ id ขึ้นต้น `team:` อ่านอย่างเดียว ใช้ได้ออฟไลน์ |
+| หมดอายุ | อายุ = สิ้นรอบบิล + 14 วัน · ซิงก์ได้คีย์ใหม่เองเมื่อต่ออายุ · หมดอายุ = หยุดซิงก์และสถิติ กฎที่ดาวน์โหลดไว้ยังใช้ |
+| สถิติ | เลือกเปิดโดยผู้ดูแลองค์กร · ส่งแค่ `{day, counts: {TYPE: n}}` นับเฉพาะหลังเปิด (`src/team/stats.ts`) · server รับเฉพาะวันที่/ประเภทที่รู้จัก/จำนวนเต็ม · ลบเมื่อเกิน 13 เดือนในงานรายวัน |
+| API | `PUT /api/orgs/:id/rules` (ตรวจด้วย `src/org/rules.ts` ตัวเดียวกับส่วนขยาย) · `POST /api/orgs/:id/license` · `POST /api/ext/sync` · `POST /api/ext/stats` · `/api/admin/*` |
+| หลังบ้าน | คอนโซล `#/admin` เห็นเฉพาะ staff: MRR ลูกค้า คูปอง (Stripe promotion codes) คำขอเดโม · เพิ่ม staff: `insert into public.staff (user_id) select id from auth.users where email = 'you@…';` ใน Supabase Studio |
+
+**ทดสอบซิงก์ใบอนุญาตกับ Chrome ของคุณเอง (Linux):** `npm run build` → `chrome://extensions` เปิด Developer mode → Load unpacked `.output/chrome-mv3` → จด ID → ออกคีย์ในคอนโซลแท็บ "ติดตั้งให้ทีม" → สร้าง `/etc/opt/chrome/policies/managed/sendsure-dev.json` (Chromium: `/etc/chromium/policies/managed/`) เป็น `{"3rdparty":{"extensions":{"<ID>":{"apiBase":"http://localhost:8788","license":"SS1.…"}}}}` → `chrome://policy` กด Reload policies → หน้าตั้งค่าของ SendSure ต้องแสดงชื่อองค์กร · เลิกทดสอบ: ลบไฟล์แล้ว Reload policies · `apiBase` รับเฉพาะ https หรือ http://localhost
+
+**คำสั่งอื่น:** `npm run stripe:setup` สร้าง/อัปเดต product และราคาใน Stripe ตาม `site/config.ts` แล้วเขียน price id ลง `.env` (test mode) · `npm run cron:daily` รันงานรายวันกับ API ในเครื่อง · ฟอร์มติดต่อกันสแปมด้วย honeypot + token เวลาที่เปิดฟอร์ม (ลงนามโดย server) + จำกัดต่ออีเมล ไม่ใช้คุกกี้และไม่เก็บ IP (`server/spam.ts`) · ขั้นตอนก่อนเปิดตัวทั้งหมด: [`docs/LAUNCH.md`](docs/LAUNCH.md)
+
 ## โมเดลและโหมดออฟไลน์ (สำคัญสำหรับวันเดโม)
 
 ครั้งแรก extension โหลดโมเดลจาก Hugging Face (809 MB ถ้ามี GPU) — ระหว่างนั้น**กฎไทยทำงานเต็มที่แล้ว** (ไม่ fail-closed)

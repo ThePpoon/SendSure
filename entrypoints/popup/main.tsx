@@ -54,7 +54,7 @@ function OrgLink() {
   const [n, setN] = useState<{ rules: number; admin: number } | null>(null);
   useEffect(() => {
     const load = () =>
-      void loadOrg().then((o) => setN({ rules: o.rules.filter((r) => r.enabled).length, admin: o.rules.filter((r) => r.id.startsWith('admin:')).length }));
+      void loadOrg().then((o) => setN({ rules: o.rules.filter((r) => r.enabled).length, admin: o.rules.filter((r) => r.id.startsWith('admin:') || r.id.startsWith('team:')).length }));
     load();
     onOrgChanged(load);
   }, []);

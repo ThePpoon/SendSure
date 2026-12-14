@@ -1,0 +1,6 @@
+# Placeholder contact: update with the real address and a new Expires date before launch (see site/config.ts).
+Contact: mailto:security@sendsure.example
+Expires: 2027-12-31T23:59:59.000Z
+Preferred-Languages: th, en
+Canonical: https://sendsure.example/.well-known/security.txt
+Policy: https://sendsure.example/security/#report

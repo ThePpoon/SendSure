@@ -6,5 +6,5 @@
     "noUncheckedIndexedAccess": false,
     "types": ["chrome"]
   },
-  "include": [".wxt/wxt.d.ts", "entrypoints", "src", "tests", "eval", "site", "wxt.config.ts", "vitest.config.ts", "playwright.config.ts"]
+  "include": [".wxt/wxt.d.ts", "entrypoints", "src", "tests", "eval", "site", "server", "functions", "scripts/api-dev.ts", "wxt.config.ts", "vitest.config.ts", "playwright.config.ts"]
 }

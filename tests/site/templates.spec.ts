@@ -71,3 +71,27 @@ test('the uninstall page works with no consent banner, no cookies and no identif
   expect(h.w.db.feedbackRows).toEqual([{ reason: 'slow', comment: 'A bit heavy on an old laptop', created_at: expect.any(String) }]);
   expect(await context.cookies()).toEqual([]);
 });
+
+test('the blog: index, an article with structured data, and a valid RSS feed, in both languages', async ({ page, request }) => {
+  await page.goto(`${h.url}/blog/`);
+  await expect(page.locator('article.blog-item')).toHaveCount(3);
+  await page.getByRole('link', { name: /PDPA กับการใช้ ChatGPT/ }).click();
+  await expect(page.getByRole('heading', { level: 1, name: /PDPA กับการใช้ ChatGPT/ })).toBeVisible();
+  await expect(page.locator('link[rel="alternate"][type="application/rss+xml"]')).toHaveCount(1);
+  const ld = JSON.parse((await page.locator('script[type="application/ld+json"]').first().textContent())!);
+  expect(ld).toMatchObject({ '@type': 'BlogPosting', inLanguage: 'th', datePublished: '2026-12-15' });
+
+  for (const [path, lang] of [['/blog/rss.xml', 'th'], ['/en/blog/rss.xml', 'en']] as const) {
+    const r = await request.get(`${h.url}${path}`);
+    expect(r.status()).toBe(200);
+    const xml = await r.text();
+    expect(xml).toContain(`<language>${lang}</language>`);
+    expect(xml.match(/<item>/g)).toHaveLength(3);
+    const doc = await page.evaluate((x) => new DOMParser().parseFromString(x, 'application/xml').querySelector('parsererror')?.textContent ?? null, xml);
+    expect(doc).toBeNull(); // well-formed
+  }
+  await page.goto(`${h.url}/en/blog/what-not-to-paste-into-ai/`);
+  await expect(page.getByRole('heading', { level: 1, name: 'What not to paste into AI: a checklist for teams' })).toBeVisible();
+  await page.goto(`${h.url}/blog/nope/`);
+  await expect(page.getByText('ไม่พบหน้านี้')).toBeVisible();
+});

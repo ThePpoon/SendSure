@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react';
+import { POSTS, postPath } from './blog/posts';
 import type { Lang } from './i18n';
 
 /**
@@ -182,6 +183,23 @@ export const ROUTES: Route[] = [
     },
     load: () => import('./pages/app/Console'),
   },
+  {
+    path: '/blog/',
+    priority: 0.7,
+    meta: {
+      th: { title: 'บล็อก: ใช้ AI อย่างปลอดภัยและเรื่อง PDPA — SendSure', description: 'บทความสั้นเรื่อง PDPA การใช้ AI ที่ทำงาน และสิ่งที่ไม่ควรวางลงแชตบอต พร้อมตัวอย่างสมมติ' },
+      en: { title: 'Blog: using AI safely and the PDPA — SendSure', description: 'Short articles on the PDPA, using AI at work, and what not to paste into a chatbot, with fabricated examples.' },
+    },
+    load: () => import('./pages/Blog'),
+  },
+  ...POSTS.map(
+    (p): Route => ({
+      path: postPath(p.slug),
+      priority: 0.6,
+      meta: { th: { title: `${p.th.title} — SendSure`, description: p.th.summary }, en: { title: `${p.en.title} — SendSure`, description: p.en.summary } },
+      load: () => import('./pages/BlogPost'),
+    }),
+  ),
 ];
 
 export const NOT_FOUND: Omit<Route, 'path'> = {

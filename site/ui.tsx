@@ -158,6 +158,7 @@ export function Footer() {
         ['/#demo', t('ลองใช้', 'Try it')],
         ['/pricing/', t('ราคา', 'Pricing')],
         ['/business/', t('สำหรับองค์กร', 'For business')],
+        ['/blog/', t('บล็อก', 'Blog')],
         ['/sites/', t('เว็บที่รองรับ', 'Supported sites')],
         ['/templates/', t('แม่แบบกฎ', 'Rule templates')],
         ['/changelog/', t('มีอะไรใหม่', 'Changelog')],

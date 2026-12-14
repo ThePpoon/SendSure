@@ -27,6 +27,10 @@ export default function Changelog() {
           ],
         ],
         [
+          t('บล็อก', 'Blog'),
+          [t('บล็อกเรื่อง PDPA และการใช้ AI อย่างปลอดภัย 3 บทความแรก (ไทย/อังกฤษ) พร้อม RSS', 'A blog on the PDPA and using AI safely, with three first articles (Thai and English) and RSS')],
+        ],
+        [
           t('ถอนการติดตั้ง', 'Uninstall'),
           [t('หลังถอนการติดตั้ง Chrome เปิดหน้าขอความคิดเห็นแบบไม่บังคับและไม่ระบุตัวตน (ไม่มีรหัสหรือคุกกี้)', 'After uninstalling, Chrome opens an optional, anonymous feedback page (no identifiers, no cookies)')],
         ],

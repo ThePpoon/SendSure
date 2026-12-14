@@ -14,6 +14,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'vite';
 import { SITE } from './config';
 import { localize, type Lang } from './i18n';
+import { POSTS, plainText, postPath } from './blog/posts';
 import type { Meta, Route } from './routes';
 
 const root = dirname(fileURLToPath(import.meta.url));
@@ -70,6 +71,62 @@ function jsonLd(lang: Lang): string {
   return `\n    <script type="application/ld+json">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`;
 }
 
+/** Extra <head> tags for a route: the product's structured data on the home page; the feed link and Article data on the blog. */
+function routeExtra(route: Route, lang: Lang): string {
+  let extra = route.path === '/' ? jsonLd(lang) : '';
+  if (route.path.startsWith('/blog/')) {
+    extra += `\n    <link rel="alternate" type="application/rss+xml" title="SendSure" href="${abs(localize(lang, '/blog/') + 'rss.xml')}" />`;
+    const post = POSTS.find((p) => postPath(p.slug) === route.path);
+    if (post) {
+      const data = {
+        '@context': 'https://schema.org',
+        '@type': 'BlogPosting',
+        headline: post[lang].title,
+        description: post[lang].summary,
+        datePublished: post.date,
+        dateModified: post.date,
+        inLanguage: lang,
+        mainEntityOfPage: abs(localize(lang, route.path)),
+        author: { '@type': 'Organization', name: 'SendSure' },
+        publisher: { '@type': 'Organization', name: 'SendSure', logo: { '@type': 'ImageObject', url: abs('/favicon-32.png') } },
+        image: abs('/og.png'),
+      };
+      extra += `\n    <script type="application/ld+json">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`;
+    }
+  }
+  return extra;
+}
+
+const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/** RSS 2.0 feed of the blog in one language. */
+function rss(lang: Lang): string {
+  const self = abs(localize(lang, '/blog/') + 'rss.xml');
+  const items = POSTS.map((p) => {
+    const url = abs(localize(lang, postPath(p.slug)));
+    return `    <item>
+      <title>${xml(p[lang].title)}</title>
+      <link>${url}</link>
+      <guid isPermaLink="true">${url}</guid>
+      <pubDate>${new Date(`${p.date}T09:00:00+07:00`).toUTCString()}</pubDate>
+      <description>${xml(p[lang].summary)}</description>
+      <content:encoded><![CDATA[${plainText(p[lang].body).split('\n').map((l) => `<p>${xml(l)}</p>`).join('')}]]></content:encoded>
+    </item>`;
+  }).join('\n');
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+  <channel>
+    <title>SendSure${lang === 'th' ? ' บล็อก' : ' blog'}</title>
+    <link>${abs(localize(lang, '/blog/'))}</link>
+    <atom:link href="${self}" rel="self" type="application/rss+xml" />
+    <description>${xml(lang === 'th' ? 'ใช้ AI อย่างปลอดภัยและเรื่อง PDPA' : 'Using AI safely, and the PDPA')}</description>
+    <language>${lang}</language>
+${items}
+  </channel>
+</rss>
+`;
+}
+
 async function main() {
   const { SITES_STATUS, validateSites } = await import('./sitesStatus');
   const bad = validateSites(SITES_STATUS);
@@ -96,7 +153,7 @@ async function main() {
       const html = await server.render(route, lang);
       const file = join(dist, localize(lang, route.path), 'index.html');
       await mkdir(dirname(file), { recursive: true });
-      await writeFile(file, page(lang, head(route.meta[lang], lang, route.noindex ? null : route.path, route.path === '/' ? jsonLd(lang) : ''), html));
+      await writeFile(file, page(lang, head(route.meta[lang], lang, route.noindex ? null : route.path, routeExtra(route, lang)), html));
       count++;
     }
   }
@@ -121,6 +178,11 @@ ${urls.join('\n')}
 </urlset>
 `,
   );
+  for (const lang of LANGS) {
+    const file = join(dist, localize(lang, '/blog/'), 'rss.xml');
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, rss(lang));
+  }
   await writeFile(join(dist, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /app/\n\nSitemap: ${abs('/sitemap.xml')}\n`);
   await rm(ssrOut, { recursive: true, force: true });
   console.log(`site: ${count} pages (incl. /app/ console shell) + 404.html, sitemap.xml (${urls.length} URLs), robots.txt → site/dist`);

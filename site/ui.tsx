@@ -84,7 +84,7 @@ function LangSwitch() {
   const { lang, path } = useLang();
   const other = lang === 'th' ? 'en' : 'th';
   return (
-    <a className="lang-switch" href={localize(other, path)} hrefLang={other} lang={other} aria-label={other === 'en' ? 'English' : 'ภาษาไทย'}>
+    <a className="lang-switch" href={localize(other, path)} hrefLang={other} lang={other} aria-label={other === 'en' ? 'EN: English' : 'ไทย: ภาษาไทย'}>
       {other === 'en' ? 'EN' : 'ไทย'}
     </a>
   );
@@ -118,6 +118,10 @@ export function Nav({ overHero = false }: { overHero?: boolean }) {
     ['/docs/', t('คู่มือ', 'Docs')],
   ];
   return (
+    <>
+    <a className="skip-link" href="#main">
+      {t('ข้ามไปยังเนื้อหา', 'Skip to content')}
+    </a>
     <header className={`nav${solid ? ' solid' : ''}${open ? ' open' : ''}`}>
       <div className="wrap nav-in">
         <a href={to('/')} className="nav-brand" aria-label={t('SendSure หน้าแรก', 'SendSure home')}>
@@ -144,6 +148,7 @@ export function Nav({ overHero = false }: { overHero?: boolean }) {
         </button>
       </div>
     </header>
+    </>
   );
 }
 
@@ -230,7 +235,7 @@ export function Page({ eyebrow, title, lead, children, className = '' }: { eyebr
   return (
     <>
       <Nav />
-      <main id="main" className={`page ${className}`}>
+      <main id="main" tabIndex={-1} className={`page ${className}`}>
         <header className="page-head">
           <div className="wrap">
             {eyebrow && <p className="eyebrow">{eyebrow}</p>}

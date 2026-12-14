@@ -426,7 +426,7 @@ function Overview({ d }: { d: OrgData }) {
   return (
     <div className="grid-3 console-grid">
       <div className="card">
-        <h3>{t('แผน', 'Plan')}</h3>
+        <h2 className="h-card">{t('แผน', 'Plan')}</h2>
         <p>
           <PlanStatus sub={d.sub} />
         </p>
@@ -437,7 +437,7 @@ function Overview({ d }: { d: OrgData }) {
         )}
       </div>
       <div className="card">
-        <h3>{t('ที่นั่ง', 'Seats')}</h3>
+        <h2 className="h-card">{t('ที่นั่ง', 'Seats')}</h2>
         <p>
           {live
             ? t(`ใช้ ${d.members.length + d.invites.length} จาก ${d.sub!.seats}`, `${d.members.length + d.invites.length} of ${d.sub!.seats} used`)
@@ -445,7 +445,7 @@ function Overview({ d }: { d: OrgData }) {
         </p>
       </div>
       <div className="card">
-        <h3>{t('กฎขององค์กร', 'Organisation rules')}</h3>
+        <h2 className="h-card">{t('กฎขององค์กร', 'Organisation rules')}</h2>
         <p>
           {t('เขียนกฎครั้งเดียว ส่งถึงส่วนขยายของทุกคนในทีม', 'Write rules once; every member’s extension gets them.')} <a href="#/rules">{t('จัดการกฎ →', 'Manage rules →')}</a>
         </p>
@@ -519,7 +519,7 @@ function Members({ d, session, reload }: { d: OrgData; session: Session; reload:
             <th>{t('อีเมล', 'Email')}</th>
             <th>{t('บทบาท', 'Role')}</th>
             <th className="col-since">{t('ตั้งแต่', 'Since')}</th>
-            <th aria-label={t('จัดการ', 'Actions')} />
+            <th scope="col"><span className="sr-only">{t('จัดการ', 'Actions')}</span></th>
           </tr>
         </thead>
         <tbody>

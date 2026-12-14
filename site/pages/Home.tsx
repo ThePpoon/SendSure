@@ -522,7 +522,9 @@ function ThaiDepth() {
           <table>
             <thead>
               <tr>
-                <th />
+                <th scope="col">
+                  <span className="sr-only">{t('รายการ', 'Item')}</span>
+                </th>
                 <th>{t('โมเดล AI อย่างเดียว', 'AI model only')}</th>
                 <th>SendSure</th>
               </tr>
@@ -826,7 +828,7 @@ export default function Home() {
   return (
     <>
       <Nav overHero />
-      <main id="main">
+      <main id="main" tabIndex={-1}>
         <Hero />
         <Strip />
         <Problem />

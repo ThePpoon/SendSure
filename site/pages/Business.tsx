@@ -184,7 +184,7 @@ export default function Business() {
                   <tr key={d}>
                     <td>{d}</td>
                     <td>
-                      <span className={y ? 'yes' : 'no'} aria-label={y ? t('เห็น', 'Yes') : t('ไม่เห็น', 'No')} />
+                      <span className={y ? 'yes' : 'no'} role="img" aria-label={y ? t('เห็น', 'Yes') : t('ไม่เห็น', 'No')} />
                     </td>
                   </tr>
                 ))}

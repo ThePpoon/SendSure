@@ -25,7 +25,7 @@ export default function DocsIndex() {
       <div className="grid-3 flush-top">
         {guides.map(([href, h, p]) => (
           <A href={href} key={href} className="card card-link">
-            <h3>{h}</h3>
+            <h2>{h}</h2>
             <p>{p}</p>
           </A>
         ))}

@@ -222,6 +222,8 @@ stripe listen --forward-to localhost:8788/api/stripe/webhook   # Stripe CLI: ไ
 
 - **บล็อก (`/blog/`):** เพิ่มบทความโดยเติมใน `site/blog/posts.ts` (ไทย+อังกฤษ) หน้า sitemap RSS (`/blog/rss.xml`, `/en/blog/rss.xml`) และ structured data (BlogPosting) ตามมาเอง · test ตรวจว่าตัวอย่างเป็นข้อมูลสมมติและมีข้อความ “ไม่ใช่คำปรึกษาทางกฎหมาย”
 
+- **การเข้าถึง (WCAG 2.2 AA):** `tests/site/a11y.spec.ts` รัน axe-core กับทุกหน้า (ไทย+อังกฤษ) และหน้าจอคอนโซลทุกแท็บ + ทดสอบ skip link, ลำดับ Tab/โฟกัสที่มองเห็น, reduced motion, zoom 200% · ปุ่มข้ามไปเนื้อหา, ตารางมีหัวคอลัมน์, สี `--faint` เข้มขึ้นให้ได้ 4.5:1 · ยังไม่ได้ทดสอบกับ screen reader จริง (ดูรายงานสรุป)
+
 ### ความปลอดภัยของ API และคอนโซล (ตรวจ OWASP Top 10 + ASVS L2: [`docs/SECURITY-AUDIT.md`](docs/SECURITY-AUDIT.md))
 
 - **MFA (TOTP ผ่าน Supabase):** บังคับสำหรับ owner/admin/staff ทั้งใน API (`member()`, `staff()`), ในฐานข้อมูล (`is_aal2()` ใน RLS) และในคอนโซล (`site/pages/app/mfa.tsx`) · สมาชิกเปิดเองได้ · การแสดงคีย์ แก้ข้อมูลใบเสร็จ เปิด portal และลบองค์กรต้องมีรหัส TOTP ใหม่ภายใน 5 นาที (`requireFresh`)

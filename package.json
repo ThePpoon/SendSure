@@ -47,6 +47,7 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@electric-sql/pglite": "^0.6.3",
     "@fontsource/montserrat": "^5.3.1",
     "@lexical/plain-text": "^0.54.0",

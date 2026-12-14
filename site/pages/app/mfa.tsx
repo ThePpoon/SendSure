@@ -89,7 +89,7 @@ export function Enrol({ onDone }: { onDone: () => void }) {
   if (!e) return <p className="console-loading">{t('กำลังโหลด…', 'Loading…')}</p>;
   return (
     <div className="mfa-enrol">
-      <ol className="steps">
+      <ol className="mfa-steps">
         <li>{t('เปิดแอป Authenticator (เช่น Google Authenticator, Microsoft Authenticator, Authy, 1Password)', 'Open an authenticator app (Google Authenticator, Microsoft Authenticator, Authy, 1Password…)')}</li>
         <li>{t('สแกนคิวอาร์โค้ดนี้ หรือพิมพ์รหัสลับด้านล่างด้วยตัวเอง', 'Scan this QR code, or type the secret below by hand.')}</li>
       </ol>

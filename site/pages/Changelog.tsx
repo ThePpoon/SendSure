@@ -27,6 +27,10 @@ export default function Changelog() {
           ],
         ],
         [
+          t('การเข้าถึง', 'Accessibility'),
+          [t('ปรับให้ตรง WCAG 2.2 AA: ปุ่มข้ามไปเนื้อหา คอนทราสต์สี หัวตาราง ลำดับหัวข้อ และตรวจอัตโนมัติทุกหน้า', 'Aligned with WCAG 2.2 AA: skip link, colour contrast, table headers, heading order, and automatic checks on every page')],
+        ],
+        [
           t('บล็อก', 'Blog'),
           [t('บล็อกเรื่อง PDPA และการใช้ AI อย่างปลอดภัย 3 บทความแรก (ไทย/อังกฤษ) พร้อม RSS', 'A blog on the PDPA and using AI safely, with three first articles (Thai and English) and RSS')],
         ],
@@ -137,7 +141,7 @@ export default function Changelog() {
             <div>
               {r.groups.map(([h, items]) => (
                 <div key={h}>
-                  <h3>{h}</h3>
+                  <h2 className="h-sm">{h}</h2>
                   <ul>
                     {items.map((i) => (
                       <li key={i}>{i}</li>

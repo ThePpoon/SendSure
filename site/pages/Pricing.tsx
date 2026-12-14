@@ -99,7 +99,7 @@ export default function Pricing() {
     [t('ช่วยติดตั้งและออกแบบกฎ', 'Rollout and rule-writing help'), false, false, true],
     [t('ซัพพอร์ต', 'Support'), 'GitHub', t('อีเมล', 'Email'), t('อีเมล + SLA', 'Email + SLA')],
   ];
-  const cell = (c: Cell) => (typeof c === 'string' ? c : <span className={c ? 'yes' : 'no'} aria-label={c ? t('มี', 'Included') : t('ไม่มี', 'Not included')} />);
+  const cell = (c: Cell) => (typeof c === 'string' ? c : <span className={c ? 'yes' : 'no'} role="img" aria-label={c ? t('มี', 'Included') : t('ไม่มี', 'Not included')} />);
 
   const faq: Array<[string, ReactNode]> = [
     [
@@ -202,7 +202,9 @@ export default function Pricing() {
             <table className="compare">
               <thead>
                 <tr>
-                  <th />
+                  <th scope="col">
+                    <span className="sr-only">{t('ฟีเจอร์', 'Feature')}</span>
+                  </th>
                   <th>{t('ฟรี', 'Free')}</th>
                   <th>Team</th>
                   <th>Enterprise</th>

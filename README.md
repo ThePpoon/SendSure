@@ -200,7 +200,7 @@ npm run site:preview  # เปิด site/dist ที่ http://localhost:5181
 ```bash
 cp .env.example .env
 npm run db:start      # Supabase local (ใช้ supabase/config.toml + migrations) → พิมพ์ URL และ key ให้ใส่ใน .env
-                      # อีเมลลิงก์เข้าสู่ระบบไปที่ http://127.0.0.1:54324 (ไม่ส่งออกจริง)
+                      # อีเมลลิงก์เข้าสู่ระบบไปที่ Mailpit http://127.0.0.1:54324 (ไม่ส่งออกจริง)
 npm run api:dev       # API → http://localhost:8788
 npm run site          # เว็บ + คอนโซลที่ http://localhost:5180/app/ (proxy /api ไป :8788)
 stripe listen --forward-to localhost:8788/api/stripe/webhook   # Stripe CLI: ได้ whsec_ ใส่ STRIPE_WEBHOOK_SECRET

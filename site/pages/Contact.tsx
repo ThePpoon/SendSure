@@ -140,11 +140,11 @@ export default function Contact() {
             </span>
           </div>
           {/* Honeypot, hidden from people and screen readers. */}
-          <div aria-hidden="true" style={{ position: 'absolute', left: '-9999px' }}>
+          <div aria-hidden="true" className="hp-field">
             <label htmlFor="website">Website</label>
             <input id="website" name="website" tabIndex={-1} autoComplete="off" />
           </div>
-          <label className="check full field" style={{ flexDirection: 'row' }}>
+          <label className="check full field row">
             <input type="checkbox" name="consent" required />
             <span>
               {t('ฉันยินยอมให้ SendSure ใช้ข้อมูลนี้เพื่อตอบกลับ ตาม', 'I agree that SendSure may use this information to reply, as described in the')}{' '}

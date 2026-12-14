@@ -148,7 +148,7 @@ export default function Pricing() {
         'Anyone can use SendSure free, without signing up. Organisations that want to manage rules in one place and see content-free stats choose Team or Enterprise.',
       )}
     >
-      <section className="sec" style={{ paddingTop: 0 }}>
+      <section className="sec sec-flush">
         <div className="wrap">
           <div className="billing" role="group" aria-label={t('รอบการเรียกเก็บเงิน', 'Billing period')}>
             <button type="button" aria-pressed={!yearly} onClick={() => setYearly(false)}>

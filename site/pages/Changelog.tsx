@@ -80,7 +80,7 @@ export default function Changelog() {
 
   return (
     <Page eyebrow={t('มีอะไรใหม่', 'Changelog')} title={t('มีอะไรใหม่ใน SendSure', 'What’s new in SendSure')}>
-      <div className="wrap" style={{ paddingBottom: 'clamp(72px, 10vw, 120px)' }}>
+      <div className="wrap pad-end">
         {releases.map((r) => (
           <section className="release" key={r.date || r.version}>
             <div className="release-side">

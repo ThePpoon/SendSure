@@ -402,6 +402,10 @@ function Demo() {
 function PdfCompare() {
   const t = useT();
   const [pos, setPos] = useState(50);
+  const stage = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    stage.current?.style.setProperty('--pos', `${pos}%`);
+  }, [pos]);
   return (
     <Section id="pdf" className="pdf">
       <div className="wrap">
@@ -433,7 +437,7 @@ function PdfCompare() {
           </ul>
           <div>
             <MacWindow title="referral.pdf" className="compare-win" tools={<span className="win-meta">{t('ตัวอย่าง · ข้อมูลสมมติ', 'sample · fabricated data')}</span>}>
-              <div className="compare-stage" style={{ ['--pos' as string]: `${pos}%` }}>
+              <div className="compare-stage" ref={stage}>
                 <img src="/pdf-before.png" alt={t('PDF ต้นฉบับ (ข้อมูลสมมติ)', 'Original PDF (fabricated data)')} draggable={false} width={1192} height={607} />
                 <img className="after" src="/pdf-after.png" alt={t('PDF ที่ปิดข้อมูลแล้ว', 'Redacted PDF')} draggable={false} width={1192} height={607} />
                 <div className="compare-line" />

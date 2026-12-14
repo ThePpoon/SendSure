@@ -78,3 +78,7 @@ footer button:hover { border-color: var(--ink); }
 .team-row button { padding: 8px 16px; border: 1px solid var(--ink); border-radius: 999px; background: #fff; cursor: pointer; }
 .team-row button:disabled { opacity: .4; cursor: default; }
 h2 .pill { margin-left: 6px; vertical-align: middle; }
+
+/* Logo layout (was an inline style) */
+.tg-logo, .tg-wordmark { display: inline-flex; flex: none; }
+.tg-wordmark svg { width: auto; display: block; }

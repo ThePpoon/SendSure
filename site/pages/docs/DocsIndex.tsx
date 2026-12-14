@@ -22,7 +22,7 @@ export default function DocsIndex() {
       title={t('คู่มือ SendSure', 'SendSure docs')}
       lead={t('ทุกอย่างที่ต้องรู้ ตั้งแต่ติดตั้งจนถึงแจกให้ทั้งองค์กร', 'Everything you need, from installing to rolling out across an organisation.')}
     >
-      <div className="grid-3" style={{ marginTop: 0 }}>
+      <div className="grid-3 flush-top">
         {guides.map(([href, h, p]) => (
           <A href={href} key={href} className="card card-link">
             <h3>{h}</h3>

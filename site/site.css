@@ -184,8 +184,8 @@ h3 { font-size: 20px; line-height: 1.35; letter-spacing: -0.01em; font-weight: 6
 .ticks span { color: var(--muted); }
 .compare-stage { position: relative; border: 1px solid var(--edge); border-radius: 18px; overflow: hidden; background: #fff; box-shadow: 0 40px 80px -50px rgba(0, 0, 0, .45); user-select: none; }
 .compare-stage img { width: 100%; }
-.compare-stage .after { position: absolute; inset: 0; height: 100%; object-fit: cover; object-position: left top; clip-path: inset(0 0 0 var(--pos)); }
-.compare-line { position: absolute; top: 0; bottom: 0; left: var(--pos); width: 2px; background: var(--ink); transform: translateX(-1px); }
+.compare-stage .after { position: absolute; inset: 0; height: 100%; object-fit: cover; object-position: left top; clip-path: inset(0 0 0 var(--pos, 50%)); }
+.compare-line { position: absolute; top: 0; bottom: 0; left: var(--pos, 50%); width: 2px; background: var(--ink); transform: translateX(-1px); }
 .compare-line::after { content: '↔'; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 34px; height: 34px; border-radius: 50%; background: var(--ink); color: #fff; display: grid; place-items: center; font-size: 15px; }
 .compare-tag { position: absolute; bottom: 12px; font-size: 12px; font-weight: 500; padding: 3px 10px; border-radius: 999px; background: rgba(255, 255, 255, .92); border: 1px solid var(--edge); }
 .compare-tag.left { left: 12px; }
@@ -663,3 +663,16 @@ dialog.reauth .row { display: flex; gap: 12px; flex-wrap: wrap; }
 .btn-danger:disabled { opacity: .45; cursor: not-allowed; }
 .danger-zone { border-color: #f3c2c2; }
 .meta { color: var(--muted); }
+
+/* ---- layout that used to be style attributes (the CSP allows none) */
+.tg-logo { display: inline-flex; flex: none; }
+.tg-wordmark { display: inline-flex; flex: none; }
+.tg-wordmark svg { width: auto; display: block; }
+.hp-field { position: absolute; left: -9999px; }
+.field.row { flex-direction: row; }
+.cta-tight { margin-top: 0; margin-bottom: clamp(40px, 6vw, 72px); }
+.pad-end { padding-bottom: clamp(72px, 10vw, 120px); }
+.sec-flush { padding-top: 0; }
+.flush-top { margin-top: 0; }
+/* Visitors without JavaScript: reveal-on-scroll content must still show. */
+@media (scripting: none) { .reveal { opacity: 1; transform: none; } }

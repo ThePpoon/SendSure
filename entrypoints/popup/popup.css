@@ -92,3 +92,7 @@ footer button:hover { color: var(--ink); }
 .org-link b { display: block; font-weight: 500; }
 .org-link .hint { display: block; margin-top: 2px; }
 .org-link:hover b { text-decoration: underline; text-underline-offset: 3px; }
+
+/* Logo layout (was an inline style) */
+.tg-logo, .tg-wordmark { display: inline-flex; flex: none; }
+.tg-wordmark svg { width: auto; display: block; }

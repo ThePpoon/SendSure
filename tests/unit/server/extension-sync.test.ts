@@ -157,4 +157,72 @@ describe('extension Team sync, end to end', () => {
     await team.removeUserLicense();
     expect(await orgStore.loadOrg()).toEqual({ rules: [], allow: [] });
   });
+
+  describe('revoking and rotating', () => {
+    /** A second signing key, as after a rotation of the server's key. */
+    async function newKey(kid: string) {
+      const pair = (await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify'])) as CryptoKeyPair;
+      const pkcs8 = Buffer.from(new Uint8Array(await crypto.subtle.exportKey('pkcs8', pair.privateKey))).toString('base64');
+      const jwk = await crypto.subtle.exportKey('jwk', pair.publicKey);
+      return { kid, pkcs8, pub: jwk.x! };
+    }
+
+    it('"rotate key" in the console: the old key can no longer sync but still verifies offline; the new one works', async () => {
+      await trustTestKey();
+      const oldKey = await issue();
+      await team.setUserLicense(oldKey);
+      await team.syncTeam(w.clock.now);
+      const fresh = (await (await handle(req('POST', `/api/orgs/${orgId}/license`, { token: 'tok-owner', body: { rotate: true } }), w.deps)).json()) as { license: string };
+      expect(fresh.license).not.toBe(oldKey);
+
+      expect((await team.syncTeam(w.clock.now))?.error).toBe('revoked'); // the server refuses the old key…
+      expect((await team.currentLicense())?.check).toMatchObject({ ok: true, expired: false }); // …but it still verifies offline
+      expect((await orgStore.loadOrg()).rules).toHaveLength(1); // and the rules already downloaded keep protecting
+
+      await team.setUserLicense(fresh.license);
+      expect((await team.syncTeam(w.clock.now))?.error).toBeUndefined();
+    });
+
+    it('"revoke all keys" without a new one: every device stops syncing, nothing new is shown', async () => {
+      await trustTestKey();
+      await team.setUserLicense(await issue());
+      await team.syncTeam(w.clock.now);
+      const r = await handle(req('POST', `/api/orgs/${orgId}/license`, { token: 'tok-owner', body: { revoke: true } }), w.deps);
+      expect(await r.json()).toEqual({ revoked: true });
+      expect((await team.syncTeam(w.clock.now))?.error).toBe('revoked');
+      expect(w.db.auditLog.map((e) => e.action)).toContain('licence.revoke');
+    });
+
+    it('rotating the signing key: licences from the old key keep working, and sync re-signs them under the new key', async () => {
+      await trustTestKey();
+      const oldKey = await issue();
+      await team.setUserLicense(oldKey);
+      const next = await newKey('test2');
+      const { LICENSE_PUBLIC_KEYS } = await import('../../../src/license/key');
+      LICENSE_PUBLIC_KEYS.test2 = next.pub; // step 1: the new public key ships in the extension
+      w.env.LICENSE_SIGNING_KEY = next.pkcs8; // step 2: the server switches to the new private key
+      w.env.LICENSE_KEY_ID = 'test2';
+
+      expect((await team.currentLicense())?.check).toMatchObject({ ok: true }); // old licence still verifies
+      const cache = await team.syncTeam(w.clock.now);
+      expect(cache?.error).toBeUndefined();
+      expect((await import('../../../src/license/license')).parseLicense(cache!.license)?.payload.kid).toBe('test2');
+      expect((await team.currentLicense())?.check).toMatchObject({ ok: true }); // …and the renewal is the one in force or equal
+      delete (LICENSE_PUBLIC_KEYS as Record<string, string>).test2;
+    });
+
+    it('a renewal signed by a key this extension does not know yet never replaces a working licence', async () => {
+      await trustTestKey();
+      const oldKey = await issue();
+      await team.setUserLicense(oldKey);
+      const next = await newKey('test3'); // the server rotated before this extension was updated
+      w.env.LICENSE_SIGNING_KEY = next.pkcs8;
+      w.env.LICENSE_KEY_ID = 'test3';
+      await team.syncTeam(w.clock.now);
+      const lic = await team.currentLicense();
+      expect(lic?.key).toBe(oldKey);
+      expect(lic?.check).toMatchObject({ ok: true, expired: false });
+      expect((await orgStore.loadOrg()).rules).toHaveLength(1);
+    });
+  });
 });

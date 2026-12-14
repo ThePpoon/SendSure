@@ -316,9 +316,14 @@ const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url')
 export function jwtFor(token: string, at = FAKE_NOW): string {
   const [name = '', mode = 'fresh'] = token.split('@');
   if (!name.startsWith('tok-') || name === 'tok-bogus') return token;
-  const t = Math.floor(at / 1000);
-  const amr = mode === 'aal1' ? [{ method: 'otp', timestamp: t - 5 }] : [{ method: 'otp', timestamp: t - 600 }, { method: 'totp', timestamp: mode === 'stale' ? t - 3600 : t - 30 }];
-  return `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ t: name, aal: mode === 'aal1' ? 'aal1' : 'aal2', amr })}.sig`;
+  return mintJwt(name, { aal: mode === 'aal1' ? 'aal1' : 'aal2', mfaAt: mode === 'aal1' ? null : mode === 'stale' ? at - 3_600_000 : at - 30_000, now: at });
+}
+
+/** A Supabase-shaped access token for a fixture user, with an explicit level and second-factor time (ms). */
+export function mintJwt(name: string, o: { aal: 'aal1' | 'aal2'; mfaAt: number | null; now: number }): string {
+  const t = Math.floor(o.now / 1000);
+  const amr = [{ method: 'otp', timestamp: t - 600 }, ...(o.mfaAt === null ? [] : [{ method: 'totp', timestamp: Math.floor(o.mfaAt / 1000) }])];
+  return `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ t: name, sub: USERS[name]?.id, aal: o.aal, amr, exp: t + 3600 })}.sig`;
 }
 function tokenName(jwt: string): string | null {
   try {

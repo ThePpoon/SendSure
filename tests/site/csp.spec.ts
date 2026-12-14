@@ -3,6 +3,7 @@ import type { Server } from 'node:http';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
+import { SITE_PORT } from './harness';
 import { startSite } from './static';
 
 /**
@@ -10,7 +11,7 @@ import { startSite } from './static';
  * every page, in both languages, must load, hydrate and be used without a single violation.
  */
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const PORT = 5197;
+const PORT = SITE_PORT;
 let server: Server;
 
 const dist = join(__dirname, '../../site/dist');

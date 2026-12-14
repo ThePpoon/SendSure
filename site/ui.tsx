@@ -31,10 +31,9 @@ export function A({ href, children, className }: { href: string; children: React
 }
 
 export function InstallBtn({ kind = 'primary', children }: { kind?: BtnKind; children?: ReactNode }) {
-  const { lang } = useLang();
   const t = useT();
   return (
-    <Btn kind={kind} href={installHref(lang)}>
+    <Btn kind={kind} href={installHref()}>
       {children ?? t('ติดตั้งฟรี', 'Install free')}
     </Btn>
   );

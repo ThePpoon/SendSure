@@ -17,7 +17,7 @@
     "eval:ml": "tsx eval/score.ts --mode all",
     "typecheck": "tsc --noEmit",
     "serve-model": "node scripts/serve-model.mjs",
-    "test:site": "npm run site:build && playwright test --project=site",
+    "test:site": "node scripts/test-site.mjs",
     "test:e2e:ml": "wxt build --mode e2e && playwright test --project=ml",
     "launch": "node scripts/launch.mjs",
     "eval:thai": "tsx eval/score.ts --data thai-depth --mode rules",

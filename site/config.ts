@@ -54,5 +54,4 @@ export const SITE = {
 export const isPlaceholder = (v: string) => /\[[^\]]+\]/.test(v);
 
 /** Where "Install" goes: the store listing once it exists, the install guide until then. */
-export const installHref = (lang: 'th' | 'en') =>
-  isPlaceholder(SITE.chromeWebStoreUrl) ? (lang === 'th' ? '/docs/install/' : '/en/docs/install/') : SITE.chromeWebStoreUrl;
+export const installHref = () => (isPlaceholder(SITE.chromeWebStoreUrl) ? '/docs/install/' : SITE.chromeWebStoreUrl); // localized by <Btn>

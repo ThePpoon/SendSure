@@ -189,10 +189,11 @@ export function ReauthProvider({ children }: { children: ReactNode }) {
 
   async function submit(ev: FormEvent<HTMLFormElement>) {
     ev.preventDefault();
+    const code = String(new FormData(ev.currentTarget).get('code') ?? ''); // read before any await: React clears currentTarget
+    setState('busy');
     const factor = await verifiedFactor();
     if (!factor) return setState('bad');
-    setState('busy');
-    if (await verifyCode(factor.id, String(new FormData(ev.currentTarget).get('code') ?? ''))) {
+    if (await verifyCode(factor.id, code)) {
       setState('idle');
       ask?.ok();
       setAsk(null);

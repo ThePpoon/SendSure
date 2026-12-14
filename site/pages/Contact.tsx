@@ -4,8 +4,9 @@ import { useT } from '../i18n';
 import { A, Page } from '../ui';
 
 /**
- * Contact / demo request. Phase 1 has no backend: with SITE.contactEndpoint empty, submitting opens the
- * visitor's mail app with the message filled in. Phase 2 sets the endpoint and the same form POSTs JSON.
+ * Contact / demo request. POSTs JSON to SITE.contactEndpoint (the API stores it as a demo request and
+ * tells sales). With no endpoint, or when the API can't be reached, it opens the visitor's mail app
+ * with the message filled in instead.
  * Only what the visitor types here is sent, and only when they press the button.
  */
 type Topic = 'demo' | 'team' | 'enterprise' | 'support' | 'other';
@@ -45,11 +46,11 @@ export default function Contact() {
       setState('sending');
       try {
         const r = await fetch(SITE.contactEndpoint, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
-        setState(r.ok ? 'sent' : 'error');
+        if (r.ok) return setState('sent');
+        if (r.status === 400) return setState('error');
       } catch {
-        setState('error');
+        // no API here (static hosting): fall through to email
       }
-      return;
     }
     const to = topic === 'team' || topic === 'enterprise' || topic === 'demo' ? SITE.salesEmail : SITE.contactEmail;
     const lines = [

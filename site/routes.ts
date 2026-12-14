@@ -16,6 +16,8 @@ export interface Route {
   load: () => Promise<{ default: ComponentType }>;
   /** Sitemap hints. */
   priority?: number;
+  /** Not for search engines: noindex, left out of sitemap.xml (the console). */
+  noindex?: boolean;
 }
 
 export const ROUTES: Route[] = [
@@ -143,6 +145,15 @@ export const ROUTES: Route[] = [
       en: { title: 'Refund policy — SendSure', description: 'Cancellations, refunds and seat changes for Team and Enterprise plans.' },
     },
     load: () => import('./pages/legal/Refund'),
+  },
+  {
+    path: '/app/',
+    noindex: true,
+    meta: {
+      th: { title: 'คอนโซล — SendSure', description: 'คอนโซลสำหรับผู้ดูแลแผน Team และ Enterprise' },
+      en: { title: 'Console — SendSure', description: 'The console for Team and Enterprise admins.' },
+    },
+    load: () => import('./pages/app/Console'),
   },
 ];
 

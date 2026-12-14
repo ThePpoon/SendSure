@@ -149,7 +149,12 @@ export default function PrivacyPolicy() {
         </p>
 
         <h2 id="paid">{t('แผน Team และ Enterprise', 'Team and Enterprise plans')}</h2>
-        <p className="dim">{t('แผนเหล่านี้กำลังจะเปิด หัวข้อนี้มีผลเมื่อเปิดใช้งาน', 'These plans are coming soon; this section applies once they launch.')}</p>
+        <p className="dim">
+          {t(
+            'ใช้กับผู้ดูแลและสมาชิกของแผน Team และ Enterprise ที่เข้าสู่คอนโซล (/app/) ด้วยลิงก์ทางอีเมลหรือบัญชี Google เท่านั้น การใช้ส่วนขยายไม่ต้องมีบัญชี',
+            'Applies only to admins and members of Team and Enterprise plans who sign in to the console (/app/) with an email link or a Google account. Using the extension needs no account.',
+          )}
+        </p>
         <table>
           <thead>
             <tr>
@@ -190,6 +195,12 @@ export default function PrivacyPolicy() {
           {t(
             'บัตรเครดิต/เดบิตชำระผ่าน Stripe เราไม่ได้รับหรือเก็บเลขบัตรเต็ม กฎขององค์กรเป็นข้อมูลที่ผู้ดูแลขององค์กรเป็นผู้กำหนด สำหรับข้อมูลนี้เราทำหน้าที่เป็นผู้ประมวลผลข้อมูลแทนองค์กร',
             'Cards are processed by Stripe; we never receive or store full card numbers. Organisation rules are set by your organisation’s admins; for them, we act as a data processor on your organisation’s behalf.',
+          )}
+        </p>
+        <p>
+          {t(
+            'เมื่อเข้าสู่คอนโซล Supabase เก็บโทเค็นการเข้าสู่ระบบไว้ใน localStorage ของเบราว์เซอร์ เพื่อให้คุณไม่ต้องเข้าสู่ระบบทุกครั้ง ไม่ใช่คุกกี้และไม่ใช้ติดตาม ลบได้ด้วยการกด “ออกจากระบบ” ส่วนแบบฟอร์มติดต่อจะเก็บสิ่งที่คุณกรอกไว้ในฐานข้อมูลของเรา เพื่อให้ทีมขายตอบกลับ',
+            'When you sign in to the console, Supabase keeps a sign-in token in your browser’s localStorage so you stay signed in. It isn’t a cookie and isn’t used for tracking; “Sign out” removes it. The contact form stores what you type in our database so the sales team can reply.',
           )}
         </p>
 

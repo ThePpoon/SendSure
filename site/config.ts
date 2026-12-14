@@ -20,10 +20,10 @@ export const SITE = {
   securityEmail: 'security@sendsure.example',
 
   /**
-   * Contact form target. Empty: the form opens the visitor's mail app with the message filled in
-   * (Phase 1, no backend). Phase 2 points this at the API, e.g. '/api/contact'.
+   * Contact form target (server/api.ts). Empty, or the API unreachable: the form opens the visitor's
+   * mail app with the message filled in instead.
    */
-  contactEndpoint: '',
+  contactEndpoint: '/api/contact',
 
   /** Seller, shown on the legal pages and (later) on receipts and tax invoices. */
   seller: {
@@ -32,6 +32,8 @@ export const SITE = {
     addressTh: '[ที่อยู่จดทะเบียน]',
     addressEn: '[REGISTERED ADDRESS]',
     taxId: '[TAX ID]',
+    /** Printed on tax invoices next to the tax ID. */
+    branch: 'สำนักงานใหญ่',
     /** Whether prices include 7% VAT. Depends on VAT registration: confirm before launch. */
     vatRegistered: false,
   },

@@ -93,14 +93,14 @@ async function main() {
       const html = await server.render(route, lang);
       const file = join(dist, localize(lang, route.path), 'index.html');
       await mkdir(dirname(file), { recursive: true });
-      await writeFile(file, page(lang, head(route.meta[lang], lang, route.path, route.path === '/' ? jsonLd(lang) : ''), html));
+      await writeFile(file, page(lang, head(route.meta[lang], lang, route.noindex ? null : route.path, route.path === '/' ? jsonLd(lang) : ''), html));
       count++;
     }
   }
   await writeFile(join(dist, '404.html'), page('th', head(server.NOT_FOUND.meta.th, 'th', null), await server.render(server.NOT_FOUND, 'th')));
 
   const today = new Date().toISOString().slice(0, 10);
-  const urls = server.ROUTES.flatMap((r) =>
+  const urls = server.ROUTES.filter((r) => !r.noindex).flatMap((r) =>
     LANGS.map(
       (lang) => `  <url>
     <loc>${abs(localize(lang, r.path))}</loc>
@@ -120,7 +120,7 @@ ${urls.join('\n')}
   );
   await writeFile(join(dist, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /app/\n\nSitemap: ${abs('/sitemap.xml')}\n`);
   await rm(ssrOut, { recursive: true, force: true });
-  console.log(`site: ${count} pages + 404.html, sitemap.xml (${urls.length} URLs), robots.txt → site/dist`);
+  console.log(`site: ${count} pages (incl. /app/ console shell) + 404.html, sitemap.xml (${urls.length} URLs), robots.txt → site/dist`);
 }
 
 main().catch((e) => {

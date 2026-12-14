@@ -133,7 +133,7 @@ function Strip() {
         <dl className="stats">
           <div>
             <dt>0</dt>
-            <dd>{t('server ของเรา', 'servers of ours')}</dd>
+            <dd>{t('ข้อความที่ส่งถึงเรา', 'of your words reach us')}</dd>
           </div>
           <div>
             <dt>&lt;1 ms</dt>
@@ -721,7 +721,7 @@ function Privacy() {
     <section id="privacy" className="privacy">
       <div className="wrap">
         <p className="eyebrow light">{t('ความเป็นส่วนตัว', 'Privacy')}</p>
-        <h2>{t('เราไม่เห็นข้อมูลของคุณ เพราะเราไม่มี server', 'We can’t see your data, because we don’t have a server.')}</h2>
+        <h2>{t('เราไม่เห็นข้อมูลของคุณ เพราะการตรวจไม่เคยผ่าน server ของเรา', 'We can’t see your data, because checking never touches our servers.')}</h2>
         <div className="pv-grid">
           {cards.map(([title, d]) => (
             <div className="pv" key={title}>

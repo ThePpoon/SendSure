@@ -1,0 +1,42 @@
+# Local Supabase for development: `npm run db:start` (needs Docker), then `npm run db:reset` to re-run
+# supabase/migrations. Only the parts SendSure uses are set; everything else is the CLI's default.
+project_id = "sendsure"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+major_version = 17
+
+[studio]
+enabled = true
+port = 54323
+
+# Local mail catcher: magic-link emails land at http://127.0.0.1:54324, not in real inboxes.
+[inbucket]
+enabled = true
+port = 54324
+
+[auth]
+enabled = true
+site_url = "http://localhost:5180/app/"
+additional_redirect_urls = ["http://localhost:5180/app/", "http://localhost:5180/en/app/", "http://localhost:5181/app/", "http://localhost:5181/en/app/"]
+jwt_expiry = 3600
+enable_refresh_token_rotation = true
+enable_signup = true
+
+[auth.email]
+enable_signup = true
+enable_confirmations = false
+otp_expiry = 3600
+
+[auth.external.google]
+enabled = true
+client_id = "env(SUPABASE_AUTH_GOOGLE_CLIENT_ID)"
+secret = "env(SUPABASE_AUTH_GOOGLE_SECRET)"
+skip_nonce_check = true

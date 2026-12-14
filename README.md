@@ -216,6 +216,8 @@ stripe listen --forward-to localhost:8788/api/stripe/webhook   # Stripe CLI: ไ
 
 - **รายงาน PDPA รายเดือน:** `src/report/pdfReport.ts` (pdf-lib, ฟอนต์ Anuphan/Inter Tight แบบฝังเต็ม ไม่ใช้ shaping) สร้างในเบราว์เซอร์จาก `org_stats` ไทย/อังกฤษ · โหลดเฉพาะตอนกดดาวน์โหลด
 
+- **หน้าเว็บที่รองรับ (`/sites/`):** แก้ไฟล์เดียว `site/supported-sites.json` (สถานะ `working`/`mock_tested`/`degraded`/`broken` + วันที่ตรวจบนเว็บจริง + หมายเหตุไทย/อังกฤษ) แล้ว `npm run site:build` · build ล้มพร้อมข้อความที่อ่านได้ถ้าไฟล์ผิด · ห้ามใส่ `working` โดยไม่มีวันที่ตรวจ
+
 ### ความปลอดภัยของ API และคอนโซล (ตรวจ OWASP Top 10 + ASVS L2: [`docs/SECURITY-AUDIT.md`](docs/SECURITY-AUDIT.md))
 
 - **MFA (TOTP ผ่าน Supabase):** บังคับสำหรับ owner/admin/staff ทั้งใน API (`member()`, `staff()`), ในฐานข้อมูล (`is_aal2()` ใน RLS) และในคอนโซล (`site/pages/app/mfa.tsx`) · สมาชิกเปิดเองได้ · การแสดงคีย์ แก้ข้อมูลใบเสร็จ เปิด portal และลบองค์กรต้องมีรหัส TOTP ใหม่ภายใน 5 นาที (`requireFresh`)

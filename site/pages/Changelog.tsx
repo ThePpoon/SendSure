@@ -27,6 +27,10 @@ export default function Changelog() {
           ],
         ],
         [
+          t('หน้าสถานะ', 'Status'),
+          [t('หน้า “เว็บที่รองรับ” แสดงสถานะของ ChatGPT, Claude, Gemini, Facebook, Instagram และ Messenger พร้อมวันที่ตรวจล่าสุด', 'A “Supported sites” page shows the status of ChatGPT, Claude, Gemini, Facebook, Instagram and Messenger, with the date of the last check')],
+        ],
+        [
           t('รายงาน', 'Reports'),
           [
             t('รายงานประจำเดือนแบบ PDF (ไทย/อังกฤษ) สำหรับ DPO และผู้บริหาร สร้างในเบราว์เซอร์จากสถิติที่ไม่มีเนื้อหา', 'Monthly PDF report (Thai or English) for DPOs and management, made in the browser from content-free stats'),

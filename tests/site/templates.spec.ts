@@ -49,3 +49,12 @@ test('the monthly report downloads as a PDF in the chosen language, from stats o
   expect(bytes.subarray(0, 5).toString()).toBe('%PDF-');
   expect(bytes.length).toBeGreaterThan(20_000); // fonts embedded
 });
+
+test('the supported-sites page lists every site with an honest status, in both languages', async ({ page }) => {
+  await page.goto(`${h.url}/sites/`);
+  await expect(page.locator('tbody tr')).toHaveCount(6);
+  await expect(page.locator('#chatgpt').getByText('ผ่านการทดสอบบนหน้าจำลอง')).toBeVisible();
+  await expect(page.locator('#chatgpt').getByText('ยังไม่ได้ตรวจ')).toBeVisible();
+  await page.goto(`${h.url}/en/sites/`);
+  await expect(page.locator('#facebook').getByText('Tested on a mock page')).toBeVisible();
+});

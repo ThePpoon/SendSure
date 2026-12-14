@@ -1,0 +1,78 @@
+{
+  "_help": "Edit this file to change the Supported sites page (/sites/). status: working | mock_tested | degraded | broken. lastLiveCheck: the date (YYYY-MM-DD) you last ran the extension's Test button on the REAL site, or null if never. After a check, set status to working and the date; if a site changed and the Test fails, set degraded or broken and explain in notes. Then run `npm run site:build` and deploy. Thai (th) and English (en) notes are both required.",
+  "updated": "2026-12-15",
+  "sites": [
+    {
+      "id": "chatgpt",
+      "name": "ChatGPT",
+      "url": "chatgpt.com",
+      "status": "mock_tested",
+      "lastLiveCheck": null,
+      "features": { "typing": true, "paste": true, "files": true, "partialMasking": false },
+      "notes": {
+        "th": "ทดสอบกับ editor แบบเดียวกับของจริงบนหน้าจำลอง ขั้นตอนทดสอบบนเว็บจริงอยู่ในคู่มือผู้พัฒนา ยังไม่ได้ลงวันที่ตรวจจริง",
+        "en": "Tested with the same kind of editor as the real site, on a mock page. The live-site test procedure is in the developer notes; no live check date is recorded yet."
+      }
+    },
+    {
+      "id": "claude",
+      "name": "Claude",
+      "url": "claude.ai",
+      "status": "mock_tested",
+      "lastLiveCheck": null,
+      "features": { "typing": true, "paste": true, "files": true, "partialMasking": false },
+      "notes": {
+        "th": "ทดสอบกับ editor ตัวจริง (ProseMirror) บนหน้าจำลอง ถ้าเว็บเปลี่ยนหน้าตา ปุ่ม “ทดสอบ” ในส่วนขยายจะบอกได้",
+        "en": "Tested with the real editor (ProseMirror) on a mock page. If the site changes, the extension’s Test button will show it."
+      }
+    },
+    {
+      "id": "gemini",
+      "name": "Gemini",
+      "url": "gemini.google.com",
+      "status": "mock_tested",
+      "lastLiveCheck": null,
+      "features": { "typing": true, "paste": true, "files": true, "partialMasking": false },
+      "notes": {
+        "th": "ทดสอบกับ editor ตัวจริง (Quill) บนหน้าจำลอง",
+        "en": "Tested with the real editor (Quill) on a mock page."
+      }
+    },
+    {
+      "id": "facebook",
+      "name": "Facebook",
+      "url": "facebook.com",
+      "status": "mock_tested",
+      "lastLiveCheck": null,
+      "features": { "typing": true, "paste": true, "files": false, "partialMasking": true },
+      "notes": {
+        "th": "ตรวจโพสต์และคอมเมนต์ ปิดบางส่วนแทนการใช้รหัส ทดสอบกับ editor ตัวจริง (Lexical) บนหน้าจำลอง",
+        "en": "Checks posts and comments, with partial masking instead of placeholders. Tested with the real editor (Lexical) on a mock page."
+      }
+    },
+    {
+      "id": "instagram",
+      "name": "Instagram",
+      "url": "instagram.com",
+      "status": "mock_tested",
+      "lastLiveCheck": null,
+      "features": { "typing": true, "paste": true, "files": false, "partialMasking": true },
+      "notes": {
+        "th": "ตรวจคอมเมนต์และข้อความ ปิดบางส่วนแทนการใช้รหัส ทดสอบกับ editor ตัวจริง (Lexical) บนหน้าจำลอง",
+        "en": "Checks comments and messages, with partial masking. Tested with the real editor (Lexical) on a mock page."
+      }
+    },
+    {
+      "id": "messenger",
+      "name": "Messenger",
+      "url": "messenger.com",
+      "status": "mock_tested",
+      "lastLiveCheck": null,
+      "features": { "typing": true, "paste": true, "files": false, "partialMasking": true },
+      "notes": {
+        "th": "ตรวจแชทบนเว็บ ปิดบางส่วนแทนการใช้รหัส",
+        "en": "Checks chats on the web, with partial masking."
+      }
+    }
+  ]
+}

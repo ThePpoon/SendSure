@@ -102,6 +102,15 @@ export const ROUTES: Route[] = [
     load: () => import('./pages/docs/Admin'),
   },
   {
+    path: '/sites/',
+    priority: 0.7,
+    meta: {
+      th: { title: 'เว็บไซต์ที่รองรับ — SendSure', description: 'SendSure ใช้ได้กับ ChatGPT, Claude, Gemini, Facebook, Instagram และ Messenger หรือไม่ พร้อมสถานะและวันที่ตรวจล่าสุด' },
+      en: { title: 'Supported sites — SendSure', description: 'Whether SendSure works on ChatGPT, Claude, Gemini, Facebook, Instagram and Messenger, with the status and date of the last check.' },
+    },
+    load: () => import('./pages/Sites'),
+  },
+  {
     path: '/templates/',
     priority: 0.7,
     meta: {

@@ -71,6 +71,9 @@ function jsonLd(lang: Lang): string {
 }
 
 async function main() {
+  const { SITES_STATUS, validateSites } = await import('./sitesStatus');
+  const bad = validateSites(SITES_STATUS);
+  if (bad.length) throw new Error(`site/supported-sites.json is invalid:\n  ${bad.join('\n  ')}`);
   await build({ configFile, logLevel: 'warn' });
   await build({
     configFile,

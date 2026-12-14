@@ -27,6 +27,10 @@ export default function Changelog() {
           ],
         ],
         [
+          t('คอนโซลใช้ง่ายขึ้น', 'Console usability'),
+          [t('กล่องยืนยันก่อนทำสิ่งที่ย้อนยาก (นำสมาชิกออก ยกเลิกแผน ออก/ยกเลิกคีย์) หน้าว่างที่บอกว่าควรทำอะไร และหน้าแจ้งข้อผิดพลาดพร้อมปุ่มลองอีกครั้ง', 'Confirmation dialogs before hard-to-undo actions (removing members, cancelling the plan, rotating or revoking keys), empty states that say what to do, and error screens with a retry button')],
+        ],
+        [
           t('การเข้าถึง', 'Accessibility'),
           [t('ปรับให้ตรง WCAG 2.2 AA: ปุ่มข้ามไปเนื้อหา คอนทราสต์สี หัวตาราง ลำดับหัวข้อ และตรวจอัตโนมัติทุกหน้า', 'Aligned with WCAG 2.2 AA: skip link, colour contrast, table headers, heading order, and automatic checks on every page')],
         ],

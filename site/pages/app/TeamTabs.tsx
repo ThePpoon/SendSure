@@ -5,6 +5,7 @@ import { parseOrg, sanitizeTag, termError, type CustomRule, type RuleKind } from
 import { useLang, useT } from '../../i18n';
 import { A } from '../../ui';
 import { ApiError, api, sb, type Org, type Role, type Subscription } from './client';
+import { useConfirm } from './confirm';
 import { useReauth } from './mfa';
 import { isLive } from './plan';
 import { ReportCard } from './Report';
@@ -148,6 +149,29 @@ export function RulesTab({ d }: { d: TeamData }) {
       </p>
       {msg && <Msg kind={msg.kind}>{msg.text}</Msg>}
 
+      {rules.length === 0 && (
+        <div className="empty-state" role="status">
+          <h2 className="h-card">{t('ยังไม่มีกฎขององค์กร', 'No organisation rules yet')}</h2>
+          <p>
+            {t(
+              'กฎคือคำหรือรูปแบบเลขที่เฉพาะองค์กรคุณ เช่น ชื่อโครงการลับ หรือรหัสพนักงาน SendSure ปิดข้อมูลส่วนบุคคลทั่วไปให้อยู่แล้วโดยไม่ต้องมีกฎ เริ่มจากแม่แบบสำหรับองค์กรแบบคุณ หรือเพิ่มกฎเอง',
+              'Rules are words or number patterns only your organisation has, like a secret project name or staff IDs. SendSure already hides common personal data without any rules. Start from a template for an organisation like yours, or add your own.',
+            )}
+          </p>
+          {canEdit ? (
+            <div className="btn-row">
+              <button type="button" className="btn btn-primary" onClick={() => setShowTpl(true)}>
+                {t('เริ่มจากแม่แบบ', 'Start from a template')}
+              </button>
+              <button type="button" className="btn btn-ghost" onClick={() => add()}>
+                {t('เพิ่มกฎแรก', 'Add a first rule')}
+              </button>
+            </div>
+          ) : (
+            <p className="hint">{t('ผู้ดูแลองค์กรเพิ่มกฎได้เมื่อมีแผน Team ที่ใช้งานอยู่', 'Admins can add rules once a Team plan or trial is active.')}</p>
+          )}
+        </div>
+      )}
       <div className="rule-list">
         {rules.map((r, i) => {
           const local = r.terms.map((term) => ({ term, err: termError(r.kind, term) })).filter((x) => x.err);
@@ -280,6 +304,7 @@ export function DeployTab({ d }: { d: TeamData }) {
   const date = useDate();
   const errText = useErrorText();
   const reauth = useReauth();
+  const confirmDo = useConfirm();
   const { row } = useOrgRules(d.org.id);
   const [lic, setLic] = useState<{ license: string; expires_at: string } | null>(null);
   const [withRules, setWithRules] = useState(false);
@@ -345,7 +370,14 @@ export function DeployTab({ d }: { d: TeamData }) {
                   type="button"
                   className="btn btn-ghost"
                   disabled={busy}
-                  onClick={() => confirm(t('ยกเลิกคีย์เดิมทั้งหมดแล้วออกคีย์ใหม่? เครื่องที่ใช้คีย์เดิมจะซิงก์ไม่ได้จนกว่าจะได้คีย์ใหม่', 'Revoke every earlier key and issue a new one? Devices on old keys stop syncing until they get the new key.')) && void issue(true)}
+                  onClick={async () =>
+                    (await confirmDo({
+                      title: t('ออกคีย์ใหม่?', 'Rotate the licence key?'),
+                      body: <p>{t('คีย์เดิมทั้งหมดจะซิงก์ไม่ได้อีก เครื่องที่ใช้คีย์เดิมจะเก็บกฎที่ดาวน์โหลดไว้และยังป้องกันต่อ แต่จะไม่ได้รับกฎใหม่จนกว่าคุณจะแจกคีย์ใหม่', 'Every earlier key stops syncing. Devices on an old key keep the rules they already downloaded and keep protecting, but get no new rules until you hand out the new key.')}</p>,
+                      action: t('ออกคีย์ใหม่', 'Rotate key'),
+                      danger: true,
+                    })) && void issue(true)
+                  }
                 >
                   {t('ออกคีย์ใหม่ (ถ้าคีย์รั่ว)', 'Rotate (if the key leaked)')}
                 </button>
@@ -353,7 +385,14 @@ export function DeployTab({ d }: { d: TeamData }) {
                   type="button"
                   className="btn btn-ghost"
                   disabled={busy}
-                  onClick={() => confirm(t('ยกเลิกคีย์ทั้งหมดโดยไม่ออกคีย์ใหม่? ทุกเครื่องจะซิงก์ไม่ได้', 'Revoke every key without issuing a new one? All devices stop syncing.')) && void revokeAll()}
+                  onClick={async () =>
+                    (await confirmDo({
+                      title: t('ยกเลิกคีย์ทั้งหมด?', 'Revoke all keys?'),
+                      body: <p>{t('ทุกเครื่องจะซิงก์ไม่ได้จนกว่าคุณจะออกคีย์ใหม่ (กฎที่ดาวน์โหลดไว้ยังป้องกันต่อ)', 'Every device stops syncing until you issue a new key (rules already downloaded keep protecting).')}</p>,
+                      action: t('ยกเลิกคีย์ทั้งหมด', 'Revoke all keys'),
+                      danger: true,
+                    })) && void revokeAll()
+                  }
                 >
                   {t('ยกเลิกคีย์ทั้งหมด', 'Revoke all keys')}
                 </button>

@@ -8,6 +8,7 @@ import { InvoiceView } from './InvoiceView';
 import { Msg, useDate, useErrorText } from './shared';
 import { BackOffice } from './BackOffice';
 import { daysLeft, isLive, planState } from './plan';
+import { ConfirmProvider, useConfirm } from './confirm';
 import { MfaGate, ReauthProvider, TwoStepSettings, useAssurance, useReauth } from './mfa';
 import { DeployTab, RulesTab, StatsTab } from './TeamTabs';
 
@@ -58,11 +59,13 @@ export default function ConsoleApp() {
       </div>
     );
   }
-  if (session === undefined) return <p className="console-loading">{t('กำลังโหลด…', 'Loading…')}</p>;
+  if (session === undefined) return <p className="console-loading" role="status">{t('กำลังโหลด…', 'Loading…')}</p>;
   if (!session) return <SignIn />;
   return (
     <ReauthProvider>
-      <SignedIn session={session} />
+      <ConfirmProvider>
+        <SignedIn session={session} />
+      </ConfirmProvider>
     </ReauthProvider>
   );
 }
@@ -204,15 +207,22 @@ function SignedIn({ session }: { session: Session }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hash, session]);
 
+  const [loadErr, setLoadErr] = useState(false);
   useEffect(() => {
-    void refreshOrgs();
+    setLoadErr(false);
+    refreshOrgs().catch(() => setLoadErr(true));
   }, [refreshOrgs]);
 
   const active = orgs?.find((o) => o.org.id === current) ?? orgs?.[0] ?? null;
 
   const reload = useCallback(async () => {
     if (!active) return setData(null);
-    setData(await loadOrg(active.org, active.role));
+    try {
+      setData(await loadOrg(active.org, active.role));
+      setLoadErr(false);
+    } catch {
+      setLoadErr(true);
+    }
   }, [active]);
 
   useEffect(() => {
@@ -226,7 +236,27 @@ function SignedIn({ session }: { session: Session }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active?.org.id, active?.role]);
 
-  if (orgs === null || isStaff === null || assurance.level === null) return <p className="console-loading">{t('กำลังโหลด…', 'Loading…')}</p>;
+  if (loadErr && (orgs === null || !data)) {
+    return (
+      <div className="callout" role="alert">
+        <p>
+          <b>{t('โหลดข้อมูลไม่สำเร็จ', 'Couldn’t load your data')}</b>
+        </p>
+        <p>{t('ตรวจการเชื่อมต่ออินเทอร์เน็ตแล้วลองอีกครั้ง ข้อมูลของคุณยังอยู่ครบ', 'Check your connection and try again. Your data is safe.')}</p>
+        <button
+          className="btn btn-primary"
+          type="button"
+          onClick={() => {
+            setLoadErr(false);
+            void refreshOrgs().then(reload, () => setLoadErr(true));
+          }}
+        >
+          {t('ลองอีกครั้ง', 'Try again')}
+        </button>
+      </div>
+    );
+  }
+  if (orgs === null || isStaff === null || assurance.level === null) return <p className="console-loading" role="status">{t('กำลังโหลด…', 'Loading…')}</p>;
 
   // Owners, admins and SendSure staff must have a second factor (TOTP) in this session.
   const mfaRequired = isStaff || orgs.some((o) => o.role !== 'member');
@@ -298,7 +328,7 @@ function SignedIn({ session }: { session: Session }) {
           }}
         />
       ) : !data ? (
-        <p className="console-loading">{t('กำลังโหลด…', 'Loading…')}</p>
+        <p className="console-loading" role="status">{t('กำลังโหลด…', 'Loading…')}</p>
       ) : (
         <>
           <nav className="console-tabs" aria-label={t('เมนูคอนโซล', 'Console sections')}>
@@ -458,6 +488,7 @@ function Overview({ d }: { d: OrgData }) {
 
 function Members({ d, session, reload }: { d: OrgData; session: Session; reload: () => Promise<void> }) {
   const t = useT();
+  const confirmDo = useConfirm();
   const date = useDate();
   const errText = useErrorText();
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
@@ -511,6 +542,9 @@ function Members({ d, session, reload }: { d: OrgData; session: Session; reload:
         </form>
       )}
       {msg && <Msg kind={msg.kind}>{msg.text}</Msg>}
+      {d.invites.length === 0 && admin && (
+        <p className="hint">{t('ยังไม่มีคำเชิญที่รอการตอบรับ', 'No invitations waiting.')}</p>
+      )}
 
       <div className="table-wrap">
       <table className="table">
@@ -556,9 +590,14 @@ function Members({ d, session, reload }: { d: OrgData; session: Session; reload:
                       type="button"
                       className="linkish"
                       disabled={busy}
-                      onClick={() => {
-                        if (confirm(me ? t('ออกจากองค์กรนี้?', 'Leave this organisation?') : t(`นำ ${m.email} ออก?`, `Remove ${m.email}?`)))
-                          void run(() => sb().rpc('remove_member', { p_org: d.org.id, p_user: m.user_id }));
+                      onClick={async () => {
+                        const ok = await confirmDo({
+                          title: me ? t('ออกจากองค์กรนี้?', 'Leave this organisation?') : t('นำสมาชิกออก?', 'Remove this member?'),
+                          body: <p>{me ? t('คุณจะเข้าถึงองค์กรนี้ไม่ได้อีก จนกว่าจะมีคนเชิญกลับ', 'You will lose access until someone invites you again.') : t(`${m.email} จะเข้าถึงองค์กรไม่ได้อีก และที่นั่งจะว่างลง`, `${m.email} will lose access, and the seat is freed.`)}</p>,
+                          action: me ? t('ออกจากองค์กร', 'Leave') : t('นำออก', 'Remove'),
+                          danger: true,
+                        });
+                        if (ok) void run(() => sb().rpc('remove_member', { p_org: d.org.id, p_user: m.user_id }));
                       }}
                     >
                       {me ? t('ออกจากองค์กร', 'Leave') : t('นำออก', 'Remove')}
@@ -595,6 +634,7 @@ const money = (minor: number, currency: string) =>
 function Billing({ d, session, reload, checkout }: { d: OrgData; session: Session; reload: () => Promise<void>; checkout?: string }) {
   const t = useT();
   const reauth = useReauth();
+  const confirmDo = useConfirm();
   const date = useDate();
   const errText = useErrorText();
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(
@@ -689,9 +729,14 @@ function Billing({ d, session, reload, checkout }: { d: OrgData; session: Sessio
                     className="btn btn-ghost"
                     type="button"
                     disabled={busy}
-                    onClick={() => {
-                      if (confirm(t('ยกเลิกแผน Team? ใช้ได้ถึงวันสิ้นรอบ และส่วนขยายยังปกป้องข้อมูลได้ตามปกติ', 'Cancel the Team plan? It works until the end of the period, and the extension keeps protecting everyone.')))
-                        void call('cancel', { cancel: true }, t(`แผนจะสิ้นสุด ${date(d.sub!.current_period_end)}`, `Your plan ends ${date(d.sub!.current_period_end)}`));
+                    onClick={async () => {
+                      const ok = await confirmDo({
+                        title: t('ยกเลิกแผน Team?', 'Cancel the Team plan?'),
+                        body: <p>{t(`ใช้ได้ถึง ${date(d.sub!.current_period_end)} หลังจากนั้นฟีเจอร์ Team หยุด ส่วนขยายยังปกป้องข้อมูลของทุกคนตามปกติ และเปลี่ยนใจต่ออายุได้ก่อนวันนั้น`, `It works until ${date(d.sub!.current_period_end)}, then Team features stop. The extension keeps protecting everyone, and you can resume before then.`)}</p>,
+                        action: t('ยกเลิกแผน', 'Cancel plan'),
+                        danger: true,
+                      });
+                      if (ok) void call('cancel', { cancel: true }, t(`แผนจะสิ้นสุด ${date(d.sub!.current_period_end)}`, `Your plan ends ${date(d.sub!.current_period_end)}`));
                     }}
                   >
                     {t('ยกเลิกแผน', 'Cancel plan')}
@@ -971,7 +1016,7 @@ function ActivityTab({ d }: { d: OrgData }) {
       {err ? (
         <Msg kind="err">{t('โหลดประวัติไม่สำเร็จ', 'Couldn’t load the activity log.')}</Msg>
       ) : !rows ? (
-        <p className="console-loading">{t('กำลังโหลด…', 'Loading…')}</p>
+        <p className="console-loading" role="status">{t('กำลังโหลด…', 'Loading…')}</p>
       ) : rows.length === 0 ? (
         <p>{t('ยังไม่มีรายการ', 'Nothing here yet.')}</p>
       ) : (

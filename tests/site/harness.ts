@@ -37,6 +37,7 @@ export async function startHarness() {
   // The console's links in emails and Stripe return URLs point at this server.
   w.env.SITE_URL = SITE_URL;
 
+  const flags = { failRest: false }; // tests switch this on to simulate the database being unreachable
   const state = new Map<string, AuthState>(); // by user name
   let enrolSeq = 0;
   const codes = { bad: '000000' };
@@ -139,6 +140,7 @@ export async function startHarness() {
     if (path === '/auth/v1/user') return s ? reply(res, 200, sessionOf(s).user) : reply(res, 401, { msg: 'invalid' });
     if (path === '/auth/v1/logout') return res.writeHead(204).end(), true;
     if (!s) return reply(res, 401, { message: 'JWT expired' });
+    if (flags.failRest && path.startsWith('/rest/')) return reply(res, 500, { message: 'down' });
 
     if (path === '/auth/v1/factors' && req.method === 'POST') {
       const id = `factor-${++enrolSeq}`;
@@ -221,6 +223,7 @@ export async function startHarness() {
     w,
     url: SITE_URL,
     codes,
+    flags,
     close: () => new Promise<void>((ok) => server.close(() => ok())),
     /**
      * Opens the browser already signed in as a fixture user (tok-owner, tok-admin, tok-member…):

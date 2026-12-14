@@ -703,3 +703,5 @@ main:focus { outline: none; }
 .blog-item { border-top: 1px solid var(--line); padding: 28px 0; }
 .blog-item h2 { font-size: 28px; max-width: none; margin: 4px 0 8px; }
 .prose-article p, .prose-article li { max-width: 68ch; }
+.empty-state { border: 1px dashed var(--edge); border-radius: 14px; padding: 24px; margin: 16px 0; background: var(--soft); }
+.empty-state p { max-width: 60ch; }

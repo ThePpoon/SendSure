@@ -33,3 +33,19 @@ test('in the console: preview, add a template to the rules, save, and the API st
   expect((saved.rules as Array<{ id: string }>).map((r) => r.id)).toEqual(['tpl-hospital-1', 'tpl-hospital-2', 'tpl-hospital-3', 'tpl-hospital-4']);
   expect(saved.allow).toEqual(['1669', '1330']);
 });
+
+test('the monthly report downloads as a PDF in the chosen language, from stats only', async ({ page }) => {
+  const org = await h.w.db.createOrg('Acme', 'th', { id: 'u-owner', email: 'owner@example.com' });
+  await h.w.db.upsertSubscription({ org_id: org.id, stripe_subscription_id: 'sub_1', status: 'active', plan: 'team', billing_interval: 'month', seats: 5, collection_method: 'charge_automatically', current_period_end: new Date(Date.now() + 20 * 86_400_000).toISOString(), cancel_at_period_end: false, past_due_since: null });
+  const last = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() - 1, 5)).toISOString().slice(0, 10);
+  h.w.db.stats.set(`${org.id}|${last}|PHONE`, 7);
+  await h.signIn(page, 'tok-owner');
+  await page.goto(`${h.url}/en/app/#/stats`);
+  await page.getByLabel('Report language').selectOption('en');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download the report' }).click()]);
+  expect(dl.suggestedFilename()).toMatch(/^sendsure-report-\d{4}-\d{2}-en\.pdf$/);
+  const path = await dl.path();
+  const bytes = (await import('node:fs')).readFileSync(path!);
+  expect(bytes.subarray(0, 5).toString()).toBe('%PDF-');
+  expect(bytes.length).toBeGreaterThan(20_000); // fonts embedded
+});

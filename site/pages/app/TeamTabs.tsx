@@ -1,12 +1,13 @@
 import type { Session } from '@supabase/supabase-js';
 import { useEffect, useRef, useState } from 'react';
-import { TYPE_LABEL_TH, type EntityType } from '../../../src/core/types';
+import { TYPE_LABEL_EN, TYPE_LABEL_TH, type EntityType } from '../../../src/core/types';
 import { parseOrg, sanitizeTag, termError, type CustomRule, type RuleKind } from '../../../src/org/rules';
 import { useLang, useT } from '../../i18n';
 import { A } from '../../ui';
 import { ApiError, api, sb, type Org, type Role, type Subscription } from './client';
 import { useReauth } from './mfa';
 import { isLive } from './plan';
+import { ReportCard } from './Report';
 import { addTemplate, TEMPLATES, type RuleTemplate } from '../../../src/org/templates';
 import { Preview, RuleList } from '../../TemplateList';
 import { DeployWizard, DeploymentStatus } from './Wizard';
@@ -391,26 +392,6 @@ interface StatRow {
   count: number;
 }
 
-const TYPE_LABEL_EN: Partial<Record<EntityType, string>> = {
-  PERSON: 'Names',
-  THAI_ID: 'Thai ID numbers',
-  PHONE: 'Phone numbers',
-  EMAIL: 'Emails',
-  ADDRESS: 'Addresses',
-  BANK_ACCOUNT: 'Bank accounts',
-  CARD: 'Card numbers',
-  ACCOUNT: 'Account numbers',
-  PASSPORT: 'Passports',
-  GOV_ID: 'Government IDs',
-  MEDICAL_ID: 'Medical IDs',
-  PLATE: 'Licence plates',
-  SOCIAL: 'Social handles',
-  DATE: 'Dates',
-  URL: 'Links',
-  IP: 'IP addresses',
-  SECRET: 'Secrets / API keys',
-  CUSTOM: 'Organisation rules',
-};
 
 export function StatsTab({ d }: { d: TeamData }) {
   const t = useT();
@@ -474,6 +455,8 @@ export function StatsTab({ d }: { d: TeamData }) {
         </div>
         {msg && <Msg kind={msg.kind}>{msg.text}</Msg>}
       </div>
+
+      {d.role !== 'member' && <ReportCard orgId={d.org.id} orgName={d.org.name} statsEnabled={!!row?.stats_enabled} />}
 
       <div className="card console-card">
         <h2>{t('30 วันล่าสุด', 'Last 30 days')}</h2>

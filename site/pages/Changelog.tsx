@@ -27,6 +27,12 @@ export default function Changelog() {
           ],
         ],
         [
+          t('รายงาน', 'Reports'),
+          [
+            t('รายงานประจำเดือนแบบ PDF (ไทย/อังกฤษ) สำหรับ DPO และผู้บริหาร สร้างในเบราว์เซอร์จากสถิติที่ไม่มีเนื้อหา', 'Monthly PDF report (Thai or English) for DPOs and management, made in the browser from content-free stats'),
+          ],
+        ],
+        [
           t('แม่แบบกฎ', 'Rule templates'),
           [
             t('แม่แบบกฎสำหรับโรงพยาบาล ธนาคาร โรงเรียน ฝ่ายบุคคล สำนักงานกฎหมาย และหน่วยงานราชการ นำเข้าในคอนโซลได้ในคลิกเดียว และดูตัวอย่างบนเว็บไซต์', 'Rule templates for hospitals, banks, schools, HR, law firms and government agencies: one-click import in the console, preview on the website'),

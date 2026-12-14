@@ -267,6 +267,9 @@ export default function Admin() {
       <p>
         {t('องค์กรใหม่ทดลองแผน Team ได้ฟรี 14 วันโดยไม่ต้องใช้บัตร (แท็บ “การชำระเงิน”) สูงสุด 5 ที่นั่ง ครบแล้วฟีเจอร์ Team หยุดเอง ไม่มีการเรียกเก็บเงิน', 'New organisations can try the Team plan free for 14 days with no card (Billing tab), up to 5 seats. After that Team features pause on their own and nothing is charged.')}
       </p>
+      <p>
+        {t('แท็บ “สถิติ” ดาวน์โหลดรายงาน PDF รายเดือนสำหรับ DPO และผู้บริหารได้ทั้งภาษาไทยและอังกฤษ สร้างในเบราว์เซอร์ของคุณจากสถิติที่ไม่มีเนื้อหา และระบุขอบเขตของตัวเลขไว้ในรายงาน', 'The Stats tab downloads a monthly PDF report for your DPO and management, in Thai or English. It is made in your browser from the content-free stats and states what the numbers do and don’t cover.')}
+      </p>
       <h3>{t('ความปลอดภัยของบัญชีผู้ดูแล', 'Securing admin accounts')}</h3>
       <ul>
         <li>

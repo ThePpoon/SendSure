@@ -185,6 +185,7 @@ async function acceptInvite(d: Deps, req: Request): Promise<Response> {
   const b = await readJson(req);
   const token = str(b.token, 200);
   if (!token) throw new HttpError(400, 'invalid_invite');
+  await limit(d, `invite-accept:${user.id}`, 3600, 20);
   const inv = await d.db.findInviteByTokenHash(await sha256Hex(token));
   if (!inv || inv.revoked_at || inv.accepted_at || Date.parse(inv.expires_at) < d.now()) throw new HttpError(410, 'invite_expired');
   // The invite is for one address: someone else holding the link can't use it.

@@ -261,6 +261,34 @@ export default function Admin() {
         </li>
         <li>{t('ส่วนขยายตรวจคีย์ในเครื่อง (ไม่ต้องต่อเน็ต) แล้วรับกฎทุกไม่กี่ชั่วโมง เก็บไว้ใช้ตอนออฟไลน์', 'The extension checks the key on the device (no network needed), then fetches rules every few hours and keeps them for offline use.')}</li>
       </ol>
+      <h3>{t('ความปลอดภัยของบัญชีผู้ดูแล', 'Securing admin accounts')}</h3>
+      <ul>
+        <li>
+          {t(
+            'เจ้าของและผู้ดูแลต้องเปิดการยืนยันตัวตนสองชั้นด้วยแอป Authenticator (เช่น Google Authenticator, Microsoft Authenticator, 1Password) คอนโซลจะพาตั้งค่าตอนเข้าครั้งแรก สมาชิกทั่วไปเปิดเองได้ที่แท็บ “ความปลอดภัย” แต่ไม่บังคับ',
+            'Owners and admins must turn on two-step sign-in with an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password…). The console walks you through it the first time. Ordinary members can turn it on under the Security tab, but it is optional.',
+          )}
+        </li>
+        <li>
+          {t(
+            'การแสดงคีย์ใบอนุญาต การแก้ข้อมูลใบเสร็จ การเปิดหน้าจัดการบัตร และการลบองค์กร จะขอรหัสจากแอปอีกครั้งเสมอ (รหัสต้องใหม่ภายใน 5 นาที)',
+            'Showing the licence key, changing receipt details, opening the card portal and deleting the organisation always ask for a fresh code from the app (within the last 5 minutes).',
+          )}
+        </li>
+        <li>
+          {t(
+            'ถ้าคีย์รั่ว: แท็บ “ติดตั้งให้ทีม” กด “ออกคีย์ใหม่” คีย์เก่าทุกอันจะซิงก์ไม่ได้ทันที (เครื่องที่ใช้คีย์เก่าจะเก็บกฎที่ดาวน์โหลดไว้และยังป้องกันต่อ จนกว่าคุณจะแจกคีย์ใหม่) หรือกด “ยกเลิกคีย์ทั้งหมด” เพื่อหยุดทุกเครื่องโดยไม่ออกคีย์ใหม่',
+            'If the key leaks: on the Deploy tab press “Rotate”. Every older key stops syncing at once (devices on an old key keep the rules they already downloaded and keep protecting until you hand out the new key). “Revoke all keys” stops every device without issuing a new one.',
+          )}
+        </li>
+        <li>
+          {t(
+            'แท็บ “ประวัติการใช้งาน” แสดงว่าใครทำอะไรเมื่อไร (เปลี่ยนกฎ แสดงหรือหมุนคีย์ เชิญหรือลบสมาชิก เปลี่ยนแผน) เก็บ 24 เดือน และไม่มีเนื้อหาที่ผู้ใช้พิมพ์',
+            'The Activity tab shows who did what and when (rule changes, showing or rotating the key, inviting or removing members, plan changes). It is kept for 24 months and never holds anything users typed.',
+          )}
+        </li>
+        <li>{t('ถ้าคุณทำโทรศัพท์ที่มีแอป Authenticator หาย ให้เจ้าของคนอื่นถอดและเชิญคุณใหม่ หรือติดต่อเรา', 'If you lose the phone with your authenticator app, another owner can remove and re-invite you, or contact us.')}</li>
+      </ul>
       <p>
         {t(
           'สิ่งที่ส่วนขยายส่งไปที่ SendSure: คีย์ใบอนุญาตเท่านั้น และถ้าองค์กรเปิดสถิติ จะส่ง “วันที่ ประเภทข้อมูล จำนวน” เพิ่ม ไม่มีข้อความ ไฟล์ หรือค่าที่ตรวจพบ คีย์ใช้ได้ถึงสิ้นรอบบิล + 14 วันและต่ออายุเอง เมื่อหมดอายุ เฉพาะการซิงก์และสถิติหยุด กฎที่ดาวน์โหลดไว้ยังป้องกันต่อ',

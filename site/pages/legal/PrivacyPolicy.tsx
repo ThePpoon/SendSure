@@ -264,12 +264,21 @@ export default function PrivacyPolicy() {
           <li>{t('บัญชีและกฎขององค์กร: ตลอดการใช้บริการ และลบภายใน 90 วันหลังยกเลิก', 'Accounts and organisation rules: while you use the service, deleted within 90 days of cancelling')}</li>
           <li>{t('เอกสารการชำระเงินและภาษี: ตามที่กฎหมายภาษีและการบัญชีกำหนด (โดยทั่วไป 5 ปี)', 'Billing and tax records: as tax and accounting law requires (usually 5 years)')}</li>
           <li>{t('สถิติขององค์กร: 13 เดือน', 'Organisation stats: 13 months')}</li>
+          <li>
+            {t(
+              'ประวัติการใช้งานของผู้ดูแล (ใครเปลี่ยนกฎ คีย์ แผน สมาชิก เมื่อไร มีอีเมลของผู้ทำรายการ ไม่มีเนื้อหาที่ผู้ใช้พิมพ์): 24 เดือน',
+              'Admin activity log (who changed rules, keys, plan or members, and when, with the actor’s email, never anything users typed): 24 months',
+            )}
+          </li>
+          <li>{t('ตัวนับจำกัดอัตราการเรียก (ผูกกับรหัสผู้ใช้หรือใบอนุญาต ไม่ใช่ IP): 2 วัน', 'Rate-limit counters (tied to a user or licence ID, never an IP address): 2 days')}</li>
+          <li>{t('เมื่อลบองค์กร: สมาชิก กฎ ใบอนุญาต และสถิติถูกลบทันที ใบเสร็จและใบกำกับภาษีที่ออกแล้วเก็บไว้ตามกฎหมาย', 'When an organisation is deleted: members, rules, licences and stats are deleted at once; receipts and tax invoices already issued are kept as the law requires')}</li>
         </ul>
 
         <h2 id="security">{t('การรักษาความปลอดภัย', 'Security')}</h2>
         <p>
           {t('เราใช้มาตรการทางเทคนิคและการจัดการที่เหมาะสม รายละเอียดของส่วนขยายอยู่ที่หน้า', 'We use appropriate technical and organisational measures. Details for the extension are on the')}{' '}
           <A href="/security/">{t('ความปลอดภัย', 'Security page')}</A>
+          {t(' เจ้าของและผู้ดูแลองค์กรต้องยืนยันตัวตนสองชั้น (แอป Authenticator) ก่อนเข้าถึงคีย์ กฎ และการชำระเงิน ', ' Owners and admins must use two-step sign-in (an authenticator app) before they can reach keys, rules and billing. ')}
           {t(' หากเกิดการละเมิดข้อมูลส่วนบุคคล เราจะแจ้งสำนักงานคณะกรรมการคุ้มครองข้อมูลส่วนบุคคลภายใน 72 ชั่วโมงตามที่กฎหมายกำหนด', '. If a personal data breach occurs, we will notify the PDPC Office within 72 hours as the law requires.')}
         </p>
 

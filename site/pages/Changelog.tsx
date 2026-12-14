@@ -27,6 +27,16 @@ export default function Changelog() {
           ],
         ],
         [
+          t('ความปลอดภัย', 'Security'),
+          [
+            t('ผู้ดูแลต้องยืนยันตัวตนสองชั้น (แอป Authenticator) และต้องยืนยันซ้ำก่อนแสดงคีย์ แก้ข้อมูลใบเสร็จ หรือลบองค์กร', 'Admins use two-step sign-in (authenticator app), with a fresh check before showing the key, changing receipt details or deleting the organisation'),
+            t('ประวัติการใช้งานของผู้ดูแล: ใครทำอะไรเมื่อไร ไม่มีเนื้อหา', 'Admin activity log: who did what and when, never content'),
+            t('ออกคีย์ใหม่และยกเลิกคีย์ทั้งหมดจากคอนโซล เปลี่ยนคีย์ลงนามได้โดยใบอนุญาตเดิมไม่เสีย', 'Rotate or revoke keys from the console; the signing key can change without breaking existing licences'),
+            t('CSP แบบเข้ม ไม่มี unsafe-inline, จำกัดอัตราการเรียก, CORS เฉพาะส่วนขยายของเรา', 'Strict CSP with no unsafe-inline, rate limits, CORS limited to our extension'),
+            t('รายงานผลตรวจความปลอดภัย (OWASP Top 10, ASVS ระดับ 2), นโยบายการแจ้งช่องโหว่, security.txt', 'Security audit report (OWASP Top 10, ASVS level 2), vulnerability disclosure policy, security.txt'),
+          ],
+        ],
+        [
           t('ส่วนขยาย', 'Extension'),
           [
             t('หน้าตั้งค่ามีส่วน “แผน Team” สำหรับใส่คีย์ ไม่ใส่ = ทำงานเหมือนเดิมทุกอย่าง ไม่ติดต่อ server', 'Settings gain a “Team plan” section for the key. Without one everything works as before and nothing contacts a server'),

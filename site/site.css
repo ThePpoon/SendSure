@@ -684,3 +684,12 @@ dialog.reauth .row { display: flex; gap: 12px; flex-wrap: wrap; }
 .wizard { border: 1px solid var(--edge); border-radius: 14px; padding: 20px; margin: 16px 0; }
 .wizard h4 { margin: 16px 0 8px; font-size: 18px; }
 .steps-progress { color: var(--muted); margin: 8px 0; }
+.tpl-grid { display: grid; gap: 24px; margin: 32px 0; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
+.tpl-card h2 { font-size: 28px; max-width: none; }
+.tpl-card h3 { font-size: 15px; margin: 18px 0 6px; color: var(--muted); }
+.tpl-rules { padding-left: 1.1em; }
+.tpl-rules code { font-size: 13px; word-break: break-word; }
+.tpl-sample { background: var(--soft); border-radius: 10px; padding: 12px 14px; line-height: 1.9; }
+.tpl-sample mark { background: var(--ink); color: #fff; border-radius: 4px; padding: 1px 5px; }
+.tpl-import details { border-top: 1px solid var(--line); padding: 10px 0; }
+.tpl-import summary { cursor: pointer; }

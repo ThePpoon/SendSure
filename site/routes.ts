@@ -102,6 +102,15 @@ export const ROUTES: Route[] = [
     load: () => import('./pages/docs/Admin'),
   },
   {
+    path: '/templates/',
+    priority: 0.7,
+    meta: {
+      th: { title: 'แม่แบบกฎสำหรับองค์กรไทย — SendSure', description: 'แม่แบบกฎสำหรับโรงพยาบาล ธนาคาร โรงเรียน ฝ่ายบุคคล สำนักงานกฎหมาย และหน่วยงานราชการ ดูตัวอย่างว่ากฎปิดข้อมูลอะไรบ้าง' },
+      en: { title: 'Rule templates for Thai organisations — SendSure', description: 'Starter rules for hospitals, banks, schools, HR, law firms and government agencies. Preview exactly what each rule hides.' },
+    },
+    load: () => import('./pages/Templates'),
+  },
+  {
     path: '/changelog/',
     priority: 0.5,
     meta: {

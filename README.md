@@ -212,6 +212,8 @@ stripe listen --forward-to localhost:8788/api/stripe/webhook   # Stripe CLI: ไ
 
 - **ทดลองใช้ 14 วันไม่ใช้บัตร:** `POST /api/orgs/:id/trial` สร้างแถว `subscriptions` สถานะ `trialing` ที่ไม่มี Stripe subscription · วันสิ้นสุด = วันหมดอายุของใบอนุญาต (ไม่มี grace) · หนึ่งครั้งต่อองค์กรและต่อคน · งานรายวันส่งอีเมลเตือน 3 วันก่อน วันสุดท้าย และเมื่อหมด (`server/trial.ts`)
 
+- **แม่แบบกฎ:** `src/org/templates.ts` (โรงพยาบาล ธนาคาร โรงเรียน HR สำนักงานกฎหมาย ราชการ; ข้อมูลสมมติ) ใช้ร่วมกันโดยคอนโซล (นำเข้าคลิกเดียว) และหน้า `/templates/` (ตัวอย่างจากตัวตรวจจริง) · test ตรวจว่าทุกแม่แบบผ่านการตรวจกฎเดียวกับ API
+
 ### ความปลอดภัยของ API และคอนโซล (ตรวจ OWASP Top 10 + ASVS L2: [`docs/SECURITY-AUDIT.md`](docs/SECURITY-AUDIT.md))
 
 - **MFA (TOTP ผ่าน Supabase):** บังคับสำหรับ owner/admin/staff ทั้งใน API (`member()`, `staff()`), ในฐานข้อมูล (`is_aal2()` ใน RLS) และในคอนโซล (`site/pages/app/mfa.tsx`) · สมาชิกเปิดเองได้ · การแสดงคีย์ แก้ข้อมูลใบเสร็จ เปิด portal และลบองค์กรต้องมีรหัส TOTP ใหม่ภายใน 5 นาที (`requireFresh`)

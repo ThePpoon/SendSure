@@ -7,6 +7,8 @@ import { A } from '../../ui';
 import { ApiError, api, sb, type Org, type Role, type Subscription } from './client';
 import { useReauth } from './mfa';
 import { isLive } from './plan';
+import { addTemplate, TEMPLATES, type RuleTemplate } from '../../../src/org/templates';
+import { Preview, RuleList } from '../../TemplateList';
 import { DeployWizard, DeploymentStatus } from './Wizard';
 import { Msg, useDate, useErrorText } from './shared';
 
@@ -66,6 +68,7 @@ const newId = () => (crypto.randomUUID?.() ?? Math.random().toString(36).slice(2
 
 export function RulesTab({ d }: { d: TeamData }) {
   const t = useT();
+  const { lang } = useLang();
   const date = useDate();
   const errText = useErrorText();
   const { row, reload } = useOrgRules(d.org.id);
@@ -75,6 +78,7 @@ export function RulesTab({ d }: { d: TeamData }) {
   const [problems, setProblems] = useState<Array<{ rule: number; term?: string; message: string }>>([]);
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [showTpl, setShowTpl] = useState(false);
   const canEdit = d.role !== 'member' && live(d.sub);
   const kindLabel: Record<RuleKind, string> = { words: t('คำ / รายชื่อ', 'Words / names'), pattern: t('รูปแบบเลข', 'Number pattern'), regex: 'Regex' };
 
@@ -105,6 +109,19 @@ export function RulesTab({ d }: { d: TeamData }) {
     } finally {
       setBusy(false);
     }
+  }
+
+  function addTpl(tpl: RuleTemplate) {
+    const { config, added } = addTemplate({ rules: rules ?? [], allow: allowText.split('\n').map((s) => s.trim()).filter(Boolean) }, tpl, lang);
+    setRules(config.rules);
+    setAllowText(config.allow.join('\n'));
+    setShowTpl(false);
+    setMsg({
+      kind: 'ok',
+      text: added
+        ? t(`เพิ่ม ${added} กฎจาก “${tpl.name.th}” แล้ว ตรวจและแก้ให้ตรงกับองค์กร แล้วกด “บันทึก” เพื่อใช้`, `Added ${added} rules from “${tpl.name.en}”. Check them against your formats, then press Save to apply.`)
+        : t('เพิ่มแม่แบบนี้ไว้แล้ว', 'That template is already added'),
+    });
   }
 
   async function importJson(f: File) {
@@ -207,6 +224,24 @@ export function RulesTab({ d }: { d: TeamData }) {
         <textarea id="allow" rows={3} value={allowText} disabled={!canEdit} onChange={(e) => setAllowText(e.target.value)} placeholder={'02-123-4567\ncontact@company.example'} />
       </div>
 
+      {showTpl && canEdit && (
+        <div className="card tpl-import" role="region" aria-label={t('แม่แบบกฎ', 'Rule templates')}>
+          <p className="hint">{t('เลือกแม่แบบ ดูกฎและตัวอย่างก่อน แล้วเพิ่มลงในกฎของคุณ (ยังไม่ส่งถึงใคร จนกว่าจะกดบันทึก)', 'Pick a template, preview its rules, then add it to yours. Nothing is sent to anyone until you press Save.')}</p>
+          {TEMPLATES.map((tpl) => (
+            <details key={tpl.id}>
+              <summary>
+                <b>{tpl.name[lang]}</b> · {tpl.summary[lang]}
+              </summary>
+              <RuleList tpl={tpl} />
+              <Preview tpl={tpl} />
+              <button type="button" className="btn btn-primary" onClick={() => addTpl(tpl)}>
+                {t(`เพิ่ม “${tpl.name.th}” (${tpl.rules.length} กฎ)`, `Add “${tpl.name.en}” (${tpl.rules.length} rules)`)}
+              </button>
+            </details>
+          ))}
+        </div>
+      )}
+
       <div className="btn-row">
         {canEdit && (
           <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void save()}>
@@ -216,6 +251,11 @@ export function RulesTab({ d }: { d: TeamData }) {
         {canEdit && (
           <button type="button" className="btn btn-ghost" onClick={() => fileRef.current?.click()}>
             {t('นำเข้า JSON จากส่วนขยาย', 'Import JSON from the extension')}
+          </button>
+        )}
+        {canEdit && (
+          <button type="button" className="btn btn-ghost" aria-expanded={showTpl} onClick={() => setShowTpl(!showTpl)}>
+            {t('นำเข้าแม่แบบ', 'Import a template')}
           </button>
         )}
         <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && void importJson(e.target.files[0])} />

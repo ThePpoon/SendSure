@@ -27,6 +27,12 @@ export default function Changelog() {
           ],
         ],
         [
+          t('แม่แบบกฎ', 'Rule templates'),
+          [
+            t('แม่แบบกฎสำหรับโรงพยาบาล ธนาคาร โรงเรียน ฝ่ายบุคคล สำนักงานกฎหมาย และหน่วยงานราชการ นำเข้าในคอนโซลได้ในคลิกเดียว และดูตัวอย่างบนเว็บไซต์', 'Rule templates for hospitals, banks, schools, HR, law firms and government agencies: one-click import in the console, preview on the website'),
+          ],
+        ],
+        [
           t('การติดตั้งในองค์กร', 'Rollout'),
           [
             t('สถานะการติดตั้งในคอนโซล: จำนวนเครื่องที่ซิงก์และเวลาซิงก์ล่าสุด (นับอย่างเดียว ไม่ระบุตัวบุคคล)', 'Deployment status in the console: devices synced and last sync time (counts only, never who)'),

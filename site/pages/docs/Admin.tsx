@@ -81,6 +81,9 @@ export default function Admin() {
         )}
       </p>
 
+      <p>
+        {t('เริ่มจากแม่แบบสำหรับโรงพยาบาล ธนาคาร โรงเรียน ฝ่ายบุคคล สำนักงานกฎหมาย หรือหน่วยงานราชการได้ที่', 'Start from a template for hospitals, banks, schools, HR, law firms or government agencies at')} <A href="/templates/">/templates/</A>{t(' (ในคอนโซล: แท็บกฎ → นำเข้าแม่แบบ)', ' (in the console: Rules → Import a template)')}
+      </p>
       <h2 id="kinds">{t('ชนิดของกฎ', 'Rule kinds')}</h2>
       <table>
         <thead>

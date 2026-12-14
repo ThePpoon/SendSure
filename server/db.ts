@@ -112,7 +112,9 @@ export interface DemoRequest {
 }
 
 export interface Db {
-  insertDemoRequest(r: DemoRequest): Promise<void>;
+  insertDemoRequest(r: DemoRequest & { status?: 'spam' }): Promise<void>;
+  /** Requests from this email address since the given time (spam limits). */
+  recentDemoRequests(email: string, sinceIso: string): Promise<Array<{ message: string }>>;
 
   createOrg(name: string, locale: 'th' | 'en', owner: { id: string; email: string }): Promise<Org>;
   getOrg(id: string): Promise<Org | null>;
@@ -176,8 +178,12 @@ export class SupabaseDb implements Db {
     return data;
   }
 
-  async insertDemoRequest(r: DemoRequest) {
+  async insertDemoRequest(r: DemoRequest & { status?: 'spam' }) {
     await this.one(this.sb.from('demo_requests').insert(r));
+  }
+
+  async recentDemoRequests(email: string, sinceIso: string) {
+    return ((await this.one(this.sb.from('demo_requests').select('message').eq('email', email).gte('created_at', sinceIso))) ?? []) as Array<{ message: string }>;
   }
 
   async createOrg(name: string, locale: 'th' | 'en', owner: { id: string; email: string }) {

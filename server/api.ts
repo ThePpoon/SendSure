@@ -7,6 +7,7 @@ import { sendMail, templates } from './email';
 import { isEntitled } from './entitlement';
 import { assertStripeTestMode } from './env';
 import { EMAIL_RE, HttpError, int, json, randomToken, readJson, safeEqual, sha256Hex, str } from './http';
+import { MAX_LINKS, MAX_PER_EMAIL_PER_DAY, checkFormToken, formToken, linkCount } from './spam';
 import { StripeError, verifyStripeEvent } from './stripe';
 import { CORS, extStats, extSync, issueLicence, saveRules } from './team';
 
@@ -29,6 +30,7 @@ type Handler = (d: Deps, req: Request, params: string[]) => Promise<Response>;
 const routes: Array<[string, RegExp, Handler]> = [
   ['GET', /^\/api\/health$/, async () => json({ ok: true })],
   ['POST', /^\/api\/contact$/, contact],
+  ['GET', /^\/api\/contact\/token$/, async (d) => json({ token: await formToken(formSecret(d), d.now()) }, 200, { 'cache-control': 'no-store' })],
   ['POST', /^\/api\/orgs$/, createOrg],
   ['POST', /^\/api\/orgs\/([0-9a-f-]{36})\/invites$/, invite],
   ['POST', /^\/api\/invites\/accept$/, acceptInvite],
@@ -37,7 +39,8 @@ const routes: Array<[string, RegExp, Handler]> = [
   ['POST', /^\/api\/orgs\/([0-9a-f-]{36})\/billing\/cancel$/, cancel],
   ['POST', /^\/api\/orgs\/([0-9a-f-]{36})\/billing\/portal$/, portal],
   ['POST', /^\/api\/stripe\/webhook$/, stripeWebhook],
-  ['POST', /^\/api\/cron\/expiring$/, cronExpiring],
+  ['POST', /^\/api\/cron\/daily$/, cronExpiring],
+  ['POST', /^\/api\/cron\/expiring$/, cronExpiring], // old name, kept
   // Team (Phase 3)
   ['PUT', /^\/api\/orgs\/([0-9a-f-]{36})\/rules$/, saveRules],
   ['POST', /^\/api\/orgs\/([0-9a-f-]{36})\/license$/, issueLicence],
@@ -90,9 +93,15 @@ function checkOrigin(req: Request, d: Deps) {
 
 // ------------------------------------------------------------------ website
 
+/** Signs contact-form tokens. Derived from a server secret so there's nothing extra to configure. */
+const formSecret = (d: Deps) => d.env.SUPABASE_SERVICE_ROLE_KEY;
+
 async function contact(d: Deps, req: Request): Promise<Response> {
   const b = await readJson(req);
   if (str(b.website)) return json({ ok: true }); // honeypot: pretend success
+  const tok = await checkFormToken(formSecret(d), b.token, d.now());
+  if (tok === 'invalid') throw new HttpError(400, 'form_expired'); // the form fetches a fresh token and retries
+  if (tok === 'too_fast') return json({ ok: true }); // a bot: pretend success
   const r = {
     topic: TOPICS.includes(str(b.topic)) ? str(b.topic) : 'other',
     name: str(b.name, 120),
@@ -102,6 +111,14 @@ async function contact(d: Deps, req: Request): Promise<Response> {
     message: str(b.message, 4000),
   };
   if (!r.name || !r.message || !EMAIL_RE.test(r.email)) throw new HttpError(400, 'invalid');
+  // Repeats and floods from one address: accepted quietly, not stored again.
+  const recent = await d.db.recentDemoRequests(r.email, new Date(d.now() - 86_400_000).toISOString());
+  if (recent.length >= MAX_PER_EMAIL_PER_DAY || recent.some((x) => x.message === r.message)) return json({ ok: true });
+  // Link-heavy messages are kept for review (status "spam" in the back office) but don't email sales.
+  if (linkCount(r.message) > MAX_LINKS) {
+    await d.db.insertDemoRequest({ ...r, status: 'spam' });
+    return json({ ok: true });
+  }
   await d.db.insertDemoRequest(r);
   if (d.env.SALES_INBOX) {
     await sendMail(d.env, { to: [d.env.SALES_INBOX], ...templates.demoNotice(r) }, d.fetch).catch((e: Error) => console.error(`[api] contact email: ${e.message}`));

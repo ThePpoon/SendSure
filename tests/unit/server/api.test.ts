@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { handle } from '../../../server/api';
+import { checkFormToken, formToken } from '../../../server/spam';
 import { signStripePayload } from '../../../server/stripe';
 import { fakeWorld, req } from './fakes';
 
@@ -34,12 +35,18 @@ describe('API', () => {
   });
 
   describe('contact', () => {
-    const good = { topic: 'demo', name: 'สมชาย ตัวอย่าง', email: 'Somchai@Example.com', company: 'ตัวอย่าง จำกัด', size: '51-200', message: 'ขอเดโม' };
+    const good: Record<string, string> = { topic: 'demo', name: 'สมชาย ตัวอย่าง', email: 'Somchai@Example.com', company: 'ตัวอย่าง จำกัด', size: '51-200', message: 'ขอเดโม' };
+    // The form fetched its token 10 s before posting.
+    beforeEach(async () => {
+      good.token = await formToken(w.env.SUPABASE_SERVICE_ROLE_KEY, w.clock.now - 10_000);
+    });
+    const post = (body: Record<string, unknown>) => handle(req('POST', '/api/contact', { body }), w.deps);
 
     it('stores the request and tells sales', async () => {
       const r = await handle(req('POST', '/api/contact', { body: good }), w.deps);
       expect(r.status).toBe(200);
-      expect(w.db.demo).toEqual([{ topic: 'demo', name: 'สมชาย ตัวอย่าง', email: 'somchai@example.com', company: 'ตัวอย่าง จำกัด', company_size: '51-200', message: 'ขอเดโม' }]);
+      expect(w.db.demo).toEqual([expect.objectContaining({ topic: 'demo', name: 'สมชาย ตัวอย่าง', email: 'somchai@example.com', company: 'ตัวอย่าง จำกัด', company_size: '51-200', message: 'ขอเดโม' })]);
+      expect(w.db.demo[0]).not.toHaveProperty('status');
       expect(w.emails[0]!.to).toEqual(['sales@sendsure.example']);
     });
 
@@ -51,6 +58,42 @@ describe('API', () => {
       expect((await handle(new Request('https://sendsure.example/api/contact', { method: 'POST', body: 'x' }), w.deps)).status).toBe(415);
       const big = await handle(req('POST', '/api/contact', { body: { ...good, message: 'x'.repeat(40_000) } }), w.deps);
       expect(big.status).toBe(413);
+    });
+
+    it('the form token: served without cookies; missing, forged or expired → form_expired; too fast → dropped', async () => {
+      const t = await handle(req('GET', '/api/contact/token'), w.deps);
+      expect(t.headers.get('set-cookie')).toBeNull();
+      expect(t.headers.get('cache-control')).toBe('no-store');
+      const { token } = (await t.json()) as { token: string };
+      expect(await checkFormToken(w.env.SUPABASE_SERVICE_ROLE_KEY, token, w.clock.now + 5000)).toBe('ok');
+
+      for (const bad of [undefined, 'nope', `${w.clock.now - 10_000}.${'0'.repeat(64)}`, await formToken('other-secret', w.clock.now - 10_000), await formToken(w.env.SUPABASE_SERVICE_ROLE_KEY, w.clock.now - 25 * 3_600_000)]) {
+        const r = await post({ ...good, token: bad });
+        expect(r.status).toBe(400);
+        expect(await r.json()).toEqual({ error: 'form_expired' });
+      }
+      expect((await post({ ...good, token: await formToken(w.env.SUPABASE_SERVICE_ROLE_KEY, w.clock.now - 1000) })).status).toBe(200);
+      expect(w.db.demo).toHaveLength(0);
+      expect(w.emails).toHaveLength(0);
+    });
+
+    it('repeats and floods from one address are not stored twice; link-heavy messages are kept as spam without emailing sales', async () => {
+      expect((await post(good)).status).toBe(200);
+      expect((await post(good)).status).toBe(200); // same message again
+      expect(w.db.demo).toHaveLength(1);
+      await post({ ...good, message: 'สอง' });
+      await post({ ...good, message: 'สาม' });
+      await post({ ...good, message: 'สี่' }); // 4th in a day
+      expect(w.db.demo.map((x) => x.message)).toEqual(['ขอเดโม', 'สอง', 'สาม']);
+      w.clock.now += 25 * 3_600_000; // a day later it's fine again
+      good.token = await formToken(w.env.SUPABASE_SERVICE_ROLE_KEY, w.clock.now - 10_000);
+      await post({ ...good, message: 'สี่' });
+      expect(w.db.demo).toHaveLength(4);
+
+      const sent = w.emails.length;
+      await post({ ...good, email: 'seo@example.com', message: 'https://a.example http://b.example www.c.example https://d.example' });
+      expect(w.db.demo.at(-1)).toMatchObject({ email: 'seo@example.com', status: 'spam' });
+      expect(w.emails).toHaveLength(sent);
     });
 
     it('refuses cross-site posts', async () => {

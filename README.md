@@ -207,7 +207,7 @@ stripe listen --forward-to localhost:8788/api/stripe/webhook   # Stripe CLI: ไ
 ```
 
 - Stripe (test mode): สร้าง product "SendSure Team" ราคา THB ต่อที่นั่ง แบบรายเดือนและรายปี → ใส่ `STRIPE_PRICE_TEAM_MONTHLY/YEARLY` · เปิดพร้อมเพย์และบัตรใน Payment methods · เปิด Customer portal · บัตรทดสอบ `4242 4242 4242 4242`
-- งาน "ใกล้หมดอายุ" ต้องเรียกวันละครั้ง: `curl -X POST -H "Authorization: Bearer $CRON_SECRET" https://<โดเมน>/api/cron/expiring` (เช่น Cloudflare Worker cron หรือ GitHub Actions schedule)
+- งานรายวัน (แจ้งใกล้หมดอายุ + ลบสถิติที่เกิน 13 เดือน): `POST /api/cron/daily` พร้อม `Authorization: Bearer $CRON_SECRET` · production เรียกโดย GitHub Actions `.github/workflows/daily-jobs.yml` ทุกวัน 09:00 น. (ต้องตั้ง repository secrets `SENDSURE_API_URL` และ `CRON_SECRET`) · ในเครื่อง: `npm run cron:daily`
 - test ฐานข้อมูล (`tests/unit/db/`) รัน migration จริงใน PGlite (Postgres แบบ WASM) ไม่ต้องใช้ Docker · test API (`tests/unit/server/`) ใช้ Stripe/Supabase/Resend ปลอม
 
 ### แผน Team: ใบอนุญาต กฎจากคอนโซล สถิติ หลังบ้าน
@@ -223,6 +223,10 @@ stripe listen --forward-to localhost:8788/api/stripe/webhook   # Stripe CLI: ไ
 | สถิติ | เลือกเปิดโดยผู้ดูแลองค์กร · ส่งแค่ `{day, counts: {TYPE: n}}` นับเฉพาะหลังเปิด (`src/team/stats.ts`) · server รับเฉพาะวันที่/ประเภทที่รู้จัก/จำนวนเต็ม · ลบเมื่อเกิน 13 เดือนในงานรายวัน |
 | API | `PUT /api/orgs/:id/rules` (ตรวจด้วย `src/org/rules.ts` ตัวเดียวกับส่วนขยาย) · `POST /api/orgs/:id/license` · `POST /api/ext/sync` · `POST /api/ext/stats` · `/api/admin/*` |
 | หลังบ้าน | คอนโซล `#/admin` เห็นเฉพาะ staff: MRR ลูกค้า คูปอง (Stripe promotion codes) คำขอเดโม · เพิ่ม staff: `insert into public.staff (user_id) select id from auth.users where email = 'you@…';` ใน Supabase Studio |
+
+**ทดสอบซิงก์ใบอนุญาตกับ Chrome ของคุณเอง (Linux):** `npm run build` → `chrome://extensions` เปิด Developer mode → Load unpacked `.output/chrome-mv3` → จด ID → ออกคีย์ในคอนโซลแท็บ "ติดตั้งให้ทีม" → สร้าง `/etc/opt/chrome/policies/managed/sendsure-dev.json` (Chromium: `/etc/chromium/policies/managed/`) เป็น `{"3rdparty":{"extensions":{"<ID>":{"apiBase":"http://localhost:8788","license":"SS1.…"}}}}` → `chrome://policy` กด Reload policies → หน้าตั้งค่าของ SendSure ต้องแสดงชื่อองค์กร · เลิกทดสอบ: ลบไฟล์แล้ว Reload policies · `apiBase` รับเฉพาะ https หรือ http://localhost
+
+**คำสั่งอื่น:** `npm run stripe:setup` สร้าง/อัปเดต product และราคาใน Stripe ตาม `site/config.ts` แล้วเขียน price id ลง `.env` (test mode) · `npm run cron:daily` รันงานรายวันกับ API ในเครื่อง · ฟอร์มติดต่อกันสแปมด้วย honeypot + token เวลาที่เปิดฟอร์ม (ลงนามโดย server) + จำกัดต่ออีเมล ไม่ใช้คุกกี้และไม่เก็บ IP (`server/spam.ts`) · ขั้นตอนก่อนเปิดตัวทั้งหมด: [`docs/LAUNCH.md`](docs/LAUNCH.md)
 
 ## โมเดลและโหมดออฟไลน์ (สำคัญสำหรับวันเดโม)
 

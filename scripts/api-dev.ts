@@ -6,24 +6,11 @@
  *
  * Stripe webhooks locally:  stripe listen --forward-to localhost:8788/api/stripe/webhook
  */
-import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { handle } from '../server/api';
 import { makeDeps } from '../server/deps';
 import type { Env } from '../server/env';
-
-function loadDotEnv(file = '.env'): Record<string, string> {
-  try {
-    const out: Record<string, string> = {};
-    for (const line of readFileSync(file, 'utf8').split('\n')) {
-      const m = /^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/.exec(line);
-      if (m) out[m[1]!] = m[2]!.replace(/^(['"])(.*)\1$/, '$2');
-    }
-    return out;
-  } catch {
-    return {};
-  }
-}
+import { loadDotEnv } from './dotenv';
 
 const env = { SITE_URL: 'http://localhost:5180', ...loadDotEnv(), ...process.env } as unknown as Env;
 const deps = makeDeps(env);

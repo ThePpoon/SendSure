@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { SITE } from '../config';
 import { useT } from '../i18n';
 import { A, Page } from '../ui';
@@ -23,6 +23,16 @@ export default function Contact() {
   };
   const [topic, setTopic] = useState<Topic>('demo');
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'mailto' | 'error'>('idle');
+  // Spam protection: a signed "form loaded at" token from the API. No cookie; the API keeps no IP addresses.
+  const token = useRef<Promise<string>>(Promise.resolve(''));
+  const fetchToken = () =>
+    (token.current = fetch(`${SITE.contactEndpoint}/token`, { cache: 'no-store' })
+      .then((r) => (r.ok ? (r.json() as Promise<{ token: string }>) : { token: '' }))
+      .then((j) => j.token)
+      .catch(() => ''));
+  useEffect(() => {
+    if (SITE.contactEndpoint) void fetchToken();
+  }, []);
 
   // ?plan=team from the pricing page. Read after hydration so the pre-rendered HTML stays identical.
   useEffect(() => {
@@ -45,7 +55,13 @@ export default function Contact() {
     if (SITE.contactEndpoint) {
       setState('sending');
       try {
-        const r = await fetch(SITE.contactEndpoint, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
+        const send = async () => fetch(SITE.contactEndpoint, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...data, token: await token.current }) });
+        let r = await send();
+        // The page was open a long time (or the token didn't load): get a fresh one and try once more.
+        if (r.status === 400 && ((await r.clone().json().catch(() => ({}))) as { error?: string }).error === 'form_expired') {
+          await fetchToken();
+          r = await send();
+        }
         if (r.ok) return setState('sent');
         if (r.status === 400) return setState('error');
       } catch {

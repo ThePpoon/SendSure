@@ -143,8 +143,8 @@ export default function PrivacyPolicy() {
         <h3>{t('เมื่อคุณติดต่อเรา', 'When you contact us')}</h3>
         <p>
           {t(
-            'เมื่อคุณส่งแบบฟอร์มติดต่อหรืออีเมล เราได้รับชื่อ อีเมล องค์กร จำนวนพนักงาน และข้อความที่คุณให้มา เพื่อตอบกลับ จัดเดโม และเสนอบริการตามที่คุณขอ ฐานทางกฎหมาย: การดำเนินการตามคำขอก่อนเข้าทำสัญญา (มาตรา 24(3)) และประโยชน์โดยชอบด้วยกฎหมาย (มาตรา 24(5))',
-            'When you use the contact form or email us, we receive the name, email, organisation, company size and message you give us, to reply, arrange demos and provide what you asked for. Legal basis: steps at your request before a contract (section 24(3)) and legitimate interests (section 24(5)).',
+            'เมื่อคุณส่งแบบฟอร์มติดต่อหรืออีเมล เราได้รับชื่อ อีเมล องค์กร จำนวนพนักงาน และข้อความที่คุณให้มา เพื่อตอบกลับ จัดเดโม และเสนอบริการตามที่คุณขอ ฐานทางกฎหมาย: การดำเนินการตามคำขอก่อนเข้าทำสัญญา (มาตรา 24(3)) และประโยชน์โดยชอบด้วยกฎหมาย (มาตรา 24(5)) เพื่อกันสแปม ฟอร์มจะขอ “เวลาที่เปิดฟอร์ม” แบบลงนามจากเซิร์ฟเวอร์ และเราจำกัดจำนวนคำขอต่ออีเมล โดยไม่ใช้คุกกี้และไม่เก็บ IP address',
+            'When you use the contact form or email us, we receive the name, email, organisation, company size and message you give us, to reply, arrange demos and provide what you asked for. Legal basis: steps at your request before a contract (section 24(3)) and legitimate interests (section 24(5)). To stop spam, the form gets a signed “form opened at” time from our server and we limit requests per email address, without cookies and without storing IP addresses.',
           )}
         </p>
 

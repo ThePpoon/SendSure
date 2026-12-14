@@ -23,8 +23,12 @@ export class FakeDb implements Db {
   private n = 0;
   private id = () => `00000000-0000-4000-8000-${String(++this.n).padStart(12, '0')}`;
 
-  async insertDemoRequest(r: DemoRequest) {
-    this.demo.push(r);
+  async insertDemoRequest(r: DemoRequest & { status?: 'spam' }) {
+    this.demo.push({ ...r, created_at: new Date(this.clockNow()).toISOString() } as DemoRequest);
+  }
+  clockNow: () => number = () => Date.now();
+  async recentDemoRequests(email: string, sinceIso: string) {
+    return (this.demo as Array<DemoRequest & { created_at?: string }>).filter((x) => x.email === email && (x.created_at ?? '') >= sinceIso);
   }
   async createOrg(name: string, locale: 'th' | 'en', owner: { id: string; email: string }) {
     const org: Org = { id: this.id(), name, locale, billing_name: null, billing_address: null, tax_id: null, branch: null, billing_email: null, stripe_customer_id: null };
@@ -250,6 +254,7 @@ export function fakeWorld(now = Date.parse('2026-12-14T03:00:00Z')) {
   };
   const clock = { now };
   const deps: Deps = { db, stripe: new Stripe(env.STRIPE_SECRET_KEY, fetchImpl), env, fetch: fetchImpl, now: () => clock.now };
+  db.clockNow = () => clock.now;
 
   /** Adds a Stripe subscription in a given state (as if created through Checkout). */
   function addStripeSub(orgId: string, over: Partial<StripeSubState> = {}, quantity = 5): StripeSubState {

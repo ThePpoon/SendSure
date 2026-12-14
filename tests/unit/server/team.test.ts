@@ -162,7 +162,7 @@ describe('Team: rules, licences, extension sync and stats', () => {
     it('the daily job deletes stats older than 13 months', async () => {
       w.db.stats.set('o|2025-10-01|PHONE', 1);
       w.db.stats.set('o|2026-12-01|PHONE', 1);
-      await handle(req('POST', '/api/cron/expiring', { headers: { authorization: 'Bearer cron-secret' } }), w.deps);
+      await handle(req('POST', '/api/cron/daily', { headers: { authorization: 'Bearer cron-secret' } }), w.deps);
       expect([...w.db.stats.keys()]).toEqual(['o|2026-12-01|PHONE']);
     });
 

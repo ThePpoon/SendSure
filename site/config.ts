@@ -42,10 +42,10 @@ export const SITE = {
   legalEffectiveDate: '[EFFECTIVE DATE]',
 
   pricing: {
-    /** THB per user per month, billed monthly. */
-    teamMonthly: '[PRICE]',
+    /** THB per user per month, billed monthly. Test price: confirm before launch, then run `npm run stripe:setup`. */
+    teamMonthly: '300',
     /** THB per user per month, billed yearly. */
-    teamYearly: '[PRICE]',
+    teamYearly: '250',
     /** Team and Enterprise aren't on sale yet (Phase 2): their buttons ask for early access. */
     paidPlansLive: false,
   },

@@ -18,11 +18,11 @@ export function json(data: unknown, status = 200, headers: Record<string, string
 
 const MAX_BODY = 32 * 1024;
 
-/** Reads a JSON object body, at most 32 KB. */
-export async function readJson(req: Request): Promise<Record<string, unknown>> {
+/** Reads a JSON object body, at most `max` characters (32 KB unless a route allows more). */
+export async function readJson(req: Request, max = MAX_BODY): Promise<Record<string, unknown>> {
   if (!(req.headers.get('content-type') ?? '').includes('application/json')) throw new HttpError(415, 'json_required');
   const text = await req.text();
-  if (text.length > MAX_BODY) throw new HttpError(413, 'too_large');
+  if (text.length > max) throw new HttpError(413, 'too_large');
   try {
     const v = JSON.parse(text) as unknown;
     if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error();

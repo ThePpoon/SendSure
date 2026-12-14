@@ -71,3 +71,10 @@ footer button:hover { border-color: var(--ink); }
 .ck:checked::after { content: ''; width: 8px; height: 4px; border: 2px solid #fff; border-top: 0; border-right: 0; transform: translate(0, -1px) rotate(-45deg); }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 @media (max-width: 520px) { h1 { font-size: 28px; } .msg { margin-left: 0; width: 100%; } }
+
+/* Team plan */
+.team-row { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.team-key { flex: 1; min-width: 260px; font-family: ui-monospace, Consolas, monospace; font-size: 13px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.team-row button { padding: 8px 16px; border: 1px solid var(--ink); border-radius: 999px; background: #fff; cursor: pointer; }
+.team-row button:disabled { opacity: .4; cursor: default; }
+h2 .pill { margin-left: 6px; vertical-align: middle; }

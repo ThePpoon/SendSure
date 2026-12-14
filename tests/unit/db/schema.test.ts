@@ -147,3 +147,52 @@ describe('database schema (PGlite)', () => {
     expect(suspicious).toEqual([]);
   });
 });
+
+describe('phase 3 tables (PGlite)', () => {
+  let db: PGlite;
+  beforeEach(async () => {
+    db = await freshDb();
+    await seed(db);
+    await db.exec(`
+      insert into public.org_rules (org_id, rules, stats_enabled) values ('${ORG}', '[{"name":"x","terms":["Falcon"]}]', true);
+      insert into public.licenses (org_id, kid, expires_at) values ('${ORG}', 'dev1', now() + interval '30 days');
+      insert into public.org_stats (org_id, day, type, count) values ('${ORG}', '2026-12-14', 'PHONE', 3);
+      insert into public.staff (user_id) values ('${OUTSIDER}');
+    `);
+  });
+
+  it('members read their rules; outsiders do not; nobody writes them from the browser', async () => {
+    expect((await asUser(db, MEMBER, () => db.query('select * from public.org_rules'))).rows).toHaveLength(1);
+    expect((await asUser(db, OUTSIDER, () => db.query('select * from public.org_rules'))).rows).toHaveLength(0);
+    await expect(asUser(db, OWNER, () => db.query(`update public.org_rules set stats_enabled = false`))).rejects.toThrow(/permission denied/);
+  });
+
+  it('licences and stats are visible to admins only', async () => {
+    expect((await asUser(db, ADMIN, () => db.query('select * from public.licenses'))).rows).toHaveLength(1);
+    expect((await asUser(db, MEMBER, () => db.query('select * from public.licenses'))).rows).toHaveLength(0);
+    expect((await asUser(db, ADMIN, () => db.query('select * from public.org_stats'))).rows).toHaveLength(1);
+    expect((await asUser(db, MEMBER, () => db.query('select * from public.org_stats'))).rows).toHaveLength(0);
+  });
+
+  it('staff rows: you can see only whether you are staff, and cannot make yourself staff', async () => {
+    expect((await asUser(db, OUTSIDER, () => db.query('select * from public.staff'))).rows).toHaveLength(1);
+    expect((await asUser(db, OWNER, () => db.query('select * from public.staff'))).rows).toHaveLength(0);
+    await expect(asUser(db, OWNER, () => db.query(`insert into public.staff (user_id) values ('${OWNER}')`))).rejects.toThrow(/permission denied/);
+  });
+
+  it('add_stats adds counts once per batch, and only the service role may call it', async () => {
+    const rows = JSON.stringify([{ day: '2026-12-14', type: 'PHONE', count: 2 }, { day: '2026-12-14', type: 'THAI_ID', count: 1 }]);
+    const add = () => db.query<{ ok: boolean }>(`select public.add_stats($1, 'b1', $2::jsonb) as ok`, [ORG, rows]);
+    expect((await add()).rows[0]!.ok).toBe(true);
+    expect((await add()).rows[0]!.ok).toBe(false);
+    const r = await db.query<{ type: string; count: string }>(`select type, count from public.org_stats where org_id = $1 order by type`, [ORG]);
+    expect(r.rows.map((x) => `${x.type}=${x.count}`)).toEqual(['PHONE=5', 'THAI_ID=1']);
+    await expect(asUser(db, OWNER, () => db.query(`select public.add_stats($1, 'b2', '[]'::jsonb)`, [ORG]))).rejects.toThrow(/permission denied/);
+  });
+
+  it('stats hold only a day, a type and a number', async () => {
+    const cols = await db.query<{ column_name: string }>(`select column_name from information_schema.columns where table_schema = 'public' and table_name = 'org_stats' order by ordinal_position`);
+    expect(cols.rows.map((c) => c.column_name)).toEqual(['org_id', 'day', 'type', 'count']);
+    await expect(db.query(`insert into public.org_stats (org_id, day, type, count) values ($1, '2026-12-14', 'นายสมชาย ใจดี', 1)`, [ORG])).rejects.toThrow(/check/);
+  });
+});

@@ -18,6 +18,7 @@ export type BgRequest =
   | { type: 'ML_SCAN'; text: string; threshold: number }
   | { type: 'MODEL_STATUS' }
   | { type: 'MODEL_WARMUP' }
+  | { type: 'TEAM_SYNC' }
   | { type: 'MODEL_STATUS_PUSH'; status: ModelStatus } // from offscreen
   /** Text and layout of a PDF attachment, read in the offscreen document. `data` is base64 (JSON only). */
   | { type: 'PDF_TEXT'; data: string }

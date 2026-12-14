@@ -65,6 +65,7 @@ export async function startCheckout(d: Deps, org: Org, user: { email: string }, 
       client_reference_id: org.id,
       line_items: [{ price: priceFor(d.env, interval), quantity: seats }],
       payment_method_types: ['card'],
+      allow_promotion_codes: true,
       locale: org.locale,
       metadata: meta,
       subscription_data: { metadata: meta, default_tax_rates: taxRates },
@@ -133,7 +134,7 @@ interface StripeSub {
   cancel_at_period_end?: boolean;
   current_period_end?: number; // API versions before 2025-03-31
   latest_invoice?: { status?: string; billing_reason?: string } | string | null;
-  items: { data: Array<{ quantity?: number; current_period_end?: number; price?: { recurring?: { interval?: 'month' | 'year' } } }> };
+  items: { data: Array<{ quantity?: number; current_period_end?: number; price?: { unit_amount?: number | null; currency?: string; recurring?: { interval?: 'month' | 'year' } } }> };
 }
 
 const iso = (sec?: number | null) => (sec ? new Date(sec * 1000).toISOString() : null);
@@ -168,6 +169,8 @@ export async function syncSubscription(d: Deps, subscriptionId: string, knownOrg
     current_period_end: iso(item?.current_period_end ?? s.current_period_end),
     cancel_at_period_end: !!s.cancel_at_period_end,
     past_due_since: s.status === 'past_due' ? (prev?.past_due_since ?? new Date(d.now()).toISOString()) : null,
+    unit_amount: item?.price?.unit_amount ?? null,
+    currency: item?.price?.currency ?? null,
   };
   await d.db.upsertSubscription(row);
   return { ...row, expiring_notice_for: prev?.expiring_notice_for ?? null };

@@ -1,9 +1,12 @@
+import { loadTeamOrg } from '../team/store';
 import { EMPTY_ORG, mergeOrg, parseOrg, type OrgConfig } from './rules';
 
 /**
  * Where organisation rules live:
  *   - admin: chrome.storage.managed, pushed by Chrome enterprise policy (schema in public/managed_schema.json).
  *     Read-only for the user.
+ *   - team: the organisation's rules synced from the SendSure console (Team plan, src/team). Read-only,
+ *     cached locally, so they keep applying offline.
  *   - user: chrome.storage.local, edited on the options page.
  */
 const KEY = 'org';
@@ -29,12 +32,12 @@ export async function loadAdminOrg(): Promise<OrgConfig> {
 }
 
 export async function loadOrg(): Promise<OrgConfig> {
-  const [admin, user] = await Promise.all([loadAdminOrg(), loadUserOrg()]);
-  return mergeOrg(admin, user);
+  const [admin, team, user] = await Promise.all([loadAdminOrg(), loadTeamOrg(), loadUserOrg()]);
+  return mergeOrg(mergeOrg(admin, team), user);
 }
 
 export function onOrgChanged(cb: () => void): void {
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === 'managed' || (area === 'local' && changes[KEY])) cb();
+    if (area === 'managed' || (area === 'local' && (changes[KEY] || changes.team))) cb();
   });
 }

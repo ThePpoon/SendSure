@@ -204,6 +204,20 @@ export default function PrivacyPolicy() {
           )}
         </p>
 
+        <h3 id="extension-team">{t('ส่วนขยายในแผน Team', 'The extension on a Team plan')}</h3>
+        <p>
+          {t(
+            'เมื่อใส่คีย์ใบอนุญาตของแผน Team ส่วนขยายจะติดต่อ SendSure เพื่อรับกฎขององค์กร โดยส่งคีย์ใบอนุญาตเท่านั้น ถ้าผู้ดูแลขององค์กรเปิดสถิติ ส่วนขยายจะส่งเพิ่มเฉพาะ วันที่ ประเภทข้อมูล (เช่น “เบอร์โทร”) และจำนวนครั้งที่ปิดข้อมูลก่อนส่ง เช่น “14 ธ.ค. · เบอร์โทร · 3” โดยนับเฉพาะตั้งแต่วันที่เปิด',
+            'With a Team licence key, the extension contacts SendSure to fetch the organisation’s rules, sending only the licence key. If the organisation’s admins turn stats on, it also sends a date, a data type (e.g. “phone number”) and how many times that type was hidden before sending, e.g. “14 Dec · phone numbers · 3”, counting only from the day stats were turned on.',
+          )}
+        </p>
+        <p>
+          {t(
+            'สถิตินี้ไม่มีข้อความ ไฟล์ ค่าที่ตรวจพบ ชื่อเว็บไซต์ หรือสิ่งที่ระบุตัวผู้ใช้หรือเครื่อง ผู้ดูแลขององค์กรเห็นเป็นยอดรวมทั้งองค์กรเท่านั้น สมาชิกดูได้ในหน้าตั้งค่าของส่วนขยายว่าเปิดสถิติอยู่หรือไม่ ไม่มีคีย์ใบอนุญาต = ส่วนขยายไม่ติดต่อเราเลย',
+            'These stats contain no text, files, detected values, site names, or anything that identifies a person or device. The organisation’s admins see organisation-wide totals only. Members can see on the extension’s settings page whether stats are on. No licence key = the extension never contacts us at all.',
+          )}
+        </p>
+
         <h2 id="sharing">{t('การเปิดเผยและการโอนข้อมูลไปต่างประเทศ', 'Sharing and international transfers')}</h2>
         <p>{t('เราใช้ผู้ให้บริการต่อไปนี้ในการให้บริการ โดยให้เข้าถึงเฉพาะข้อมูลที่จำเป็น:', 'We use these providers to run the service, giving each only what it needs:')}</p>
         <table>

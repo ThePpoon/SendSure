@@ -27,6 +27,10 @@ export interface Env {
 
   /** Shared secret for the scheduled "expiring soon" job. */
   CRON_SECRET?: string;
+
+  /** Ed25519 private key (PKCS#8, base64) that signs licences, and its key id. */
+  LICENSE_SIGNING_KEY?: string;
+  LICENSE_KEY_ID?: string;
 }
 
 export function requireEnv(env: Partial<Env>, keys: Array<keyof Env>): void {

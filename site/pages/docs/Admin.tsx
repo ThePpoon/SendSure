@@ -248,10 +248,24 @@ export default function Admin() {
       <h2 id="console">{t('คอนโซลของแผน Team', 'The Team console')}</h2>
       <p>
         {t(
-          'ไม่มี Google Admin หรือ MDM? แผน Team (กำลังจะเปิด) ให้จัดการกฎจากคอนโซลบนเว็บ แล้วกฎจะถึงทุกคนในทีมโดยอัตโนมัติ การแจกผ่าน Chrome policy ยังใช้ได้ฟรีเหมือนเดิม',
-          'No Google Admin or MDM? The Team plan (coming soon) lets you manage rules from a web console and delivers them to everyone on the team automatically. Chrome-policy rollout stays free.',
+          'แผน Team ให้จัดการกฎจากคอนโซลบนเว็บ แล้วกฎจะถึงทุกคนในทีมโดยอัตโนมัติ ไม่ต้องแก้ policy ทุกครั้งที่เปลี่ยนกฎ การแจกกฎผ่าน Chrome policy แบบด้านบนยังใช้ได้ฟรีเหมือนเดิม',
+          'The Team plan lets you manage rules from a web console and delivers them to everyone automatically, without touching the policy each time rules change. Rolling out rules with Chrome policy as above stays free.',
         )}{' '}
         <A href="/pricing/">{t('ดูราคา', 'See pricing')}</A>
+      </p>
+      <ol>
+        <li>{t('ในคอนโซล แท็บ “กฎขององค์กร”: เขียนกฎ หรือนำเข้า JSON ที่ส่งออกจากส่วนขยาย แล้วกดบันทึก', 'In the console’s Rules tab, write rules (or import JSON exported from the extension) and save.')}</li>
+        <li>
+          {t('แท็บ “ติดตั้งให้ทีม”: แสดงคีย์ใบอนุญาต แล้วดาวน์โหลด policy (มีคีย์', 'Deploy tab: show the licence key and download the policy (it holds the key')} <code>license</code>
+          {t(') ตั้งค่าแบบเดียวกับหัวข้อ “แจกผ่าน Chrome policy” หรือให้สมาชิกวางคีย์เองในหน้าตั้งค่าของส่วนขยาย', '), then apply it as in “Roll out with Chrome policy”, or have members paste the key on the extension’s settings page.')}
+        </li>
+        <li>{t('ส่วนขยายตรวจคีย์ในเครื่อง (ไม่ต้องต่อเน็ต) แล้วรับกฎทุกไม่กี่ชั่วโมง เก็บไว้ใช้ตอนออฟไลน์', 'The extension checks the key on the device (no network needed), then fetches rules every few hours and keeps them for offline use.')}</li>
+      </ol>
+      <p>
+        {t(
+          'สิ่งที่ส่วนขยายส่งไปที่ SendSure: คีย์ใบอนุญาตเท่านั้น และถ้าองค์กรเปิดสถิติ จะส่ง “วันที่ ประเภทข้อมูล จำนวน” เพิ่ม ไม่มีข้อความ ไฟล์ หรือค่าที่ตรวจพบ คีย์ใช้ได้ถึงสิ้นรอบบิล + 14 วันและต่ออายุเอง เมื่อหมดอายุ เฉพาะการซิงก์และสถิติหยุด กฎที่ดาวน์โหลดไว้ยังป้องกันต่อ',
+          'What the extension sends to SendSure: the licence key only, plus, if your organisation turns stats on, “date, data type, count”. Never text, files or detected values. Keys last until the end of the billing period + 14 days and renew themselves. When one expires only syncing and stats stop; rules already downloaded keep protecting.',
+        )}
       </p>
     </DocsLayout>
   );

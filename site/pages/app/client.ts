@@ -19,22 +19,29 @@ export function sb(): SupabaseClient {
   return client;
 }
 
-export class ApiError extends Error {}
+export class ApiError extends Error {
+  constructor(
+    code: string,
+    public detail?: unknown,
+  ) {
+    super(code);
+  }
+}
 
-/** POST to our API as the signed-in user. Throws ApiError(code) on failure. */
-export async function api<T = Record<string, unknown>>(session: Session, path: string, body: unknown = {}): Promise<T> {
+/** Calls our API as the signed-in user (POST by default). Throws ApiError(code) on failure; `detail` keeps the body. */
+export async function api<T = Record<string, unknown>>(session: Session, path: string, body: unknown = {}, method: 'GET' | 'POST' | 'PUT' = 'POST'): Promise<T> {
   let r: Response;
   try {
     r = await fetch(`/api${path}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${session.access_token}` },
-      body: JSON.stringify(body),
+      method,
+      headers: { ...(method === 'GET' ? {} : { 'content-type': 'application/json' }), authorization: `Bearer ${session.access_token}` },
+      body: method === 'GET' ? undefined : JSON.stringify(body),
     });
   } catch {
     throw new ApiError('network');
   }
   const data = (await r.json().catch(() => ({}))) as T & { error?: string };
-  if (!r.ok) throw new ApiError(data.error ?? `http_${r.status}`);
+  if (!r.ok) throw new ApiError(data.error ?? `http_${r.status}`, data);
   return data;
 }
 

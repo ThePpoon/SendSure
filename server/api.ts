@@ -1,11 +1,14 @@
-import { getUser, type User } from './auth';
+import { ADMINS, member } from './access';
+import { couponCreate, couponList, couponToggle, demoList, demoStatus, overview } from './admin';
+import { getUser } from './auth';
 import { changeSeats, handleStripeEvent, portalSession, sendExpiringNotices, setCancelAtPeriodEnd, startCheckout, type Deps } from './billing';
-import type { Org, Role } from './db';
+import type { Role } from './db';
 import { sendMail, templates } from './email';
 import { isEntitled } from './entitlement';
 import { assertStripeTestMode } from './env';
 import { EMAIL_RE, HttpError, int, json, randomToken, readJson, safeEqual, sha256Hex, str } from './http';
-import { verifyStripeEvent } from './stripe';
+import { StripeError, verifyStripeEvent } from './stripe';
+import { CORS, extStats, extSync, issueLicence, saveRules } from './team';
 
 /**
  * The SendSure API, one fetch handler for every route under /api/. Runs as a Cloudflare Pages Function
@@ -35,25 +38,45 @@ const routes: Array<[string, RegExp, Handler]> = [
   ['POST', /^\/api\/orgs\/([0-9a-f-]{36})\/billing\/portal$/, portal],
   ['POST', /^\/api\/stripe\/webhook$/, stripeWebhook],
   ['POST', /^\/api\/cron\/expiring$/, cronExpiring],
+  // Team (Phase 3)
+  ['PUT', /^\/api\/orgs\/([0-9a-f-]{36})\/rules$/, saveRules],
+  ['POST', /^\/api\/orgs\/([0-9a-f-]{36})\/license$/, issueLicence],
+  ['POST', /^\/api\/ext\/sync$/, extSync],
+  ['POST', /^\/api\/ext\/stats$/, extStats],
+  // Back office (staff)
+  ['GET', /^\/api\/admin\/overview$/, overview],
+  ['GET', /^\/api\/admin\/demo$/, demoList],
+  ['POST', /^\/api\/admin\/demo\/([0-9a-f-]{36})$/, demoStatus],
+  ['GET', /^\/api\/admin\/coupons$/, couponList],
+  ['POST', /^\/api\/admin\/coupons$/, couponCreate],
+  ['POST', /^\/api\/admin\/coupons\/(promo_[A-Za-z0-9]+)$/, couponToggle],
 ];
+
+/** Calls from the extension (chrome-extension:// origins): CORS, no cookies, and readable errors. */
+const isExt = (path: string) => path.startsWith('/api/ext/');
 
 export async function handle(req: Request, d: Deps): Promise<Response> {
   const path = new URL(req.url).pathname.replace(/\/+$/, '');
+  if (req.method === 'OPTIONS' && isExt(path)) return new Response(null, { status: 204, headers: CORS });
   try {
-    for (const [method, re, fn] of routes) {
-      const m = re.exec(path);
-      if (!m) continue;
-      if (req.method !== method) throw new HttpError(405, 'method_not_allowed');
-      // State-changing browser calls must come from our own pages (the webhook and cron are server-to-server).
-      if (method === 'POST' && !path.startsWith('/api/stripe/') && !path.startsWith('/api/cron/')) checkOrigin(req, d);
-      return await fn(d, req, m.slice(1));
-    }
-    throw new HttpError(404, 'not_found');
+    const matches = routes.filter(([, re]) => re.test(path));
+    if (!matches.length) throw new HttpError(404, 'not_found');
+    const hit = matches.find(([method]) => method === req.method);
+    if (!hit) throw new HttpError(405, 'method_not_allowed');
+    const [method, re, fn] = hit;
+    // State-changing browser calls must come from our own pages (webhook, cron and the extension excepted).
+    if (method !== 'GET' && !path.startsWith('/api/stripe/') && !path.startsWith('/api/cron/') && !isExt(path)) checkOrigin(req, d);
+    return await fn(d, req, re.exec(path)!.slice(1));
   } catch (e) {
-    if (e instanceof HttpError) return json({ error: e.code }, e.status);
+    const extra = isExt(path) ? CORS : {};
+    if (e instanceof HttpError) return json({ error: e.code }, e.status, extra);
+    if (e instanceof StripeError) {
+      console.error(`[api] ${req.method} ${path}: Stripe ${e.status} ${e.type}`);
+      return json({ error: 'stripe_error' }, 502, extra);
+    }
     // Log the error type and message only: never request bodies.
     console.error(`[api] ${req.method} ${path}: ${(e as Error).message}`);
-    return json({ error: 'server_error' }, 500);
+    return json({ error: 'server_error' }, 500, extra);
   }
 }
 
@@ -64,16 +87,6 @@ function checkOrigin(req: Request, d: Deps) {
   if (!allowed.has(origin)) throw new HttpError(403, 'bad_origin');
 }
 
-async function member(d: Deps, user: User, orgId: string, roles: Role[]): Promise<Org> {
-  const role = await d.db.getRole(orgId, user.id);
-  if (!role) throw new HttpError(404, 'not_found');
-  if (!roles.includes(role)) throw new HttpError(403, 'forbidden');
-  const org = await d.db.getOrg(orgId);
-  if (!org) throw new HttpError(404, 'not_found');
-  return org;
-}
-
-const ADMINS: Role[] = ['owner', 'admin'];
 
 // ------------------------------------------------------------------ website
 
@@ -213,5 +226,9 @@ async function stripeWebhook(d: Deps, req: Request): Promise<Response> {
 async function cronExpiring(d: Deps, req: Request): Promise<Response> {
   const token = /^Bearer\s+(\S+)$/i.exec(req.headers.get('authorization') ?? '')?.[1] ?? '';
   if (!d.env.CRON_SECRET || !safeEqual(token, d.env.CRON_SECRET)) throw new HttpError(401, 'unauthorized');
+  // Retention: organisation stats are kept 13 months (privacy policy).
+  const cutoff = new Date(d.now());
+  cutoff.setUTCMonth(cutoff.getUTCMonth() - 13);
+  await d.db.pruneStats(cutoff.toISOString().slice(0, 10));
   return json({ sent: await sendExpiringNotices(d) });
 }

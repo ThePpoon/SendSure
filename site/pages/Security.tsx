@@ -177,8 +177,8 @@ export default function Security() {
         </p>
         <p>
           {t(
-            'แผน Team (กำลังจะเปิด) จะเพิ่มการรับกฎจากคอนโซลและสถิติแบบเลือกเปิด ซึ่งส่งเฉพาะประเภทข้อมูลและจำนวน ไม่มีเนื้อหา และใบอนุญาตตรวจสอบได้แบบออฟไลน์ รายละเอียดอยู่ใน',
-            'The Team plan (coming soon) adds receiving rules from the console and opt-in stats, which send only data types and counts, never content; licences verify offline. Details are in the',
+            'เฉพาะเมื่อใส่คีย์ใบอนุญาตของแผน Team ส่วนขยายจะรับกฎจากคอนโซลโดยส่งแค่คีย์ และส่งสถิติเมื่อองค์กรเปิดเท่านั้น (วันที่ ประเภทข้อมูล จำนวน ไม่มีเนื้อหา) คีย์ลงนามแบบ Ed25519 ตรวจในเครื่องได้โดยไม่ต้องต่อเน็ต ไม่ต้องขอสิทธิ์เข้าเว็บเพิ่ม รายละเอียดอยู่ใน',
+            'Only with a Team licence key does the extension fetch rules from the console, sending just the key, and send stats only if the organisation turns them on (date, data type, count; never content). Keys are Ed25519-signed and verified on the device without a network; no extra site permission is needed. Details are in the',
           )}{' '}
           <A href="/legal/privacy/">{t('นโยบายความเป็นส่วนตัว', 'privacy policy')}</A>.
         </p>

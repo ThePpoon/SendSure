@@ -17,6 +17,21 @@ export default function Changelog() {
             t('นโยบายความเป็นส่วนตัว ข้อตกลงการใช้งาน และนโยบายการคืนเงิน', 'Privacy policy, terms of service and refund policy'),
           ],
         ],
+        [
+          t('แผน Team (ยังไม่เปิดขาย)', 'Team plan (not on sale yet)'),
+          [
+            t('คอนโซลบนเว็บ: องค์กร สมาชิก การชำระเงิน ใบเสร็จ/ใบกำกับภาษี', 'Web console: organisations, members, billing, receipts and tax invoices'),
+            t('จัดการกฎขององค์กรจากคอนโซล แล้วส่งถึงส่วนขยายของทุกคน', 'Manage organisation rules in the console and deliver them to everyone’s extension'),
+            t('คีย์ใบอนุญาตลงนามแบบ Ed25519 ตรวจได้แบบออฟไลน์ แจกผ่าน Chrome policy หรือวางในหน้าตั้งค่า', 'Ed25519-signed licence keys, verified offline, deployed by Chrome policy or pasted in settings'),
+            t('สถิติขององค์กรแบบเลือกเปิด: วันที่ ประเภทข้อมูล จำนวน ไม่มีเนื้อหา', 'Opt-in organisation stats: date, data type and count; never content'),
+          ],
+        ],
+        [
+          t('ส่วนขยาย', 'Extension'),
+          [
+            t('หน้าตั้งค่ามีส่วน “แผน Team” สำหรับใส่คีย์ ไม่ใส่ = ทำงานเหมือนเดิมทุกอย่าง ไม่ติดต่อ server', 'Settings gain a “Team plan” section for the key. Without one everything works as before and nothing contacts a server'),
+          ],
+        ],
       ],
     },
     {

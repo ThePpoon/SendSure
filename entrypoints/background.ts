@@ -1,4 +1,5 @@
 import { isAllowedModelHost, loadSettings, onSettingsChanged } from '../src/storage/settings';
+import { onTeamChanged, syncTeam, uploadStats } from '../src/team/store';
 import type { BgRequest, MlScanResponse, ModelStatus, OffscreenRequest, PdfRedactResponse, PdfRenderResponse, PdfSnapResponse, PdfTextResponse } from '../src/messaging/protocol';
 
 /**
@@ -60,12 +61,45 @@ async function warmup() {
   }
 }
 
+/** Team plan: fetch the organisation's rules, then send opt-in counts. No licence → returns at once, sends nothing. */
+let teamRun: Promise<void> | null = null;
+function runTeam(): Promise<void> {
+  teamRun ??= (async () => {
+    try {
+      await syncTeam();
+      await uploadStats();
+    } catch (e) {
+      console.warn('[SendSure] team sync', e);
+    } finally {
+      teamRun = null;
+    }
+  })();
+  return teamRun;
+}
+const TEAM_ALARM = 'sendsure-team';
+
 export default defineBackground(() => {
   // Let content scripts read/write the per-conversation alias maps kept in session storage.
   void chrome.storage.session.setAccessLevel({ accessLevel: 'TRUSTED_AND_UNTRUSTED_CONTEXTS' });
 
   chrome.runtime.onInstalled.addListener(() => void warmup());
   chrome.runtime.onStartup.addListener(() => void warmup());
+
+  void chrome.alarms.create(TEAM_ALARM, { periodInMinutes: 360, delayInMinutes: 1 });
+  chrome.alarms.onAlarm.addListener((a) => a.name === TEAM_ALARM && void runTeam());
+  // A licence pasted, removed or pushed by policy: sync now. (Changes the sync itself makes are skipped.)
+  let lastLicence = '';
+  onTeamChanged(() => {
+    void chrome.storage.local.get('teamLicense').then(async (got) => {
+      const managed = await chrome.storage.managed.get('license').catch(() => ({}) as Record<string, unknown>);
+      const now = `${String(managed.license ?? '')}|${String(got.teamLicense ?? '')}`;
+      if (now !== lastLicence) {
+        lastLicence = now;
+        void runTeam();
+      }
+    });
+  });
+  void runTeam();
 
   // AI switched off: unload the model. Switched on, or the mirror changed: (re)load it.
   onSettingsChanged((s) => {
@@ -110,6 +144,10 @@ export default defineBackground(() => {
           })
           .catch(() => sendResponse(status));
         })();
+        return true;
+
+      case 'TEAM_SYNC':
+        void runTeam().then(() => sendResponse({ ok: true }));
         return true;
 
       case 'MODEL_WARMUP':

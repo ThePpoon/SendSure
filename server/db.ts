@@ -33,6 +33,45 @@ export interface Subscription {
   cancel_at_period_end: boolean;
   past_due_since: string | null;
   expiring_notice_for: string | null;
+  /** Seat price in the smallest unit, and its currency (for MRR). */
+  unit_amount?: number | null;
+  currency?: string | null;
+}
+
+export interface OrgRules {
+  rules: unknown[];
+  allow: string[];
+  stats_enabled: boolean;
+  version: number;
+}
+
+export interface LicenseRow {
+  id: string;
+  org_id: string;
+  kid: string;
+  issued_at: string;
+  expires_at: string;
+  revoked_at: string | null;
+}
+
+export interface StatsRow {
+  day: string;
+  type: string;
+  count: number;
+}
+
+export interface Customer {
+  id: string;
+  name: string;
+  created_at: string;
+  members: number;
+  subscription: Subscription | null;
+}
+
+export interface DemoRow extends DemoRequest {
+  id: string;
+  status: string;
+  created_at: string;
 }
 
 export interface Invite {
@@ -101,6 +140,26 @@ export interface Db {
   invoiceExists(stripeInvoiceId: string): Promise<boolean>;
   nextDocNumber(prefix: string, year: number): Promise<string>;
   insertInvoice(inv: InvoiceRecord): Promise<void>;
+
+  getOrgRules(orgId: string): Promise<OrgRules | null>;
+  /** Saves and bumps the version. Returns the new version. */
+  saveOrgRules(orgId: string, r: Omit<OrgRules, 'version'>, userId: string): Promise<number>;
+
+  insertLicense(l: { org_id: string; kid: string; expires_at: string; issued_by: string | null }): Promise<LicenseRow>;
+  getLicense(id: string): Promise<LicenseRow | null>;
+  /** Newest licence of the org that is not revoked. */
+  latestLicense(orgId: string): Promise<LicenseRow | null>;
+  revokeLicenses(orgId: string): Promise<void>;
+
+  /** Adds counts once per (org, batch); false if the batch was already counted. */
+  addStats(orgId: string, batch: string, rows: StatsRow[]): Promise<boolean>;
+  /** Deletes stats (and upload batch ids) older than the given day: retention, see the privacy policy. */
+  pruneStats(beforeDay: string): Promise<void>;
+
+  isStaff(userId: string): Promise<boolean>;
+  customers(): Promise<Customer[]>;
+  demoRequests(limit: number): Promise<DemoRow[]>;
+  setDemoStatus(id: string, status: string): Promise<boolean>;
 }
 
 // ------------------------------------------------------------------ Supabase implementation
@@ -205,5 +264,62 @@ export class SupabaseDb implements Db {
   async insertInvoice(inv: InvoiceRecord) {
     const { error } = await this.sb.from('invoices').insert(inv);
     if (error && error.code !== '23505') throw new Error(`db: ${error.message}`);
+  }
+
+  async getOrgRules(orgId: string) {
+    return (await this.one(this.sb.from('org_rules').select('rules, allow, stats_enabled, version').eq('org_id', orgId).maybeSingle())) as OrgRules | null;
+  }
+  async saveOrgRules(orgId: string, r: Omit<OrgRules, 'version'>, userId: string) {
+    const prev = await this.getOrgRules(orgId);
+    const version = (prev?.version ?? 0) + 1;
+    await this.one(this.sb.from('org_rules').upsert({ org_id: orgId, ...r, version, updated_by: userId, updated_at: new Date().toISOString() }, { onConflict: 'org_id' }));
+    return version;
+  }
+
+  async insertLicense(l: { org_id: string; kid: string; expires_at: string; issued_by: string | null }) {
+    return (await this.one(this.sb.from('licenses').insert(l).select().single())) as LicenseRow;
+  }
+  async getLicense(id: string) {
+    if (!/^[0-9a-f-]{36}$/.test(id)) return null;
+    return (await this.one(this.sb.from('licenses').select().eq('id', id).maybeSingle())) as LicenseRow | null;
+  }
+  async latestLicense(orgId: string) {
+    return (await this.one(
+      this.sb.from('licenses').select().eq('org_id', orgId).is('revoked_at', null).order('expires_at', { ascending: false }).limit(1).maybeSingle(),
+    )) as LicenseRow | null;
+  }
+  async revokeLicenses(orgId: string) {
+    await this.one(this.sb.from('licenses').update({ revoked_at: new Date().toISOString() }).eq('org_id', orgId).is('revoked_at', null));
+  }
+
+  async addStats(orgId: string, batch: string, rows: StatsRow[]) {
+    return (await this.one(this.sb.rpc('add_stats', { p_org: orgId, p_batch: batch, p_rows: rows }))) as boolean;
+  }
+
+  async pruneStats(beforeDay: string) {
+    await this.one(this.sb.from('org_stats').delete().lt('day', beforeDay));
+    await this.one(this.sb.from('stats_batches').delete().lt('received_at', `${beforeDay}T00:00:00Z`));
+  }
+
+  async isStaff(userId: string) {
+    return !!(await this.one(this.sb.from('staff').select('user_id').eq('user_id', userId).maybeSingle()));
+  }
+  async customers() {
+    const rows = ((await this.one(this.sb.from('orgs').select('id, name, created_at, subscriptions(*), org_members(count)').order('created_at', { ascending: false }))) ??
+      []) as Array<{ id: string; name: string; created_at: string; subscriptions: Subscription | Subscription[] | null; org_members: Array<{ count: number }> }>;
+    return rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      created_at: r.created_at,
+      members: r.org_members[0]?.count ?? 0,
+      subscription: Array.isArray(r.subscriptions) ? (r.subscriptions[0] ?? null) : r.subscriptions,
+    }));
+  }
+  async demoRequests(limit: number) {
+    return ((await this.one(this.sb.from('demo_requests').select().order('created_at', { ascending: false }).limit(limit))) ?? []) as DemoRow[];
+  }
+  async setDemoStatus(id: string, status: string) {
+    const r = (await this.one(this.sb.from('demo_requests').update({ status }).eq('id', id).select('id'))) as unknown[] | null;
+    return !!r?.length;
   }
 }

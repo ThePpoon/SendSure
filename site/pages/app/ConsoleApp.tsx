@@ -5,6 +5,9 @@ import { useLang, useT } from '../../i18n';
 import { Todo } from '../../ui';
 import { ApiError, api, configured, sb, type Invite, type Invoice, type Member, type Org, type Role, type Subscription } from './client';
 import { InvoiceView } from './InvoiceView';
+import { Msg, useDate, useErrorText } from './shared';
+import { BackOffice } from './BackOffice';
+import { DeployTab, RulesTab, StatsTab } from './TeamTabs';
 
 /**
  * The console: sign in (email link or Google), create an organisation, invite members, buy and manage
@@ -26,38 +29,6 @@ function useHash(): string {
 const go = (h: string) => {
   location.hash = h;
 };
-
-function useErrorText() {
-  const t = useT();
-  return (e: unknown): string => {
-    const code = e instanceof ApiError ? e.message : 'unknown';
-    const map: Record<string, string> = {
-      network: t('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้', 'Couldn’t reach the server'),
-      sign_in_required: t('กรุณาเข้าสู่ระบบอีกครั้ง', 'Please sign in again'),
-      forbidden: t('คุณไม่มีสิทธิ์ทำรายการนี้', 'You don’t have permission to do this'),
-      plan_required: t('ต้องมีแผน Team ก่อนเชิญสมาชิก', 'You need the Team plan to invite members'),
-      no_seats_left: t('ที่นั่งเต็มแล้ว เพิ่มที่นั่งในหน้าการชำระเงิน', 'No seats left. Add seats on the Billing page'),
-      already_invited: t('ส่งคำเชิญถึงอีเมลนี้แล้ว', 'This email already has an open invite'),
-      invalid_email: t('อีเมลไม่ถูกต้อง', 'That email isn’t valid'),
-      invite_expired: t('คำเชิญนี้หมดอายุหรือถูกใช้แล้ว', 'This invite has expired or was already used'),
-      invite_other_email: t('คำเชิญนี้ส่งถึงอีเมลอื่น ให้เข้าสู่ระบบด้วยอีเมลที่ได้รับคำเชิญ', 'This invite is for a different email. Sign in with the invited address'),
-      billing_details_required: t('กรอกชื่อและที่อยู่สำหรับออกใบเสร็จก่อน', 'Fill in the billing name and address first'),
-      seats_below_members: t('จำนวนที่นั่งต้องไม่น้อยกว่าสมาชิกและคำเชิญที่ค้างอยู่', 'Seats can’t be fewer than members plus open invites'),
-      already_subscribed: t('องค์กรนี้มีแผนอยู่แล้ว', 'This organisation already has a plan'),
-      payments_unavailable: t('ระบบชำระเงินยังไม่พร้อม', 'Payments aren’t available right now'),
-      last_owner: t('ต้องมีเจ้าของอย่างน้อยหนึ่งคน', 'An organisation needs at least one owner'),
-    };
-    return map[code] ?? t('เกิดข้อผิดพลาด ลองใหม่อีกครั้ง', 'Something went wrong. Please try again.');
-  };
-}
-
-function Msg({ kind, children }: { kind: 'ok' | 'err'; children: ReactNode }) {
-  return (
-    <p className={`form-msg ${kind}`} role={kind === 'err' ? 'alert' : 'status'}>
-      {children}
-    </p>
-  );
-}
 
 export default function ConsoleApp() {
   const t = useT();
@@ -188,6 +159,16 @@ function SignedIn({ session }: { session: Session }) {
   const [current, setCurrent] = useState<string | null>(() => localStorage.getItem('sendsure.org'));
   const [data, setData] = useState<OrgData | null>(null);
   const [inviteMsg, setInviteMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [isStaff, setIsStaff] = useState(false);
+
+  useEffect(() => {
+    void sb()
+      .from('staff')
+      .select('user_id')
+      .eq('user_id', session.user.id)
+      .maybeSingle()
+      .then(({ data }) => setIsStaff(!!data));
+  }, [session.user.id]);
 
   const refreshOrgs = useCallback(async () => {
     const list = await loadOrgs(session.user.id);
@@ -246,7 +227,9 @@ function SignedIn({ session }: { session: Session }) {
     if (inv) return <InvoiceView invoice={inv} />;
   }
 
-  const tab = hash.startsWith('/members') ? 'members' : hash.startsWith('/billing') ? 'billing' : 'overview';
+  const TABS = ['members', 'billing', 'rules', 'deploy', 'stats', 'admin'] as const;
+  const tab = TABS.find((x) => hash.startsWith(`/${x}`)) ?? 'overview';
+  const adminRole = data?.role !== 'member';
 
   return (
     <div className="console-app">
@@ -282,7 +265,18 @@ function SignedIn({ session }: { session: Session }) {
       </p>
       {inviteMsg && <Msg kind={inviteMsg.kind}>{inviteMsg.text}</Msg>}
 
-      {!active ? (
+      {isStaff && (
+        <nav className="console-tabs staff-tabs" aria-label="Staff">
+          <a href="#/admin" aria-current={tab === 'admin' ? 'page' : undefined}>
+            {t('หลังบ้าน SendSure', 'SendSure back office')}
+          </a>
+          {tab === 'admin' && <a href="#/">{t('← กลับไปองค์กร', '← Back to organisation')}</a>}
+        </nav>
+      )}
+
+      {tab === 'admin' && isStaff ? (
+        <BackOffice session={session} />
+      ) : !active ? (
         <CreateOrg
           session={session}
           onCreated={async (id) => {
@@ -298,16 +292,32 @@ function SignedIn({ session }: { session: Session }) {
             <a href="#/" aria-current={tab === 'overview' ? 'page' : undefined}>
               {t('ภาพรวม', 'Overview')}
             </a>
+            <a href="#/rules" aria-current={tab === 'rules' ? 'page' : undefined}>
+              {t('กฎขององค์กร', 'Rules')}
+            </a>
+            {adminRole && (
+              <a href="#/deploy" aria-current={tab === 'deploy' ? 'page' : undefined}>
+                {t('ติดตั้งให้ทีม', 'Deploy')}
+              </a>
+            )}
+            {adminRole && (
+              <a href="#/stats" aria-current={tab === 'stats' ? 'page' : undefined}>
+                {t('สถิติ', 'Stats')}
+              </a>
+            )}
             <a href="#/members" aria-current={tab === 'members' ? 'page' : undefined}>
               {t('สมาชิก', 'Members')}
             </a>
-            {data.role !== 'member' && (
+            {adminRole && (
               <a href="#/billing" aria-current={tab === 'billing' ? 'page' : undefined}>
                 {t('การชำระเงิน', 'Billing')}
               </a>
             )}
           </nav>
           {tab === 'overview' && <Overview d={data} />}
+          {tab === 'rules' && <RulesTab d={{ ...data, session }} />}
+          {tab === 'deploy' && adminRole && <DeployTab d={{ ...data, session }} />}
+          {tab === 'stats' && adminRole && <StatsTab d={{ ...data, session }} />}
           {tab === 'members' && <Members d={data} session={session} reload={reload} />}
           {tab === 'billing' && data.role !== 'member' && <Billing d={data} session={session} reload={reload} checkout={/checkout=(\w+)/.exec(hash)?.[1]} />}
         </>
@@ -363,12 +373,6 @@ function CreateOrg({ session, onCreated }: { session: Session; onCreated: (id: s
 
 // ------------------------------------------------------------------ overview
 
-function useDate() {
-  const { lang } = useLang();
-  return (iso: string | null) =>
-    iso ? new Date(iso).toLocaleDateString(lang === 'th' ? 'th-TH' : 'en-GB', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'Asia/Bangkok' }) : '—';
-}
-
 function PlanStatus({ sub }: { sub: Subscription | null }) {
   const t = useT();
   const date = useDate();
@@ -410,10 +414,7 @@ function Overview({ d }: { d: OrgData }) {
       <div className="card">
         <h3>{t('กฎขององค์กร', 'Organisation rules')}</h3>
         <p>
-          {t(
-            'การจัดการกฎจากคอนโซลจะมาในเฟสถัดไป ตอนนี้แจกกฎผ่าน Chrome policy ได้ฟรีตามคู่มือผู้ดูแลระบบ',
-            'Managing rules from the console comes next. For now, roll out rules with Chrome policy for free, as in the admin guide.',
-          )}
+          {t('เขียนกฎครั้งเดียว ส่งถึงส่วนขยายของทุกคนในทีม', 'Write rules once; every member’s extension gets them.')} <a href="#/rules">{t('จัดการกฎ →', 'Manage rules →')}</a>
         </p>
       </div>
     </div>

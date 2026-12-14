@@ -1,5 +1,5 @@
 import type { Deps } from '../../../server/billing';
-import type { Db, DemoRequest, Invite, InvoiceRecord, Org, Role, Subscription } from '../../../server/db';
+import type { Customer, Db, DemoRequest, DemoRow, Invite, InvoiceRecord, LicenseRow, Org, OrgRules, Role, StatsRow, Subscription } from '../../../server/db';
 import type { Env } from '../../../server/env';
 import { Stripe } from '../../../server/stripe';
 
@@ -14,6 +14,12 @@ export class FakeDb implements Db {
   invoices: InvoiceRecord[] = [];
   demo: DemoRequest[] = [];
   counters = new Map<string, number>();
+  rules = new Map<string, OrgRules>();
+  licenses: LicenseRow[] = [];
+  stats = new Map<string, number>();
+  batches = new Set<string>();
+  staffIds = new Set<string>();
+  demoRows: DemoRow[] = [];
   private n = 0;
   private id = () => `00000000-0000-4000-8000-${String(++this.n).padStart(12, '0')}`;
 
@@ -92,6 +98,52 @@ export class FakeDb implements Db {
   async insertInvoice(inv: InvoiceRecord) {
     this.invoices.push(inv);
   }
+  async getOrgRules(orgId: string) {
+    return this.rules.get(orgId) ?? null;
+  }
+  async saveOrgRules(orgId: string, r: Omit<OrgRules, 'version'>) {
+    const version = (this.rules.get(orgId)?.version ?? 0) + 1;
+    this.rules.set(orgId, { ...r, version });
+    return version;
+  }
+  async insertLicense(l: { org_id: string; kid: string; expires_at: string; issued_by: string | null }) {
+    const row: LicenseRow = { id: this.id(), org_id: l.org_id, kid: l.kid, issued_at: new Date().toISOString(), expires_at: l.expires_at, revoked_at: null };
+    this.licenses.push(row);
+    return row;
+  }
+  async getLicense(id: string) {
+    return this.licenses.find((l) => l.id === id) ?? null;
+  }
+  async latestLicense(orgId: string) {
+    return this.licenses.filter((l) => l.org_id === orgId && !l.revoked_at).sort((a, b) => b.expires_at.localeCompare(a.expires_at))[0] ?? null;
+  }
+  async revokeLicenses(orgId: string) {
+    for (const l of this.licenses) if (l.org_id === orgId && !l.revoked_at) l.revoked_at = new Date().toISOString();
+  }
+  async addStats(orgId: string, batch: string, rows: StatsRow[]) {
+    const k = `${orgId}|${batch}`;
+    if (this.batches.has(k)) return false;
+    this.batches.add(k);
+    for (const r of rows) this.stats.set(`${orgId}|${r.day}|${r.type}`, (this.stats.get(`${orgId}|${r.day}|${r.type}`) ?? 0) + r.count);
+    return true;
+  }
+  async pruneStats(beforeDay: string) {
+    for (const k of [...this.stats.keys()]) if (k.split('|')[1]! < beforeDay) this.stats.delete(k);
+  }
+  async isStaff(userId: string) {
+    return this.staffIds.has(userId);
+  }
+  async customers(): Promise<Customer[]> {
+    return [...this.orgs.values()].map((o) => ({ id: o.id, name: o.name, created_at: '2026-12-01T00:00:00Z', members: this.members.filter((m) => m.org_id === o.id).length, subscription: this.subs.get(o.id) ?? null }));
+  }
+  async demoRequests() {
+    return this.demoRows;
+  }
+  async setDemoStatus(id: string, status: string) {
+    const r = this.demoRows.find((x) => x.id === id);
+    if (r) r.status = status;
+    return !!r;
+  }
 }
 
 export interface StripeSubState {
@@ -102,8 +154,12 @@ export interface StripeSubState {
   collection_method: 'charge_automatically' | 'send_invoice';
   cancel_at_period_end: boolean;
   latest_invoice?: { status: string; billing_reason: string };
-  items: { data: Array<{ id: string; quantity: number; current_period_end: number; price: { recurring: { interval: 'month' | 'year' } } }> };
+  items: { data: Array<{ id: string; quantity: number; current_period_end: number; price: { unit_amount?: number; currency?: string; recurring: { interval: 'month' | 'year' } } }> };
 }
+
+/** A throwaway Ed25519 key for tests only (PKCS#8, base64). Generated once below at import time. */
+const testPair = (await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify'])) as CryptoKeyPair;
+export const TEST_SIGNING_KEY = Buffer.from(new Uint8Array(await crypto.subtle.exportKey('pkcs8', testPair.privateKey))).toString('base64');
 
 export const USERS: Record<string, { id: string; email: string }> = {
   'tok-owner': { id: 'u-owner', email: 'owner@example.com' },
@@ -157,6 +213,10 @@ export function fakeWorld(now = Date.parse('2026-12-14T03:00:00Z')) {
         });
         return ok({ id, latest_invoice: 'in_first' });
       }
+      if (method === 'POST' && path === '/coupons') return ok({ id: `co_${++seq}` });
+      if (method === 'POST' && path === '/promotion_codes') return ok({ id: `promo_${++seq}`, code: body.get('code'), active: true, coupon: { id: body.get('coupon') } });
+      if (method === 'GET' && path === '/promotion_codes') return ok({ data: [] });
+      if (method === 'POST' && path.startsWith('/promotion_codes/')) return ok({ id: path.split('/')[2] });
       if (/^\/invoices\/[^/]+\/finalize$/.test(path)) return ok({ hosted_invoice_url: 'https://invoice.stripe.com/i/test' });
       const m = /^\/subscriptions\/([^/]+)$/.exec(path);
       if (m) {
@@ -185,6 +245,8 @@ export function fakeWorld(now = Date.parse('2026-12-14T03:00:00Z')) {
     RESEND_API_KEY: 're_test',
     SALES_INBOX: 'sales@sendsure.example',
     CRON_SECRET: 'cron-secret',
+    LICENSE_SIGNING_KEY: TEST_SIGNING_KEY,
+    LICENSE_KEY_ID: 'test1',
   };
   const clock = { now };
   const deps: Deps = { db, stripe: new Stripe(env.STRIPE_SECRET_KEY, fetchImpl), env, fetch: fetchImpl, now: () => clock.now };

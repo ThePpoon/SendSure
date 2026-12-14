@@ -210,6 +210,20 @@ stripe listen --forward-to localhost:8788/api/stripe/webhook   # Stripe CLI: ไ
 - งาน "ใกล้หมดอายุ" ต้องเรียกวันละครั้ง: `curl -X POST -H "Authorization: Bearer $CRON_SECRET" https://<โดเมน>/api/cron/expiring` (เช่น Cloudflare Worker cron หรือ GitHub Actions schedule)
 - test ฐานข้อมูล (`tests/unit/db/`) รัน migration จริงใน PGlite (Postgres แบบ WASM) ไม่ต้องใช้ Docker · test API (`tests/unit/server/`) ใช้ Stripe/Supabase/Resend ปลอม
 
+### แผน Team: ใบอนุญาต กฎจากคอนโซล สถิติ หลังบ้าน
+
+ส่วนขยายที่ **ไม่มีคีย์** ทำงานเหมือนเดิมทุกอย่างและไม่ติดต่อ server เลย · คีย์เปิดได้แค่ฟีเจอร์ Team
+
+| ส่วน | ที่อยู่ |
+|---|---|
+| รูปแบบคีย์ | `src/license/license.ts`: `SS1.<payload>.<ลายเซ็น Ed25519>` ตรวจในเครื่องด้วย public key ใน `src/license/key.ts` (ไม่ต้องต่อเน็ต) |
+| คีย์ลงนาม | `npx tsx scripts/license-keygen.ts [kid]` → private key ใส่ `.env` (`LICENSE_SIGNING_KEY`, `LICENSE_KEY_ID`) · public key ใส่ `key.ts` · **`dev1` เป็นคีย์พัฒนา: สร้างคีย์จริงก่อนเปิดตัวแล้วลบ dev1** |
+| ส่วนขยาย | `src/team/store.ts`: คีย์จาก Chrome policy (`license` ใน `managed_schema.json`) หรือวางในหน้าตั้งค่า → ซิงก์กฎทุก 6 ชม. (`alarms`, ไม่มีคำเตือนสิทธิ์) ผ่าน CORS ไม่ต้องขอ host permission · กฎที่ซิงก์ id ขึ้นต้น `team:` อ่านอย่างเดียว ใช้ได้ออฟไลน์ |
+| หมดอายุ | อายุ = สิ้นรอบบิล + 14 วัน · ซิงก์ได้คีย์ใหม่เองเมื่อต่ออายุ · หมดอายุ = หยุดซิงก์และสถิติ กฎที่ดาวน์โหลดไว้ยังใช้ |
+| สถิติ | เลือกเปิดโดยผู้ดูแลองค์กร · ส่งแค่ `{day, counts: {TYPE: n}}` นับเฉพาะหลังเปิด (`src/team/stats.ts`) · server รับเฉพาะวันที่/ประเภทที่รู้จัก/จำนวนเต็ม · ลบเมื่อเกิน 13 เดือนในงานรายวัน |
+| API | `PUT /api/orgs/:id/rules` (ตรวจด้วย `src/org/rules.ts` ตัวเดียวกับส่วนขยาย) · `POST /api/orgs/:id/license` · `POST /api/ext/sync` · `POST /api/ext/stats` · `/api/admin/*` |
+| หลังบ้าน | คอนโซล `#/admin` เห็นเฉพาะ staff: MRR ลูกค้า คูปอง (Stripe promotion codes) คำขอเดโม · เพิ่ม staff: `insert into public.staff (user_id) select id from auth.users where email = 'you@…';` ใน Supabase Studio |
+
 ## โมเดลและโหมดออฟไลน์ (สำคัญสำหรับวันเดโม)
 
 ครั้งแรก extension โหลดโมเดลจาก Hugging Face (809 MB ถ้ามี GPU) — ระหว่างนั้น**กฎไทยทำงานเต็มที่แล้ว** (ไม่ fail-closed)

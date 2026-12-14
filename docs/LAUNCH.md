@@ -337,3 +337,16 @@ Cloudflare, user content never reaches us.
   public; on a private repository it needs GitHub Advanced Security (paid). Turn on GitHub → Settings → Code
   security → Private vulnerability reporting too, so researchers can reach you privately.
 - Renew `security.txt` before 2027-11-30, then every year.
+
+## 17. Performance and SEO check
+
+Measured with Lighthouse 12 (mobile and desktop presets) against `site/dist` served with Brotli and the real cache
+headers, on 12 key pages in Thai and English (home, pricing, business, security, docs, templates, supported sites,
+blog index and an article, contact, privacy): **performance 92–100, accessibility 100, SEO 100, best practices
+96–100** (the 96 on home and contact is a console error because the check server had no `/api`; it is 100 with the
+API behind it). Lowest: `/en/security/` on mobile (92, layout shift 0.15). Re-run after big changes:
+`npm run site:build`, serve `site/dist` with compression, then `npx lighthouse <url> --preset=desktop`.
+Measure again on the real domain after launch: Cloudflare's network and the Thai fonts will move the numbers.
+`tests/site/seo.spec.ts` guards titles, descriptions, canonicals, hreflang, one `h1`, unique metadata, `robots`,
+and the structured data (SoftwareApplication, FAQPage and a Team Product marked as a pre-order until
+`paidPlansLive` is switched on in `site/config.ts`).

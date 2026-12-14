@@ -5,6 +5,7 @@ import { detect } from '../../src/pipeline/detect';
 import { redact } from '../../src/pipeline/redact';
 import { Logo } from '../../src/ui/Logo';
 import { SITE } from '../config';
+import { HOME_FAQ } from '../faq';
 import { HeroType } from '../HeroType';
 import { useLang, useT, type Lang } from '../i18n';
 import { Btn, Footer, InstallBtn, MacWindow, Nav, Section, reduced } from '../ui';
@@ -754,53 +755,17 @@ function Privacy() {
 
 function Faq() {
   const t = useT();
-  const faq: Array<[string, string]> = [
-    [
-      t('ใช้ฟรีไหม?', 'Is it free?'),
-      t(
-        'ฟรี ไม่ต้องสมัคร และโค้ดเปิดให้ดูบน GitHub ทุกอย่างที่ส่วนขยายทำได้ใช้ฟรีตลอด แผนแบบชำระเงินสำหรับองค์กรเพิ่มคอนโซลกลางสำหรับจัดการกฎของทีม',
-        'Yes, with no sign-up, and the code is open on GitHub. Everything the extension does stays free. Paid plans for organisations add a central console for managing team rules.',
-      ),
-    ],
-    [
-      t('ต้องดาวน์โหลดโมเดล AI ไหม?', 'Do I need to download the AI model?'),
-      t(
-        'ไม่ต้อง กฎภาษาไทยทำงานทันทีโดยไม่ต้องดาวน์โหลดอะไร โมเดล AI (ประมาณ 800 MB) เป็นตัวเสริมที่เลือกเปิดได้ ดาวน์โหลดครั้งเดียวแล้วอยู่ในเครื่องของคุณ',
-        'No. The Thai rules work instantly with no download. The AI model (about 800 MB) is an optional extra you can switch on; it downloads once and stays on your device.',
-      ),
-    ],
-    [
-      t('ใช้ได้กับเว็บไหนบ้าง?', 'Which sites does it work on?'),
-      t(
-        'ChatGPT, Claude และ Gemini บน Google Chrome และตรวจก่อนโพสต์บน Facebook, Instagram และ Messenger บนเว็บ ถ้าเว็บเปลี่ยนหน้าตา ปุ่ม “ทดสอบ” ในส่วนขยายจะบอกได้ว่า SendSure ยังทำงานอยู่ไหม',
-        'ChatGPT, Claude and Gemini in Google Chrome, and posts on Facebook, Instagram and Messenger on the web. If a site changes its layout, the Test button in the extension tells you whether SendSure still works there.',
-      ),
-    ],
-    [
-      t('ข้อมูลของฉันไปไหน?', 'Where does my data go?'),
-      t(
-        'ไม่ไปไหน การตรวจ การแทนที่ และการสร้างไฟล์ที่ปิดข้อมูลแล้ว เกิดในเบราว์เซอร์ของคุณทั้งหมด',
-        'Nowhere. Checking, replacing and building redacted files all happen in your browser.',
-      ),
-    ],
-    [
-      t('รูปภาพและ PDF สแกนล่ะ?', 'What about images and scanned PDFs?'),
-      t(
-        'ยังอ่านข้อความในรูปไม่ได้ SendSure จะบอกว่าไฟล์นั้นยังไม่ได้ตรวจ OCR ภาษาไทยคือสิ่งที่จะทำต่อไป',
-        'Text inside images can’t be read yet; SendSure tells you the file wasn’t checked. Thai OCR is next on the roadmap.',
-      ),
-    ],
-  ];
+  const { lang } = useLang();
   return (
     <Section className="faq">
       <div className="wrap narrow">
         <p className="eyebrow">FAQ</p>
         <h2>{t('ก่อนติดตั้ง', 'Before you install')}</h2>
         <div className="qs">
-          {faq.map(([q, a]) => (
-            <details key={q}>
-              <summary>{q}</summary>
-              <p>{a}</p>
+          {HOME_FAQ.map((f) => (
+            <details key={f.q.en}>
+              <summary>{f.q[lang]}</summary>
+              <p>{f.a[lang]}</p>
             </details>
           ))}
         </div>

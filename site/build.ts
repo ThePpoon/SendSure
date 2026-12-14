@@ -15,6 +15,7 @@ import { build } from 'vite';
 import { SITE } from './config';
 import { localize, type Lang } from './i18n';
 import { POSTS, plainText, postPath } from './blog/posts';
+import { HOME_FAQ, PRICING_FAQ, type FaqItem } from './faq';
 import type { Meta, Route } from './routes';
 
 const root = dirname(fileURLToPath(import.meta.url));
@@ -71,9 +72,44 @@ function jsonLd(lang: Lang): string {
   return `\n    <script type="application/ld+json">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`;
 }
 
+const ldScript = (data: unknown) => `\n    <script type="application/ld+json">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`;
+
+/** FAQPage structured data from the very same content the page shows. */
+function faqLd(items: FaqItem[], lang: Lang) {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    inLanguage: lang,
+    mainEntity: items.map((f) => ({ '@type': 'Question', name: f.q[lang], acceptedAnswer: { '@type': 'Answer', text: f.link ? `${f.a[lang]} ${f.link.label[lang]}` : f.a[lang] } })),
+  };
+}
+
+/** The Team plan as a product. It isn't on sale yet, so the offer is a pre-order, not an in-stock price. */
+function teamProductLd(lang: Lang) {
+  const live = SITE.pricing.paidPlansLive;
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Product',
+    name: 'SendSure Team',
+    description: lang === 'th' ? 'คอนโซลกลางสำหรับจัดการกฎขององค์กร แจกคีย์ใบอนุญาต และดูสถิติแบบไม่มีเนื้อหา' : 'A central console to manage organisation rules, hand out licence keys and see content-free stats.',
+    brand: { '@type': 'Brand', name: 'SendSure' },
+    image: abs('/og.png'),
+    url: abs(localize(lang, '/pricing/')),
+    offers: {
+      '@type': 'Offer',
+      priceCurrency: 'THB',
+      price: SITE.pricing.teamMonthly,
+      availability: live ? 'https://schema.org/InStock' : 'https://schema.org/PreOrder',
+      url: abs(localize(lang, '/pricing/')),
+      priceSpecification: { '@type': 'UnitPriceSpecification', price: SITE.pricing.teamMonthly, priceCurrency: 'THB', unitText: 'user per month', referenceQuantity: { '@type': 'QuantitativeValue', value: 1, unitCode: 'MON' } },
+    },
+  };
+}
+
 /** Extra <head> tags for a route: the product's structured data on the home page; the feed link and Article data on the blog. */
 function routeExtra(route: Route, lang: Lang): string {
-  let extra = route.path === '/' ? jsonLd(lang) : '';
+  let extra = route.path === '/' ? jsonLd(lang) + ldScript(faqLd(HOME_FAQ, lang)) : '';
+  if (route.path === '/pricing/') extra += ldScript(teamProductLd(lang)) + ldScript(faqLd(PRICING_FAQ, lang));
   if (route.path.startsWith('/blog/')) {
     extra += `\n    <link rel="alternate" type="application/rss+xml" title="SendSure" href="${abs(localize(lang, '/blog/') + 'rss.xml')}" />`;
     const post = POSTS.find((p) => postPath(p.slug) === route.path);

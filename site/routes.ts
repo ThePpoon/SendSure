@@ -134,7 +134,7 @@ export const ROUTES: Route[] = [
     priority: 0.5,
     meta: {
       th: { title: 'มีอะไรใหม่ — SendSure', description: 'บันทึกการเปลี่ยนแปลงของ SendSure ในแต่ละรุ่น' },
-      en: { title: 'Changelog — SendSure', description: 'What changed in each SendSure release.' },
+      en: { title: 'Changelog — SendSure', description: 'What changed in each SendSure release: new features, security improvements and fixes, newest first.' },
     },
     load: () => import('./pages/Changelog'),
   },

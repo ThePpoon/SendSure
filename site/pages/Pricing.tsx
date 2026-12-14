@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { SITE, isPlaceholder } from '../config';
-import { useT } from '../i18n';
+import { PRICING_FAQ } from '../faq';
+import { useLang, useT } from '../i18n';
 import { A, Btn, InstallBtn, Page, Todo } from '../ui';
 
 /**
@@ -17,6 +18,7 @@ type Cell = boolean | string;
 
 export default function Pricing() {
   const t = useT();
+  const { lang } = useLang();
   const [yearly, setYearly] = useState(false);
   const live = SITE.pricing.paidPlansLive;
   const soon = !live && <span className="badge">{t('เร็วๆ นี้', 'Coming soon')}</span>;
@@ -101,43 +103,6 @@ export default function Pricing() {
   ];
   const cell = (c: Cell) => (typeof c === 'string' ? c : <span className={c ? 'yes' : 'no'} role="img" aria-label={c ? t('มี', 'Included') : t('ไม่มี', 'Not included')} />);
 
-  const faq: Array<[string, ReactNode]> = [
-    [
-      t('ทำไมแบบฟรีถึงฟรีตลอดไป?', 'Why is Free free forever?'),
-      t(
-        'การตรวจทั้งหมดเกิดในเครื่องของคุณ เราจึงไม่มีค่า server สำหรับสิ่งนี้ สิ่งที่ส่วนขยายทำได้วันนี้จะใช้ฟรีต่อไป แผนแบบชำระเงินขายเฉพาะสิ่งใหม่ที่ต้องมี server คือคอนโซล การส่งกฎ และสถิติ',
-        'All checking happens on your device, so it costs us no servers. Everything the extension does today stays free. Paid plans sell only new things that need a server: the console, rule syncing and stats.',
-      ),
-    ],
-    [
-      t('คอนโซลเห็นข้อความของพนักงานไหม?', 'Can the console see what employees type?'),
-      t(
-        'ไม่เห็น ข้อความ ไฟล์ และค่าที่ตรวจพบไม่เคยถูกส่งออกจากเครื่อง ถ้าองค์กรเปิดสถิติ จะส่งเฉพาะประเภทข้อมูลและจำนวน เช่น “เบอร์โทร: 3” ไม่มีเนื้อหาใดๆ',
-        'No. Text, files and detected values never leave the device. If your organisation turns stats on, only the data type and a count are sent, like “phone: 3”, never any content.',
-      ),
-    ],
-    [
-      t('ถ้าไม่ต่ออายุ จะเกิดอะไรขึ้น?', 'What happens if we don’t renew?'),
-      t(
-        'เฉพาะฟีเจอร์ของ Team หยุดทำงาน การตรวจและกฎในเครื่องทำงานต่อตามปกติ ไม่มีวันไหนที่ SendSure หยุดปกป้องข้อมูลเพราะเรื่องใบอนุญาต',
-        'Only Team features switch off. Checking and local rules keep working as before. SendSure never stops protecting data because of a licence.',
-      ),
-    ],
-    [
-      t('จ่ายเงินแบบไหนได้บ้าง?', 'How can we pay?'),
-      t(
-        'บัตรเครดิต/เดบิต (ต่ออายุอัตโนมัติ) หรือพร้อมเพย์ (ชำระตามใบแจ้งหนี้แต่ละรอบ) Enterprise ชำระผ่านการโอนตามใบแจ้งหนี้ได้',
-        'Credit or debit card (renews automatically) or PromptPay (paid per invoice each period). Enterprise can pay by bank transfer against an invoice.',
-      ),
-    ],
-    [
-      t('ยกเลิกหรือขอคืนเงินได้ไหม?', 'Can we cancel or get a refund?'),
-      <>
-        {t('ยกเลิกได้ทุกเมื่อ ใช้ได้จนจบรอบที่จ่ายแล้ว ดูรายละเอียดใน', 'Cancel any time and keep access until the end of the paid period. See the')}{' '}
-        <A href="/legal/refund/">{t('นโยบายการคืนเงิน', 'refund policy')}</A>
-      </>,
-    ],
-  ];
 
   return (
     <Page
@@ -235,10 +200,18 @@ export default function Pricing() {
         <div className="wrap narrow">
           <h2>{t('คำถามเรื่องราคา', 'Pricing questions')}</h2>
           <div className="qs">
-            {faq.map(([q, a]) => (
-              <details key={q}>
-                <summary>{q}</summary>
-                <p>{a}</p>
+            {PRICING_FAQ.map((f) => (
+              <details key={f.q.en}>
+                <summary>{f.q[lang]}</summary>
+                <p>
+                  {f.a[lang]}
+                  {f.link && (
+                    <>
+                      {' '}
+                      <A href={f.link.href}>{f.link.label[lang]}</A>
+                    </>
+                  )}
+                </p>
               </details>
             ))}
           </div>

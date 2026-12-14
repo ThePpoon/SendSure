@@ -311,3 +311,15 @@ describe('device counts (PGlite)', () => {
     expect(cols.rows.map((c) => c.column_name)).toEqual(['org_id', 'device', 'first_seen', 'last_sync', 'rules_version']);
   });
 });
+
+describe('uninstall feedback table (PGlite)', () => {
+  it('holds a fixed reason and a short comment, and is closed to every client', async () => {
+    const db = await freshDb();
+    await db.exec(`insert into public.uninstall_feedback (reason, comment) values ('slow', 'x')`);
+    await expect(db.exec(`insert into public.uninstall_feedback (reason) values ('whatever')`)).rejects.toThrow(/check/);
+    await expect(db.exec(`insert into public.uninstall_feedback (reason, comment) values ('other', '${'x'.repeat(501)}')`)).rejects.toThrow(/check/);
+    await expect(asUser(db, OWNER, () => db.query('select * from public.uninstall_feedback'))).rejects.toThrow(/permission denied/);
+    const cols = await db.query<{ column_name: string }>(`select column_name from information_schema.columns where table_name = 'uninstall_feedback'`);
+    expect(cols.rows.map((c) => c.column_name).sort()).toEqual(['comment', 'created_at', 'id', 'reason']);
+  });
+});

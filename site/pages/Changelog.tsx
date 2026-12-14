@@ -27,6 +27,10 @@ export default function Changelog() {
           ],
         ],
         [
+          t('ถอนการติดตั้ง', 'Uninstall'),
+          [t('หลังถอนการติดตั้ง Chrome เปิดหน้าขอความคิดเห็นแบบไม่บังคับและไม่ระบุตัวตน (ไม่มีรหัสหรือคุกกี้)', 'After uninstalling, Chrome opens an optional, anonymous feedback page (no identifiers, no cookies)')],
+        ],
+        [
           t('หน้าสถานะ', 'Status'),
           [t('หน้า “เว็บที่รองรับ” แสดงสถานะของ ChatGPT, Claude, Gemini, Facebook, Instagram และ Messenger พร้อมวันที่ตรวจล่าสุด', 'A “Supported sites” page shows the status of ChatGPT, Claude, Gemini, Facebook, Instagram and Messenger, with the date of the last check')],
         ],

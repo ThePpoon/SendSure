@@ -1,5 +1,5 @@
 import { ADMINS, limit, member } from './access';
-import { couponCreate, couponList, couponToggle, demoList, demoStatus, overview } from './admin';
+import { feedbackList, couponCreate, couponList, couponToggle, demoList, demoStatus, overview } from './admin';
 import { getUser, requireFresh } from './auth';
 import { changeSeats, handleStripeEvent, portalSession, sendExpiringNotices, setCancelAtPeriodEnd, startCheckout, type Deps } from './billing';
 import type { OrgPatch, Role } from './db';
@@ -31,6 +31,8 @@ type Handler = (d: Deps, req: Request, params: string[]) => Promise<Response>;
 const routes: Array<[string, RegExp, Handler]> = [
   ['GET', /^\/api\/health$/, async () => json({ ok: true })],
   ['POST', /^\/api\/contact$/, contact],
+  ['POST', /^\/api\/feedback$/, feedback],
+  ['GET', /^\/api\/admin\/feedback$/, feedbackList],
   ['GET', /^\/api\/contact\/token$/, async (d) => json({ token: await formToken(formSecret(d), d.now()) }, 200, { 'cache-control': 'no-store' })],
   ['POST', /^\/api\/orgs$/, createOrg],
   ['PATCH', /^\/api\/orgs\/([0-9a-f-]{36})$/, updateOrg],
@@ -136,6 +138,27 @@ async function contact(d: Deps, req: Request): Promise<Response> {
     await sendMail(d.env, { to: [d.env.SALES_INBOX], ...templates.demoNotice(r) }, d.fetch).catch((e: Error) => console.error(`[api] contact email: ${e.message}`));
   }
   return json({ ok: true });
+}
+
+const FEEDBACK_REASONS = ['not_needed', 'too_many_prompts', 'broke_a_site', 'slow', 'found_alternative', 'privacy', 'other'];
+
+/**
+ * POST /api/feedback: the uninstall page. Anonymous: a fixed reason and an optional short comment, stored with a
+ * timestamp only. Same signed-token and honeypot protection as the contact form, plus a global hourly cap (we keep
+ * no addresses to limit by).
+ */
+async function feedback(d: Deps, req: Request): Promise<Response> {
+  const b = await readJson(req, 4096);
+  if (str(b.website)) return json({ ok: true });
+  const tok = await checkFormToken(formSecret(d), b.token, d.now());
+  if (tok === 'invalid') throw new HttpError(400, 'form_expired');
+  if (tok === 'too_fast') return json({ ok: true });
+  const reason = str(b.reason, 40);
+  if (!FEEDBACK_REASONS.includes(reason)) throw new HttpError(400, 'invalid');
+  const comment = str(b.comment, 500) || null;
+  await limit(d, 'feedback:all', 3600, 300);
+  await d.db.insertFeedback(reason, comment);
+  return json({ ok: true }, 201);
 }
 
 // ------------------------------------------------------------------ organisations and members

@@ -218,6 +218,8 @@ stripe listen --forward-to localhost:8788/api/stripe/webhook   # Stripe CLI: ไ
 
 - **หน้าเว็บที่รองรับ (`/sites/`):** แก้ไฟล์เดียว `site/supported-sites.json` (สถานะ `working`/`mock_tested`/`degraded`/`broken` + วันที่ตรวจบนเว็บจริง + หมายเหตุไทย/อังกฤษ) แล้ว `npm run site:build` · build ล้มพร้อมข้อความที่อ่านได้ถ้าไฟล์ผิด · ห้ามใส่ `working` โดยไม่มีวันที่ตรวจ
 
+- **หน้าหลังถอนการติดตั้ง (`/uninstall/`):** `chrome.runtime.setUninstallURL` ตั้งที่ `src/uninstall.ts` (ไม่มี query ใดๆ ไม่ขอสิทธิ์เพิ่ม ไม่ส่งข้อมูลเอง) · ฟอร์มส่ง `POST /api/feedback` เหตุผลตายตัว + ข้อความสั้น ≤500 ตัวอักษร ไม่เก็บ IP · เจ้าหน้าที่ดู `GET /api/admin/feedback`
+
 ### ความปลอดภัยของ API และคอนโซล (ตรวจ OWASP Top 10 + ASVS L2: [`docs/SECURITY-AUDIT.md`](docs/SECURITY-AUDIT.md))
 
 - **MFA (TOTP ผ่าน Supabase):** บังคับสำหรับ owner/admin/staff ทั้งใน API (`member()`, `staff()`), ในฐานข้อมูล (`is_aal2()` ใน RLS) และในคอนโซล (`site/pages/app/mfa.tsx`) · สมาชิกเปิดเองได้ · การแสดงคีย์ แก้ข้อมูลใบเสร็จ เปิด portal และลบองค์กรต้องมีรหัส TOTP ใหม่ภายใน 5 นาที (`requireFresh`)

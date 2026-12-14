@@ -178,6 +178,13 @@ export class FakeDb implements Db {
     this.licenses = this.licenses.filter((l) => l.org_id !== orgId);
     this.rules.delete(orgId);
   }
+  feedbackRows: Array<{ reason: string; comment: string | null; created_at: string }> = [];
+  async insertFeedback(reason: string, comment: string | null) {
+    this.feedbackRows.push({ reason, comment, created_at: new Date(this.clockNow()).toISOString() });
+  }
+  async feedback() {
+    return this.feedbackRows;
+  }
   async isStaff(userId: string) {
     return this.staffIds.has(userId);
   }

@@ -102,6 +102,15 @@ export const ROUTES: Route[] = [
     load: () => import('./pages/docs/Admin'),
   },
   {
+    path: '/uninstall/',
+    noindex: true,
+    meta: {
+      th: { title: 'เสียดายที่คุณไป — SendSure', description: 'ถอนการติดตั้ง SendSure แล้ว บอกเหตุผลให้เราได้ถ้าต้องการ ไม่ระบุตัวตน' },
+      en: { title: 'Sorry to see you go — SendSure', description: 'SendSure was uninstalled. Tell us why if you like: anonymous and optional.' },
+    },
+    load: () => import('./pages/Uninstall'),
+  },
+  {
     path: '/sites/',
     priority: 0.7,
     meta: {

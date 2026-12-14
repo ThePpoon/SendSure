@@ -189,6 +189,8 @@ export interface Db {
   updateOrg(orgId: string, patch: OrgPatch): Promise<Org>;
   deleteOrg(orgId: string): Promise<void>;
 
+  insertFeedback(reason: string, comment: string | null): Promise<void>;
+  feedback(limit: number): Promise<Array<{ reason: string; comment: string | null; created_at: string }>>;
   isStaff(userId: string): Promise<boolean>;
   customers(): Promise<Customer[]>;
   demoRequests(limit: number): Promise<DemoRow[]>;
@@ -375,6 +377,12 @@ export class SupabaseDb implements Db {
     await this.one(this.sb.from('orgs').delete().eq('id', orgId));
   }
 
+  async insertFeedback(reason: string, comment: string | null) {
+    await this.one(this.sb.from('uninstall_feedback').insert({ reason, comment }));
+  }
+  async feedback(limit: number) {
+    return ((await this.one(this.sb.from('uninstall_feedback').select('reason, comment, created_at').order('created_at', { ascending: false }).limit(limit))) ?? []) as Array<{ reason: string; comment: string | null; created_at: string }>;
+  }
   async isStaff(userId: string) {
     return !!(await this.one(this.sb.from('staff').select('user_id').eq('user_id', userId).maybeSingle()));
   }

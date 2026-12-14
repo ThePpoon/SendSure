@@ -1,3 +1,4 @@
+import { uninstallUrl } from '../src/uninstall';
 import { isAllowedModelHost, loadSettings, onSettingsChanged } from '../src/storage/settings';
 import { onTeamChanged, syncTeam, uploadStats } from '../src/team/store';
 import type { BgRequest, MlScanResponse, ModelStatus, OffscreenRequest, PdfRedactResponse, PdfRenderResponse, PdfSnapResponse, PdfTextResponse } from '../src/messaging/protocol';
@@ -82,6 +83,12 @@ export default defineBackground(() => {
   // Let content scripts read/write the per-conversation alias maps kept in session storage.
   void chrome.storage.session.setAccessLevel({ accessLevel: 'TRUSTED_AND_UNTRUSTED_CONTEXTS' });
 
+  // Page shown after uninstalling: optional anonymous feedback, no identifiers in the address (src/uninstall.ts).
+  try {
+    chrome.runtime.setUninstallURL(uninstallUrl());
+  } catch {
+    // not available: nothing to do
+  }
   chrome.runtime.onInstalled.addListener(() => void warmup());
   chrome.runtime.onStartup.addListener(() => void warmup());
 

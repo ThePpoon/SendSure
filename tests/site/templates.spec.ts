@@ -58,3 +58,16 @@ test('the supported-sites page lists every site with an honest status, in both l
   await page.goto(`${h.url}/en/sites/`);
   await expect(page.locator('#facebook').getByText('Tested on a mock page')).toBeVisible();
 });
+
+test('the uninstall page works with no consent banner, no cookies and no identifiers, and sends only what is typed', async ({ page, context }) => {
+  await page.goto(`${h.url}/en/uninstall/`);
+  await expect(page.getByRole('heading', { name: 'Sorry to see you go' })).toBeVisible();
+  expect(await context.cookies()).toEqual([]);
+  await page.waitForTimeout(3500); // the form must not be "too fast"
+  await page.getByLabel('It was slow or heavy').check();
+  await page.getByLabel('Anything else? (optional)').fill('A bit heavy on an old laptop');
+  await page.getByRole('button', { name: 'Send feedback' }).click();
+  await expect(page.getByText('Thank you, we got it.')).toBeVisible();
+  expect(h.w.db.feedbackRows).toEqual([{ reason: 'slow', comment: 'A bit heavy on an old laptop', created_at: expect.any(String) }]);
+  expect(await context.cookies()).toEqual([]);
+});

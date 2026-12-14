@@ -165,6 +165,21 @@ Dev: `npm run dev` แล้ว Load unpacked `.output/chrome-mv3-dev` (auto-rel
 > **Windows Smart App Control**: บล็อก native binary ที่ไม่มีลายเซ็น (เช่น rolldown ของ Vite 8) → โปรเจกต์นี้ล็อก
 > Vite 7 + `@rollup/wasm-node` ไว้ใน `overrides` อย่าอัปเกรด wxt/vite โดยไม่ทดสอบบนเครื่อง Windows
 
+## เว็บไซต์ (`site/`)
+
+ไทยเป็นค่าเริ่มต้นที่ `/` อังกฤษที่ `/en/` · ทุกหน้า pre-render เป็น HTML คงที่ (ไม่มี SSG framework: `site/build.ts` ใช้ Vite 7 ตัวเดิม build client + SSR แล้ว render ทีละหน้า) · เดโมใช้ตัวตรวจจริงจาก `src/`
+
+```bash
+npm run site          # dev → http://localhost:5180 (ทุกหน้า, render ฝั่ง client)
+npm run site:build    # → site/dist: 26 หน้า + 404.html, sitemap.xml, robots.txt, _headers (Cloudflare Pages)
+npm run site:preview  # เปิด site/dist ที่ http://localhost:5181
+```
+
+- ค่าธุรกิจทั้งหมด (URL ร้าน Chrome Web Store, อีเมล, ข้อมูลผู้ขาย, ราคา) อยู่ใน `site/config.ts` ที่เดียว · ค่าใน `[วงเล็บ]` คือ placeholder ที่แสดงเป็นแถบเหลืองบนเว็บ · ปุ่ม "ติดตั้ง" ไปหน้าคู่มือติดตั้งจนกว่าจะใส่ URL ร้านจริง
+- หน้าใหม่: `site/routes.ts` (path + title/description สองภาษา) แล้วสร้าง `site/pages/*.tsx` · ข้อความเขียนคู่กัน `t('ไทย', 'English')`
+- ภาพ Open Graph: `node scripts/make-og.mjs` → `site/public/og.png`
+- ไม่มีคุกกี้ ไม่มี analytics ไม่มีสคริปต์บุคคลที่สาม (CSP ใน `site/public/_headers`) — ถ้าเพิ่ม ต้องแก้ข้อความท้ายเว็บใน `site/ui.tsx`
+
 ## โมเดลและโหมดออฟไลน์ (สำคัญสำหรับวันเดโม)
 
 ครั้งแรก extension โหลดโมเดลจาก Hugging Face (809 MB ถ้ามี GPU) — ระหว่างนั้น**กฎไทยทำงานเต็มที่แล้ว** (ไม่ fail-closed)

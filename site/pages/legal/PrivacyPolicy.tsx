@@ -1,0 +1,299 @@
+import { SITE } from '../../config';
+import { useT } from '../../i18n';
+import { A, Page, Prose, Todo } from '../../ui';
+import { LegalHeader, Seller } from './legal';
+
+/**
+ * Privacy policy under Thailand's PDPA (B.E. 2562), also written to serve as the Chrome Web Store privacy
+ * policy (single purpose, limited use, data disclosure). Keep in step with what the extension actually
+ * stores (src/storage/*, src/org/store.ts) and with Phase 2–3 when accounts and billing go live.
+ * DRAFT: have it reviewed by a Thai lawyer before launch.
+ */
+export default function PrivacyPolicy() {
+  const t = useT();
+  const sections: Array<[string, string]> = [
+    ['summary', t('สรุปสั้นๆ', 'In short')],
+    ['controller', t('ผู้ควบคุมข้อมูล', 'Who we are')],
+    ['extension', t('ส่วนขยาย SendSure', 'The SendSure extension')],
+    ['website', t('เว็บไซต์', 'This website')],
+    ['paid', t('แผน Team และ Enterprise', 'Team and Enterprise')],
+    ['sharing', t('การเปิดเผยและโอนข้อมูล', 'Sharing and transfers')],
+    ['retention', t('ระยะเวลาเก็บ', 'Retention')],
+    ['security', t('การรักษาความปลอดภัย', 'Security')],
+    ['rights', t('สิทธิของคุณ', 'Your rights')],
+    ['cws', 'Chrome Web Store'],
+    ['changes', t('การเปลี่ยนแปลง', 'Changes')],
+  ];
+  return (
+    <Page eyebrow={t('กฎหมาย', 'Legal')} title={t('นโยบายความเป็นส่วนตัว', 'Privacy policy')}>
+      <Prose
+        toc={
+          <>
+            <b>{t('ในหน้านี้', 'On this page')}</b>
+            {sections.map(([id, text]) => (
+              <a key={id} href={`#${id}`}>
+                {text}
+              </a>
+            ))}
+          </>
+        }
+      >
+        <LegalHeader />
+
+        <h2 id="summary">{t('สรุปสั้นๆ', 'In short')}</h2>
+        <div className="callout">
+          <ul>
+            <li>
+              {t(
+                'ข้อความ ไฟล์ และข้อมูลส่วนบุคคลที่ SendSure ตรวจพบ ถูกประมวลผลในเบราว์เซอร์ของคุณเท่านั้น เราไม่ได้รับ ไม่ได้เก็บ และมองไม่เห็นข้อมูลเหล่านั้น',
+                'The text, files and personal data SendSure checks are processed only in your browser. We never receive, store or see them.',
+              )}
+            </li>
+            <li>{t('การใช้ส่วนขยายไม่ต้องสมัครและไม่ต้องมีบัญชี', 'Using the extension needs no sign-up and no account.')}</li>
+            <li>{t('เว็บไซต์นี้ไม่ใช้คุกกี้และไม่มีระบบวิเคราะห์ผู้เข้าชม', 'This website uses no cookies and no analytics.')}</li>
+            <li>{t('เราไม่ขายข้อมูล ไม่ใช้ข้อมูลเพื่อโฆษณา และไม่ติดตามคุณข้ามเว็บไซต์', 'We don’t sell data, use it for advertising, or track you across websites.')}</li>
+            <li>
+              {t(
+                'เราเก็บข้อมูลส่วนบุคคลเฉพาะเมื่อคุณติดต่อเรา หรือเมื่อองค์กรของคุณใช้แผนแบบชำระเงิน (บัญชี การชำระเงิน ใบอนุญาต และกฎขององค์กร)',
+                'We hold personal data only when you contact us, or when your organisation uses a paid plan (accounts, billing, licences and organisation rules).',
+              )}
+            </li>
+          </ul>
+        </div>
+
+        <h2 id="controller">{t('ผู้ควบคุมข้อมูลส่วนบุคคล', 'Who we are')}</h2>
+        <p>
+          {t(
+            'นโยบายนี้อธิบายการเก็บ ใช้ และเปิดเผยข้อมูลส่วนบุคคลตามพระราชบัญญัติคุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562 (PDPA) ผู้ควบคุมข้อมูลส่วนบุคคลคือ',
+            'This policy explains how personal data is collected, used and disclosed under Thailand’s Personal Data Protection Act B.E. 2562 (PDPA). The data controller is',
+          )}
+        </p>
+        <Seller />
+        <p>
+          {t('ติดต่อเรื่องข้อมูลส่วนบุคคล:', 'Privacy contact:')} <a href={`mailto:${SITE.privacyEmail}`}>{SITE.privacyEmail}</a>
+        </p>
+
+        <h2 id="extension">{t('ส่วนขยาย SendSure', 'The SendSure extension')}</h2>
+        <h3>{t('ข้อมูลที่ประมวลผลในเครื่องเท่านั้น', 'Processed on your device only')}</h3>
+        <p>
+          {t(
+            'เพื่อทำหน้าที่เดียวของ SendSure คือการตรวจและปิดข้อมูลส่วนบุคคลก่อนส่ง ส่วนขยายอ่านข้อความที่คุณพิมพ์ วาง หรือแนบ บนเว็บไซต์ที่รองรับ (ChatGPT, Claude, Gemini, Facebook, Instagram, Messenger) การตรวจทั้งหมดเกิดในเบราว์เซอร์ ไม่มีการส่งข้อความ ไฟล์ หรือค่าที่ตรวจพบมาที่เราหรือบุคคลอื่น',
+            'To do its single job, checking and hiding personal data before it is sent, the extension reads what you type, paste or attach on supported sites (ChatGPT, Claude, Gemini, Facebook, Instagram, Messenger). All checking happens in the browser. No text, file or detected value is sent to us or to anyone else.',
+          )}
+        </p>
+        <h3>{t('ข้อมูลที่เก็บไว้ในเบราว์เซอร์ของคุณ', 'Stored in your browser')}</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>{t('ข้อมูล', 'Data')}</th>
+              <th>{t('เก็บที่และนานเท่าไร', 'Where and how long')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>{t('ตารางจับคู่รหัสกับค่าจริง และรายการ “ส่งตามจริงโดยไม่ถามซ้ำ”', 'Placeholder ↔ real value map, and the “sent as is” list')}</td>
+              <td>{t('หน่วยความจำของเบราว์เซอร์ (chrome.storage.session) หายเมื่อปิดเบราว์เซอร์', 'Browser memory (chrome.storage.session), cleared when the browser closes')}</td>
+            </tr>
+            <tr>
+              <td>{t('การตั้งค่า และกฎขององค์กรที่คุณหรือผู้ดูแลกำหนด', 'Settings, and organisation rules set by you or your admin')}</td>
+              <td>{t('chrome.storage.local จนกว่าคุณจะลบหรือถอนการติดตั้ง', 'chrome.storage.local, until you delete them or uninstall')}</td>
+            </tr>
+            <tr>
+              <td>
+                {t(
+                  'สถิติ: เวลา ชื่อเว็บไซต์ วิธีที่ตรวจพบ (วาง/ส่ง/ไฟล์) สิ่งที่ผู้ใช้เลือก และประเภทกับจำนวนข้อมูล ไม่มีเนื้อหา',
+                  'Stats: time, site name, how it was caught (paste/send/file), the choice made, and data types with counts. No content.',
+                )}
+              </td>
+              <td>{t('chrome.storage.local สูงสุด 500 รายการล่าสุด ล้างได้ใน popup', 'chrome.storage.local, the latest 500 entries; clear them in the popup')}</td>
+            </tr>
+          </tbody>
+        </table>
+        <p>{t('ข้อมูลเหล่านี้ไม่ถูกส่งมาที่เรา', 'None of this is sent to us.')}</p>
+        <h3>{t('การเชื่อมต่อเครือข่าย', 'Network connections')}</h3>
+        <p>
+          {t(
+            'ถ้าคุณเปิด “ใช้โมเดล AI ช่วยตรวจ” ส่วนขยายจะดาวน์โหลดไฟล์โมเดลครั้งเดียวจาก Hugging Face (หรือ mirror ที่คุณกำหนด) ผู้ให้บริการนั้นจะได้รับข้อมูลการเชื่อมต่อทั่วไป เช่น IP address ตามนโยบายของผู้ให้บริการ คำขอนี้ไม่มีข้อความหรือข้อมูลของคุณ',
+            'If you turn on the AI model, the extension downloads the model files once from Hugging Face (or a mirror you set). That provider receives ordinary connection data such as your IP address, under its own policy. The request contains none of your text or data.',
+          )}
+        </p>
+        <p>
+          {t(
+            'ถ้าองค์กรของคุณใช้แผน Team ส่วนขยายจะรับกฎขององค์กรจากเรา และ (เฉพาะเมื่อองค์กรเปิดสถิติ) ส่งประเภทข้อมูลและจำนวนตามที่อธิบายในหัวข้อถัดไป ใบอนุญาตตรวจสอบได้แบบออฟไลน์',
+            'If your organisation uses the Team plan, the extension receives your organisation’s rules from us and, only if your organisation turns stats on, sends data types and counts as described below. Licences are verified offline.',
+          )}
+        </p>
+
+        <h2 id="website">{t('เว็บไซต์นี้', 'This website')}</h2>
+        <ul>
+          <li>{t('ไม่ใช้คุกกี้ ไม่มีระบบวิเคราะห์ผู้เข้าชม และไม่มีสคริปต์ของบุคคลที่สาม', 'No cookies, no analytics and no third-party scripts.')}</li>
+          <li>
+            {t(
+              'เดโม “ลองใช้” ทำงานในเบราว์เซอร์ของคุณ ข้อความที่พิมพ์ในเดโมไม่ถูกส่งไปไหน',
+              'The “Try it” demo runs in your browser; what you type in it isn’t sent anywhere.',
+            )}
+          </li>
+          <li>
+            {t(
+              'ผู้ให้บริการโฮสติ้งของเว็บไซต์ประมวลผล IP address และข้อมูลคำขอทั่วไปเพื่อส่งหน้าเว็บและป้องกันการโจมตี',
+              'Our hosting provider processes IP addresses and ordinary request data to serve pages and block attacks.',
+            )}
+          </li>
+        </ul>
+        <h3>{t('เมื่อคุณติดต่อเรา', 'When you contact us')}</h3>
+        <p>
+          {t(
+            'เมื่อคุณส่งแบบฟอร์มติดต่อหรืออีเมล เราได้รับชื่อ อีเมล องค์กร จำนวนพนักงาน และข้อความที่คุณให้มา เพื่อตอบกลับ จัดเดโม และเสนอบริการตามที่คุณขอ ฐานทางกฎหมาย: การดำเนินการตามคำขอก่อนเข้าทำสัญญา (มาตรา 24(3)) และประโยชน์โดยชอบด้วยกฎหมาย (มาตรา 24(5))',
+            'When you use the contact form or email us, we receive the name, email, organisation, company size and message you give us, to reply, arrange demos and provide what you asked for. Legal basis: steps at your request before a contract (section 24(3)) and legitimate interests (section 24(5)).',
+          )}
+        </p>
+
+        <h2 id="paid">{t('แผน Team และ Enterprise', 'Team and Enterprise plans')}</h2>
+        <p className="dim">{t('แผนเหล่านี้กำลังจะเปิด หัวข้อนี้มีผลเมื่อเปิดใช้งาน', 'These plans are coming soon; this section applies once they launch.')}</p>
+        <table>
+          <thead>
+            <tr>
+              <th>{t('ข้อมูล', 'Data')}</th>
+              <th>{t('วัตถุประสงค์', 'Purpose')}</th>
+              <th>{t('ฐานทางกฎหมาย', 'Legal basis')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>{t('บัญชี: ชื่อ อีเมลที่ทำงาน บทบาท องค์กร', 'Account: name, work email, role, organisation')}</td>
+              <td>{t('เข้าสู่ระบบ จัดการสมาชิกและจำนวนผู้ใช้', 'Sign-in, members and seats')}</td>
+              <td>{t('สัญญา (ม. 24(3))', 'Contract (s. 24(3))')}</td>
+            </tr>
+            <tr>
+              <td>{t('การชำระเงิน: ชื่อและที่อยู่บริษัท เลขประจำตัวผู้เสียภาษี ประวัติการชำระ', 'Billing: company name and address, tax ID, payment history')}</td>
+              <td>{t('เรียกเก็บเงิน ออกใบเสร็จและใบกำกับภาษี', 'Charging, receipts and tax invoices')}</td>
+              <td>{t('สัญญา และหน้าที่ตามกฎหมาย (ม. 24(3), 24(6))', 'Contract and legal obligation (s. 24(3), 24(6))')}</td>
+            </tr>
+            <tr>
+              <td>{t('กฎขององค์กร (คำ รูปแบบ regex รายการไม่ต้องถาม)', 'Organisation rules (words, patterns, regex, allow-list)')}</td>
+              <td>{t('ส่งกฎถึงเครื่องของสมาชิก', 'Delivering rules to members’ devices')}</td>
+              <td>{t('สัญญา (ม. 24(3))', 'Contract (s. 24(3))')}</td>
+            </tr>
+            <tr>
+              <td>
+                {t(
+                  'สถิติ (เฉพาะเมื่อองค์กรเปิด): ประเภทข้อมูล จำนวน และวันที่ ไม่มีเนื้อหา ไม่มีค่าที่ตรวจพบ',
+                  'Stats (only if the organisation turns them on): data type, count and date. No content, no detected values.',
+                )}
+              </td>
+              <td>{t('แสดงภาพรวมให้ผู้ดูแลขององค์กร', 'Showing trends to the organisation’s admins')}</td>
+              <td>{t('สัญญา (ม. 24(3))', 'Contract (s. 24(3))')}</td>
+            </tr>
+          </tbody>
+        </table>
+        <p>
+          {t(
+            'บัตรเครดิต/เดบิตชำระผ่าน Stripe เราไม่ได้รับหรือเก็บเลขบัตรเต็ม กฎขององค์กรเป็นข้อมูลที่ผู้ดูแลขององค์กรเป็นผู้กำหนด สำหรับข้อมูลนี้เราทำหน้าที่เป็นผู้ประมวลผลข้อมูลแทนองค์กร',
+            'Cards are processed by Stripe; we never receive or store full card numbers. Organisation rules are set by your organisation’s admins; for them, we act as a data processor on your organisation’s behalf.',
+          )}
+        </p>
+
+        <h2 id="sharing">{t('การเปิดเผยและการโอนข้อมูลไปต่างประเทศ', 'Sharing and international transfers')}</h2>
+        <p>{t('เราใช้ผู้ให้บริการต่อไปนี้ในการให้บริการ โดยให้เข้าถึงเฉพาะข้อมูลที่จำเป็น:', 'We use these providers to run the service, giving each only what it needs:')}</p>
+        <table>
+          <thead>
+            <tr>
+              <th>{t('ผู้ให้บริการ', 'Provider')}</th>
+              <th>{t('หน้าที่', 'Role')}</th>
+              <th>{t('ที่ตั้งข้อมูล', 'Location')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Cloudflare</td>
+              <td>{t('โฮสต์เว็บไซต์และ API', 'Website and API hosting')}</td>
+              <td>{t('เครือข่ายทั่วโลก', 'Global network')}</td>
+            </tr>
+            <tr>
+              <td>Supabase</td>
+              <td>{t('ฐานข้อมูลและระบบเข้าสู่ระบบ (แผนที่ชำระเงิน)', 'Database and sign-in (paid plans)')}</td>
+              <td>{t('สิงคโปร์', 'Singapore')}</td>
+            </tr>
+            <tr>
+              <td>Stripe</td>
+              <td>{t('รับชำระเงิน (แผนที่ชำระเงิน)', 'Payments (paid plans)')}</td>
+              <td>{t('สหรัฐอเมริกาและประเทศอื่น', 'United States and other countries')}</td>
+            </tr>
+            <tr>
+              <td>Resend</td>
+              <td>{t('ส่งอีเมลแจ้งเตือนเกี่ยวกับบัญชีและการชำระเงิน', 'Account and billing emails')}</td>
+              <td>{t('สหรัฐอเมริกา', 'United States')}</td>
+            </tr>
+          </tbody>
+        </table>
+        <p>
+          {t(
+            'การโอนข้อมูลไปต่างประเทศทำตามมาตรา 28 และ 29 ของ PDPA โดยใช้ข้อตกลงการประมวลผลข้อมูลและมาตรการคุ้มครองที่เหมาะสมของผู้ให้บริการ เราอาจเปิดเผยข้อมูลเมื่อกฎหมายกำหนด เราไม่ขายหรือให้เช่าข้อมูลส่วนบุคคล',
+            'International transfers follow sections 28 and 29 of the PDPA, under each provider’s data processing agreement and appropriate safeguards. We may disclose data where the law requires it. We never sell or rent personal data.',
+          )}
+        </p>
+
+        <h2 id="retention">{t('ระยะเวลาเก็บ', 'Retention')}</h2>
+        <ul>
+          <li>{t('ข้อความติดต่อ: ไม่เกิน 2 ปีนับจากการติดต่อครั้งล่าสุด', 'Contact messages: up to 2 years after our last exchange')}</li>
+          <li>{t('บัญชีและกฎขององค์กร: ตลอดการใช้บริการ และลบภายใน 90 วันหลังยกเลิก', 'Accounts and organisation rules: while you use the service, deleted within 90 days of cancelling')}</li>
+          <li>{t('เอกสารการชำระเงินและภาษี: ตามที่กฎหมายภาษีและการบัญชีกำหนด (โดยทั่วไป 5 ปี)', 'Billing and tax records: as tax and accounting law requires (usually 5 years)')}</li>
+          <li>{t('สถิติขององค์กร: 13 เดือน', 'Organisation stats: 13 months')}</li>
+        </ul>
+
+        <h2 id="security">{t('การรักษาความปลอดภัย', 'Security')}</h2>
+        <p>
+          {t('เราใช้มาตรการทางเทคนิคและการจัดการที่เหมาะสม รายละเอียดของส่วนขยายอยู่ที่หน้า', 'We use appropriate technical and organisational measures. Details for the extension are on the')}{' '}
+          <A href="/security/">{t('ความปลอดภัย', 'Security page')}</A>
+          {t(' หากเกิดการละเมิดข้อมูลส่วนบุคคล เราจะแจ้งสำนักงานคณะกรรมการคุ้มครองข้อมูลส่วนบุคคลภายใน 72 ชั่วโมงตามที่กฎหมายกำหนด', '. If a personal data breach occurs, we will notify the PDPC Office within 72 hours as the law requires.')}
+        </p>
+
+        <h2 id="rights">{t('สิทธิของคุณ', 'Your rights')}</h2>
+        <p>{t('ภายใต้ PDPA คุณมีสิทธิ:', 'Under the PDPA you have the right to:')}</p>
+        <ul>
+          <li>{t('ขอเข้าถึงและขอรับสำเนาข้อมูล (มาตรา 30)', 'access and get a copy of your data (s. 30)')}</li>
+          <li>{t('ขอรับหรือขอให้โอนข้อมูลในรูปแบบที่อ่านได้ด้วยเครื่อง (มาตรา 31)', 'receive or transfer it in a machine-readable format (s. 31)')}</li>
+          <li>{t('คัดค้านการประมวลผล (มาตรา 32)', 'object to processing (s. 32)')}</li>
+          <li>{t('ขอให้ลบหรือทำให้ไม่สามารถระบุตัวตนได้ (มาตรา 33)', 'have it erased or anonymised (s. 33)')}</li>
+          <li>{t('ขอให้ระงับการใช้ (มาตรา 34)', 'restrict its use (s. 34)')}</li>
+          <li>{t('ขอให้แก้ไขให้ถูกต้อง (มาตรา 35)', 'have it corrected (s. 35)')}</li>
+          <li>{t('ถอนความยินยอมเมื่อใดก็ได้ (มาตรา 19)', 'withdraw consent at any time (s. 19)')}</li>
+          <li>{t('ร้องเรียนต่อสำนักงานคณะกรรมการคุ้มครองข้อมูลส่วนบุคคล', 'complain to the Office of the Personal Data Protection Committee (PDPC)')}</li>
+        </ul>
+        <p>
+          {t('ส่งคำขอมาที่', 'Send requests to')} <a href={`mailto:${SITE.privacyEmail}`}>{SITE.privacyEmail}</a>{' '}
+          {t('เราจะตอบภายใน 30 วัน', 'We will respond within 30 days.')}{' '}
+          {t(
+            'ข้อมูลที่อยู่ในเบราว์เซอร์ของคุณเท่านั้น คุณลบเองได้ทุกเมื่อในหน้าตั้งค่า หรือโดยถอนการติดตั้งส่วนขยาย เพราะเราไม่มีสำเนา',
+            'Data that exists only in your browser you can delete yourself at any time, in settings or by uninstalling; we hold no copy.',
+          )}
+        </p>
+
+        <h2 id="cws">{t('การเปิดเผยสำหรับ Chrome Web Store', 'Chrome Web Store disclosure')}</h2>
+        <p>
+          {t(
+            'SendSure จัดการ “เนื้อหาของเว็บไซต์” และ “ข้อมูลที่ระบุตัวบุคคลได้” เฉพาะในเครื่อง เพื่อทำหน้าที่เดียวคือการปกป้องข้อมูลส่วนบุคคลก่อนส่ง ข้อมูลไม่ถูกขาย ไม่ถูกโอนให้บุคคลที่สาม ไม่ถูกใช้เพื่อวัตถุประสงค์อื่นที่ไม่เกี่ยวกับหน้าที่นี้ และไม่ถูกใช้เพื่อประเมินความน่าเชื่อถือทางเครดิตหรือการให้กู้ยืม',
+            'SendSure handles “website content” and “personally identifiable information” only on the device, for its single purpose of protecting personal data before it is sent. This data is not sold, not transferred to third parties, not used for purposes unrelated to that single purpose, and not used to determine creditworthiness or for lending.',
+          )}
+        </p>
+        <p>
+          {t(
+            'การใช้ข้อมูลที่ได้รับผ่าน API ของ Chrome เป็นไปตามนโยบายข้อมูลผู้ใช้ของ Chrome Web Store รวมถึงข้อกำหนดเรื่องการใช้แบบจำกัด (Limited Use)',
+            'The use of information received through Chrome APIs adheres to the Chrome Web Store User Data Policy, including the Limited Use requirements.',
+          )}
+        </p>
+
+        <h2 id="changes">{t('การเปลี่ยนแปลงนโยบาย', 'Changes to this policy')}</h2>
+        <p>
+          {t(
+            'เมื่อเราแก้ไขนโยบายนี้ เราจะปรับวันที่มีผลด้านบน หากเป็นการเปลี่ยนแปลงสำคัญ เราจะแจ้งผู้มีบัญชีทางอีเมลก่อนมีผล',
+            'When we change this policy we update the effective date above. For significant changes, we email account holders before they take effect.',
+          )}
+        </p>
+        <p className="dim">
+          {t('ฉบับภาษาไทยเป็นฉบับหลัก หากมีความแตกต่างระหว่างสองภาษา', 'If the Thai and English versions differ, the Thai version prevails.')} <Todo>DRAFT</Todo>
+        </p>
+      </Prose>
+    </Page>
+  );
+}

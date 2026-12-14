@@ -24,7 +24,8 @@
     "smoke:chatgpt": "node scripts/smoke-chatgpt.mjs",
     "eval:everyday": "tsx eval/score.ts --data everyday --mode all && tsx eval/score.ts --data everyday-holdout --mode all",
     "site": "vite --config site/vite.config.ts",
-    "site:build": "vite build --config site/vite.config.ts"
+    "site:build": "tsx site/build.ts",
+    "site:preview": "vite preview --config site/vite.config.ts"
   },
   "dependencies": {
     "@fontsource/anuphan": "^5.3.1",

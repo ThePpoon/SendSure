@@ -148,7 +148,9 @@ async function loadOrgs(userId: string): Promise<Array<{ org: Org; role: Role }>
 async function loadOrg(org: Org, role: Role): Promise<OrgData> {
   const c = sb();
   const admin = role !== 'member';
-  const [members, invites, sub, invoices] = await Promise.all([
+  const [fresh, members, invites, sub, invoices] = await Promise.all([
+    // The organisation row again: buyer details saved a moment ago must show (and unlock checkout) without a reload.
+    c.from('orgs').select('*').eq('id', org.id).maybeSingle(),
     c.from('org_members').select('user_id, email, role, created_at').eq('org_id', org.id).order('created_at'),
     admin
       ? c.from('invites').select('id, email, role, expires_at').eq('org_id', org.id).is('accepted_at', null).is('revoked_at', null).gt('expires_at', new Date().toISOString())
@@ -156,8 +158,8 @@ async function loadOrg(org: Org, role: Role): Promise<OrgData> {
     c.from('subscriptions').select('*').eq('org_id', org.id).maybeSingle(),
     c.from('invoices').select('*').eq('org_id', org.id).order('paid_at', { ascending: false }),
   ]);
-  for (const r of [members, invites, sub, invoices]) if (r.error) throw r.error;
-  return { org, role, members: members.data as Member[], invites: invites.data as Invite[], sub: sub.data as Subscription | null, invoices: invoices.data as Invoice[] };
+  for (const r of [fresh, members, invites, sub, invoices]) if (r.error) throw r.error;
+  return { org: (fresh.data as Org | null) ?? org, role, members: members.data as Member[], invites: invites.data as Invite[], sub: sub.data as Subscription | null, invoices: invoices.data as Invoice[] };
 }
 
 function SignedIn({ session }: { session: Session }) {
@@ -891,7 +893,7 @@ function BuyerDetails({ d, reload }: { d: OrgData & { session: Session }; reload
         </div>
         <div className="field">
           <label htmlFor="b-tax">{t('เลขประจำตัวผู้เสียภาษี (13 หลัก)', 'Tax ID (13 digits)')}</label>
-          <input id="b-tax" name="tax_id" defaultValue={d.org.tax_id ?? ''} inputMode="numeric" pattern="[0-9\s-]{13,17}" />
+          <input id="b-tax" name="tax_id" defaultValue={d.org.tax_id ?? ''} inputMode="numeric" pattern="[0-9\s\-]{13,17}" />
         </div>
         <div className="field">
           <label htmlFor="b-branch">{t('สาขา', 'Branch')}</label>

@@ -79,6 +79,8 @@ export async function startHarness() {
     const mine = new Set(myOrgs.map((m) => m.org_id));
     const iso = (ms: number) => new Date(ms).toISOString();
     switch (table) {
+      case 'orgs':
+        return rec([...w.db.orgs.values()].filter((o) => mine.has(o.id)));
       case 'org_members':
         return w.db.members.filter((m) => mine.has(m.org_id)).map((m) => ({ ...m, created_at: iso(Date.now() - 86_400_000), orgs: w.db.orgs.get(m.org_id) }));
       case 'invites':

@@ -32,7 +32,8 @@
     "cron:daily": "tsx scripts/cron-daily.ts",
     "db:start": "npx supabase start",
     "db:reset": "npx supabase db reset",
-    "db:stop": "npx supabase stop"
+    "db:stop": "npx supabase stop",
+    "db:drill": "tsx scripts/backup-drill.ts"
   },
   "dependencies": {
     "@fontsource/anuphan": "^5.3.1",

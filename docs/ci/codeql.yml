@@ -1,0 +1,35 @@
+# TO ENABLE: move this file to .github/workflows/codeql.yml. It lives here because the GitHub token used to push
+# this branch had no `workflow` scope (GitHub refuses pushes that add workflow files without it). Run once:
+#   gh auth refresh -h github.com -s workflow   &&   git mv docs/ci/codeql.yml .github/workflows/codeql.yml
+# CodeQL code scanning for the TypeScript in this repo (extension, website, API).
+# Free on public repositories. On a private one it needs GitHub Advanced Security (a paid feature):
+# if the repository is ever made private, turn this workflow off or buy that. Results appear under
+# Security → Code scanning.
+name: CodeQL
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  schedule:
+    - cron: '17 2 * * 1' # Mondays, 09:17 Bangkok
+
+permissions: {}
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: javascript-typescript
+          queries: security-and-quality
+      - uses: github/codeql-action/analyze@v3
+        with:
+          category: /language:javascript-typescript

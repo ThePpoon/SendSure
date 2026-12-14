@@ -1,6 +1,8 @@
-# Placeholder contact: update with the real address and a new Expires date before launch (see site/config.ts).
+# Placeholder contact: update with the real address before launch (see site/config.ts). RFC 9116 asks for an
+# Expires of at most a year ahead: renew this date every year (it is on the launch checklist).
 Contact: mailto:security@sendsure.example
-Expires: 2027-12-31T23:59:59.000Z
+Expires: 2027-11-30T23:59:59.000Z
 Preferred-Languages: th, en
+Acknowledgments: https://sendsure.example/security/#thanks
 Canonical: https://sendsure.example/.well-known/security.txt
 Policy: https://sendsure.example/security/#report

@@ -7,6 +7,7 @@ import { ApiError, api, configured, sb, type Invite, type Invoice, type Member, 
 import { InvoiceView } from './InvoiceView';
 import { Msg, useDate, useErrorText } from './shared';
 import { BackOffice } from './BackOffice';
+import { daysLeft, isLive, planState } from './plan';
 import { MfaGate, ReauthProvider, TwoStepSettings, useAssurance, useReauth } from './mfa';
 import { DeployTab, RulesTab, StatsTab } from './TeamTabs';
 
@@ -405,6 +406,9 @@ function CreateOrg({ session, onCreated }: { session: Session; onCreated: (id: s
 function PlanStatus({ sub }: { sub: Subscription | null }) {
   const t = useT();
   const date = useDate();
+  const state = planState(sub);
+  if (state === 'trial') return <span className="status warn">{t(`ทดลองใช้ · เหลือ ${daysLeft(sub!.current_period_end)} วัน`, `Trial · ${daysLeft(sub!.current_period_end)} days left`)}</span>;
+  if (state === 'trial_ended') return <span className="status na">{t('ทดลองใช้สิ้นสุดแล้ว', 'Trial ended')}</span>;
   if (!sub || sub.status === 'canceled' || sub.status === 'incomplete_expired') return <span className="status na">{t('ฟรี', 'Free')}</span>;
   if (sub.status === 'past_due') {
     const end = sub.past_due_since ? new Date(Date.parse(sub.past_due_since) + 14 * 86_400_000).toISOString() : null;
@@ -418,7 +422,7 @@ function PlanStatus({ sub }: { sub: Subscription | null }) {
 function Overview({ d }: { d: OrgData }) {
   const t = useT();
   const date = useDate();
-  const live = d.sub && ['active', 'trialing', 'past_due'].includes(d.sub.status);
+  const live = isLive(d.sub);
   return (
     <div className="grid-3 console-grid">
       <div className="card">
@@ -601,12 +605,27 @@ function Billing({ d, session, reload, checkout }: { d: OrgData; session: Sessio
         : null,
   );
   const [busy, setBusy] = useState(false);
-  const live = d.sub && ['active', 'trialing', 'past_due'].includes(d.sub.status);
+  const live = isLive(d.sub);
+  const state = planState(d.sub);
   const used = d.members.length + d.invites.length;
   const [interval, setInterval_] = useState<'month' | 'year'>('month');
   const [seats, setSeats] = useState(Math.max(used, d.sub?.seats ?? used, 1));
   const [method, setMethod] = useState<'card' | 'promptpay'>('card');
   const price = interval === 'year' ? SITE.pricing.teamYearly : SITE.pricing.teamMonthly;
+
+  async function beginTrial() {
+    setBusy(true);
+    setMsg(null);
+    try {
+      await reauth(() => api(session, `/orgs/${d.org.id}/trial`, {}));
+      setMsg({ kind: 'ok', text: t('เริ่มทดลองใช้แล้ว ไปที่แท็บ “ติดตั้งให้ทีม” เพื่อรับคีย์', 'Your trial has started. Open the Deploy tab to get the key.') });
+      await reload();
+    } catch (e) {
+      setMsg({ kind: 'err', text: errText(e) });
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function call(path: string, body: unknown, ok?: string) {
     setBusy(true);
@@ -632,7 +651,7 @@ function Billing({ d, session, reload, checkout }: { d: OrgData; session: Sessio
 
       <section className="card console-card">
         <h2>{t('แผน Team', 'Team plan')}</h2>
-        {live ? (
+        {live && state !== 'trial' ? (
           <>
             <p>
               <PlanStatus sub={d.sub} /> · {d.sub!.billing_interval === 'year' ? t('รายปี', 'Yearly') : t('รายเดือน', 'Monthly')} ·{' '}
@@ -681,6 +700,35 @@ function Billing({ d, session, reload, checkout }: { d: OrgData; session: Sessio
             </div>
           </>
         ) : (
+          <>
+          {state === 'none' && (
+            <div className="callout trial-offer">
+              <h3>{t('ทดลองใช้แผน Team ฟรี 14 วัน', 'Try the Team plan free for 14 days')}</h3>
+              <p>
+                {t(
+                  'ไม่ต้องใช้บัตร ไม่ต้องกรอกข้อมูลการชำระเงิน ใช้ได้สูงสุด 5 ที่นั่ง ครบ 14 วัน ฟีเจอร์ Team หยุดเอง ไม่มีการเรียกเก็บเงิน และการป้องกันข้อมูลในเครื่องของทุกคนทำงานต่อ เราจะส่งอีเมลเตือนก่อนหมดเวลา',
+                  'No card and no payment details. Up to 5 seats. After 14 days Team features pause on their own, nothing is charged, and everyone’s on-device protection keeps working. We email you before it ends.',
+                )}
+              </p>
+              <button className="btn btn-primary" type="button" disabled={busy} onClick={() => void beginTrial()}>
+                {busy ? t('กำลังเริ่ม…', 'Starting…') : t('เริ่มทดลองใช้ 14 วัน', 'Start the 14-day trial')}
+              </button>
+            </div>
+          )}
+          {state === 'trial' && (
+            <div className="callout trial-offer" role="status">
+              <h3>{t(`กำลังทดลองใช้ · เหลือ ${daysLeft(d.sub!.current_period_end)} วัน`, `Trial running · ${daysLeft(d.sub!.current_period_end)} days left`)}</h3>
+              <p>
+                {t(`สิ้นสุด ${date(d.sub!.current_period_end)} ใช้ได้สูงสุด ${d.sub!.seats} ที่นั่ง ถ้าต้องการใช้ต่อ เลือกแผนด้านล่างก่อนวันนั้น`, `Ends ${date(d.sub!.current_period_end)}. Up to ${d.sub!.seats} seats. To keep Team features, choose a plan below before then.`)}
+              </p>
+            </div>
+          )}
+          {state === 'trial_ended' && (
+            <div className="callout trial-offer" role="status">
+              <h3>{t('การทดลองใช้สิ้นสุดแล้ว', 'Your trial has ended')}</h3>
+              <p>{t('ฟีเจอร์ Team หยุดชั่วคราว กฎที่ดาวน์โหลดไว้ในเครื่องยังป้องกันต่อ เลือกแผนเพื่อเปิดใช้ต่อ ข้อมูลและกฎของคุณยังอยู่ครบ', 'Team features are paused; rules already downloaded keep protecting each device. Choose a plan to switch them back on. Your data and rules are all still here.')}</p>
+            </div>
+          )}
           <form
             className="form"
             onSubmit={(e) => {
@@ -719,6 +767,7 @@ function Billing({ d, session, reload, checkout }: { d: OrgData; session: Sessio
               {busy ? t('กำลังไปหน้าชำระเงิน…', 'Opening checkout…') : t('ชำระเงินด้วย Stripe (ทดสอบ)', 'Pay with Stripe (test)')}
             </button>
           </form>
+          </>
         )}
       </section>
 

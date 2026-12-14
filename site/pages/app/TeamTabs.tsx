@@ -6,6 +6,7 @@ import { useLang, useT } from '../../i18n';
 import { A } from '../../ui';
 import { ApiError, api, sb, type Org, type Role, type Subscription } from './client';
 import { useReauth } from './mfa';
+import { isLive } from './plan';
 import { Msg, useDate, useErrorText } from './shared';
 
 /**
@@ -28,7 +29,7 @@ interface OrgRulesRow {
   updated_at: string;
 }
 
-const live = (s: Subscription | null) => !!s && ['active', 'trialing', 'past_due'].includes(s.status);
+const live = (s: Subscription | null) => isLive(s);
 
 function useOrgRules(orgId: string) {
   const [row, setRow] = useState<OrgRulesRow | null | undefined>(undefined);

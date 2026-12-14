@@ -9,6 +9,7 @@ import { assertStripeTestMode } from './env';
 import { EMAIL_RE, HttpError, int, json, randomToken, readJson, safeEqual, secured, sha256Hex, str } from './http';
 import { MAX_LINKS, MAX_PER_EMAIL_PER_DAY, checkFormToken, formToken, linkCount } from './spam';
 import { StripeError, verifyStripeEvent } from './stripe';
+import { sendTrialNotices, startTrial } from './trial';
 import { corsHeaders, extStats, extSync, issueLicence, saveRules } from './team';
 
 /**
@@ -36,6 +37,7 @@ const routes: Array<[string, RegExp, Handler]> = [
   ['DELETE', /^\/api\/orgs\/([0-9a-f-]{36})$/, deleteOrg],
   ['POST', /^\/api\/orgs\/([0-9a-f-]{36})\/invites$/, invite],
   ['POST', /^\/api\/invites\/accept$/, acceptInvite],
+  ['POST', /^\/api\/orgs\/([0-9a-f-]{36})\/trial$/, trial],
   ['POST', /^\/api\/orgs\/([0-9a-f-]{36})\/billing\/checkout$/, checkout],
   ['POST', /^\/api\/orgs\/([0-9a-f-]{36})\/billing\/seats$/, seats],
   ['POST', /^\/api\/orgs\/([0-9a-f-]{36})\/billing\/cancel$/, cancel],
@@ -268,6 +270,14 @@ function assertTestMode(d: Deps) {
   }
 }
 
+/** POST /api/orgs/:id/trial: 14 days of Team, no card. One per organisation and per person. */
+async function trial(d: Deps, req: Request, [orgId]: string[]): Promise<Response> {
+  const user = await getUser(req, d.env, d.fetch);
+  const org = await member(d, user, orgId!, ADMINS);
+  await limit(d, `trial:${user.id}`, 86_400, 5);
+  return json(await startTrial(d, org, user), 201);
+}
+
 async function checkout(d: Deps, req: Request, [orgId]: string[]): Promise<Response> {
   assertTestMode(d);
   const user = await getUser(req, d.env, d.fetch);
@@ -341,5 +351,5 @@ async function cronExpiring(d: Deps, req: Request): Promise<Response> {
   const audit = new Date(d.now());
   audit.setUTCMonth(audit.getUTCMonth() - 24);
   await d.db.pruneOperational(new Date(d.now() - 2 * 86_400_000).toISOString(), audit.toISOString());
-  return json({ sent: await sendExpiringNotices(d) });
+  return json({ sent: await sendExpiringNotices(d), trial: await sendTrialNotices(d) });
 }

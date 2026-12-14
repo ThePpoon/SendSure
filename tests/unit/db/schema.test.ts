@@ -258,3 +258,24 @@ describe('security migration (PGlite)', () => {
     expect(r.rows).toEqual([{ org_id: null }]);
   });
 });
+
+describe('trial migration (PGlite)', () => {
+  let db: PGlite;
+  beforeEach(async () => {
+    db = await freshDb();
+    await seed(db);
+  });
+
+  it('a card-less trial is a subscription row without a Stripe id, and several organisations can have one', async () => {
+    await db.exec(`insert into public.subscriptions (org_id, stripe_subscription_id, status, seats, current_period_end) values ('${OTHER_ORG}', null, 'trialing', 5, now() + interval '14 days')`);
+    await db.exec(`delete from public.subscriptions where org_id = '${ORG}'`);
+    await db.exec(`insert into public.subscriptions (org_id, status, seats) values ('${ORG}', 'trialing', 5)`); // a second null: unique only constrains real ids
+    const r = await db.query<{ n: string }>(`select count(*) as n from public.subscriptions where stripe_subscription_id is null`);
+    expect(Number(r.rows[0]!.n)).toBe(2);
+  });
+
+  it('trial_notice is 0 to 3; one trial per organisation is recorded on the organisation and the browser cannot change it', async () => {
+    await expect(db.query(`insert into public.subscriptions (org_id, status, seats, trial_notice) values ('${OTHER_ORG}', 'trialing', 5, 4)`)).rejects.toThrow(/check/);
+    await expect(asUser(db, OWNER, () => db.query(`update public.orgs set trial_used_at = null where id = $1`, [ORG]))).rejects.toThrow(/permission denied/);
+  });
+});

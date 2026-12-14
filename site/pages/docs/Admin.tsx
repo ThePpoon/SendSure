@@ -261,6 +261,9 @@ export default function Admin() {
         </li>
         <li>{t('ส่วนขยายตรวจคีย์ในเครื่อง (ไม่ต้องต่อเน็ต) แล้วรับกฎทุกไม่กี่ชั่วโมง เก็บไว้ใช้ตอนออฟไลน์', 'The extension checks the key on the device (no network needed), then fetches rules every few hours and keeps them for offline use.')}</li>
       </ol>
+      <p>
+        {t('องค์กรใหม่ทดลองแผน Team ได้ฟรี 14 วันโดยไม่ต้องใช้บัตร (แท็บ “การชำระเงิน”) สูงสุด 5 ที่นั่ง ครบแล้วฟีเจอร์ Team หยุดเอง ไม่มีการเรียกเก็บเงิน', 'New organisations can try the Team plan free for 14 days with no card (Billing tab), up to 5 seats. After that Team features pause on their own and nothing is charged.')}
+      </p>
       <h3>{t('ความปลอดภัยของบัญชีผู้ดูแล', 'Securing admin accounts')}</h3>
       <ul>
         <li>

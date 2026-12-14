@@ -27,6 +27,12 @@ export default function Changelog() {
           ],
         ],
         [
+          t('ทดลองใช้แผน Team', 'Team trial'),
+          [
+            t('ทดลองใช้แผน Team ฟรี 14 วัน ไม่ต้องใช้บัตร (สูงสุด 5 ที่นั่ง) พร้อมอีเมลเตือนก่อนหมดเวลา ครบแล้วหยุดเอง ไม่มีการเรียกเก็บเงิน', 'Free 14-day Team trial with no card (up to 5 seats), with reminder emails before it ends. It stops on its own and nothing is charged'),
+          ],
+        ],
+        [
           t('ความปลอดภัย', 'Security'),
           [
             t('ผู้ดูแลต้องยืนยันตัวตนสองชั้น (แอป Authenticator) และต้องยืนยันซ้ำก่อนแสดงคีย์ แก้ข้อมูลใบเสร็จ หรือลบองค์กร', 'Admins use two-step sign-in (authenticator app), with a fresh check before showing the key, changing receipt details or deleting the organisation'),

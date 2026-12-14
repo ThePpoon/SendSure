@@ -210,6 +210,8 @@ stripe listen --forward-to localhost:8788/api/stripe/webhook   # Stripe CLI: ไ
 - งานรายวัน (แจ้งใกล้หมดอายุ + ลบสถิติที่เกิน 13 เดือน): `POST /api/cron/daily` พร้อม `Authorization: Bearer $CRON_SECRET` · production เรียกโดย GitHub Actions `.github/workflows/daily-jobs.yml` ทุกวัน 09:00 น. (ต้องตั้ง repository secrets `SENDSURE_API_URL` และ `CRON_SECRET`) · ในเครื่อง: `npm run cron:daily`
 - test ฐานข้อมูล (`tests/unit/db/`) รัน migration จริงใน PGlite (Postgres แบบ WASM) ไม่ต้องใช้ Docker · test API (`tests/unit/server/`) ใช้ Stripe/Supabase/Resend ปลอม
 
+- **ทดลองใช้ 14 วันไม่ใช้บัตร:** `POST /api/orgs/:id/trial` สร้างแถว `subscriptions` สถานะ `trialing` ที่ไม่มี Stripe subscription · วันสิ้นสุด = วันหมดอายุของใบอนุญาต (ไม่มี grace) · หนึ่งครั้งต่อองค์กรและต่อคน · งานรายวันส่งอีเมลเตือน 3 วันก่อน วันสุดท้าย และเมื่อหมด (`server/trial.ts`)
+
 ### ความปลอดภัยของ API และคอนโซล (ตรวจ OWASP Top 10 + ASVS L2: [`docs/SECURITY-AUDIT.md`](docs/SECURITY-AUDIT.md))
 
 - **MFA (TOTP ผ่าน Supabase):** บังคับสำหรับ owner/admin/staff ทั้งใน API (`member()`, `staff()`), ในฐานข้อมูล (`is_aal2()` ใน RLS) และในคอนโซล (`site/pages/app/mfa.tsx`) · สมาชิกเปิดเองได้ · การแสดงคีย์ แก้ข้อมูลใบเสร็จ เปิด portal และลบองค์กรต้องมีรหัส TOTP ใหม่ภายใน 5 นาที (`requireFresh`)

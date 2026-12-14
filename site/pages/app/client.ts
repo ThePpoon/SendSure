@@ -73,6 +73,8 @@ export interface Invite {
   expires_at: string;
 }
 export interface Subscription {
+  /** null for the card-less trial. */
+  stripe_subscription_id: string | null;
   status: string;
   billing_interval: 'month' | 'year' | null;
   seats: number;

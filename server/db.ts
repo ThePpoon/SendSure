@@ -19,6 +19,7 @@ export interface Org {
   branch: string | null;
   billing_email: string | null;
   stripe_customer_id: string | null;
+  trial_used_at?: string | null;
 }
 
 export interface AuditEntry {
@@ -34,7 +35,8 @@ export type OrgPatch = Partial<Pick<Org, 'name' | 'locale' | 'billing_name' | 'b
 
 export interface Subscription {
   org_id: string;
-  stripe_subscription_id: string;
+  /** null for a card-less trial. */
+  stripe_subscription_id: string | null;
   status: string;
   plan: string;
   billing_interval: 'month' | 'year' | null;
@@ -44,6 +46,8 @@ export interface Subscription {
   cancel_at_period_end: boolean;
   past_due_since: string | null;
   expiring_notice_for: string | null;
+  /** Trial reminders sent: 0 none, 1 three days left, 2 last day, 3 ended. */
+  trial_notice?: number;
   /** Seat price in the smallest unit, and its currency (for MRR). */
   unit_amount?: number | null;
   currency?: string | null;
@@ -146,6 +150,11 @@ export interface Db {
   upsertSubscription(s: Omit<Subscription, 'expiring_notice_for'> & { expiring_notice_for?: string | null }): Promise<void>;
   subscriptionsEndingBetween(fromIso: string, toIso: string): Promise<Subscription[]>;
   markExpiringNotice(orgId: string, periodEnd: string): Promise<void>;
+  /** Marks the organisation's one free trial as used. 'user_used' when the same person already used one for another organisation. */
+  claimTrial(orgId: string, userId: string): Promise<'ok' | 'org_used' | 'user_used'>;
+  /** Card-less trials ending on or before `beforeIso` that haven't had all their reminders. */
+  trialsDue(beforeIso: string): Promise<Subscription[]>;
+  setTrialNotice(orgId: string, n: number): Promise<void>;
 
   hasStripeEvent(id: string): Promise<boolean>;
   recordStripeEvent(id: string, type: string): Promise<void>;
@@ -271,6 +280,22 @@ export class SupabaseDb implements Db {
   }
   async markExpiringNotice(orgId: string, periodEnd: string) {
     await this.one(this.sb.from('subscriptions').update({ expiring_notice_for: periodEnd }).eq('org_id', orgId));
+  }
+
+  async claimTrial(orgId: string, userId: string) {
+    const used = await this.sb.from('orgs').select('id', { count: 'exact', head: true }).eq('created_by', userId).not('trial_used_at', 'is', null);
+    if (used.error) throw new Error(`db: ${used.error.message}`);
+    if ((used.count ?? 0) > 0) return 'user_used' as const;
+    const r = (await this.one(this.sb.from('orgs').update({ trial_used_at: new Date().toISOString() }).eq('id', orgId).is('trial_used_at', null).select('id'))) as unknown[] | null;
+    return r?.length ? ('ok' as const) : ('org_used' as const);
+  }
+  async trialsDue(beforeIso: string) {
+    return ((await this.one(
+      this.sb.from('subscriptions').select().eq('status', 'trialing').is('stripe_subscription_id', null).lt('trial_notice', 3).lte('current_period_end', beforeIso),
+    )) ?? []) as Subscription[];
+  }
+  async setTrialNotice(orgId: string, n: number) {
+    await this.one(this.sb.from('subscriptions').update({ trial_notice: n }).eq('org_id', orgId));
   }
 
   async hasStripeEvent(id: string) {

@@ -332,9 +332,9 @@ describe('API', () => {
       const run = (secret: string) => handle(req('POST', '/api/cron/expiring', { headers: { authorization: `Bearer ${secret}` } }), w.deps);
 
       expect((await run('wrong')).status).toBe(401);
-      expect(await body(await run('cron-secret'))).toEqual({ sent: 1 });
+      expect(await body(await run('cron-secret'))).toEqual({ sent: 1, trial: 0 });
       expect(w.emails.at(-1)!.subject).toContain('Acme');
-      expect(await body(await run('cron-secret'))).toEqual({ sent: 0 });
+      expect(await body(await run('cron-secret'))).toEqual({ sent: 0, trial: 0 });
     });
 
     it('card plans that renew normally get no warning', async () => {
@@ -342,7 +342,7 @@ describe('API', () => {
       const sub = w.addStripeSub(org.id);
       sub.items.data[0]!.current_period_end = w.clock.now / 1000 + 5 * 86400;
       await webhook(w, { id: 'evt_a', type: 'customer.subscription.updated', created: 1, data: { object: { id: sub.id } } });
-      expect(await body(await handle(req('POST', '/api/cron/expiring', { headers: { authorization: 'Bearer cron-secret' } }), w.deps))).toEqual({ sent: 0 });
+      expect(await body(await handle(req('POST', '/api/cron/expiring', { headers: { authorization: 'Bearer cron-secret' } }), w.deps))).toEqual({ sent: 0, trial: 0 });
     });
   });
 });

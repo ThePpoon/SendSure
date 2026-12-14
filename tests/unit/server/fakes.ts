@@ -31,7 +31,7 @@ export class FakeDb implements Db {
     return (this.demo as Array<DemoRequest & { created_at?: string }>).filter((x) => x.email === email && (x.created_at ?? '') >= sinceIso);
   }
   async createOrg(name: string, locale: 'th' | 'en', owner: { id: string; email: string }) {
-    const org: Org = { id: this.id(), name, locale, billing_name: null, billing_address: null, tax_id: null, branch: null, billing_email: null, stripe_customer_id: null };
+    const org: Org = { id: this.id(), name, locale, billing_name: null, billing_address: null, tax_id: null, branch: null, billing_email: null, stripe_customer_id: null, trial_used_at: null };
     this.orgs.set(org.id, org);
     this.members.push({ org_id: org.id, user_id: owner.id, email: owner.email, role: 'owner' });
     return org;
@@ -80,6 +80,21 @@ export class FakeDb implements Db {
   }
   async subscriptionsEndingBetween(from: string, to: string) {
     return [...this.subs.values()].filter((s) => s.current_period_end && s.current_period_end >= from && s.current_period_end <= to);
+  }
+  trialUsers = new Map<string, string>(); // user → org whose trial they used
+  async claimTrial(orgId: string, userId: string) {
+    const org = this.orgs.get(orgId)!;
+    if (org.trial_used_at) return 'org_used' as const;
+    if ([...this.trialUsers.keys()].includes(userId)) return 'user_used' as const;
+    org.trial_used_at = new Date(this.clockNow()).toISOString();
+    this.trialUsers.set(userId, orgId);
+    return 'ok' as const;
+  }
+  async trialsDue(beforeIso: string) {
+    return [...this.subs.values()].filter((s) => s.status === 'trialing' && !s.stripe_subscription_id && (s.trial_notice ?? 0) < 3 && !!s.current_period_end && s.current_period_end <= beforeIso);
+  }
+  async setTrialNotice(orgId: string, n: number) {
+    this.subs.get(orgId)!.trial_notice = n;
   }
   async markExpiringNotice(orgId: string, end: string) {
     this.subs.get(orgId)!.expiring_notice_for = end;

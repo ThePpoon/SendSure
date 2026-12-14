@@ -279,3 +279,35 @@ describe('trial migration (PGlite)', () => {
     await expect(asUser(db, OWNER, () => db.query(`update public.orgs set trial_used_at = null where id = $1`, [ORG]))).rejects.toThrow(/permission denied/);
   });
 });
+
+describe('device counts (PGlite)', () => {
+  let db: PGlite;
+  const h = (c: string) => c.repeat(64);
+  beforeEach(async () => {
+    db = await freshDb();
+    await seed(db);
+    await db.exec(`insert into public.org_rules (org_id, version) values ('${ORG}', 3)`);
+    await db.query(`select public.record_device($1, $2, 3)`, [ORG, h('a')]);
+    await db.query(`select public.record_device($1, $2, 2)`, [ORG, h('b')]);
+    await db.query(`select public.record_device($1, $2, 3)`, [ORG, h('a')]); // same device again
+    await db.exec(`insert into public.org_devices (org_id, device, last_sync, rules_version) values ('${ORG}', '${h('c')}', now() - interval '30 days', 3)`);
+  });
+
+  it('counts devices seen in 7 days, all known, and those on the latest rules; admins at aal2 only', async () => {
+    const q = () => db.query<Record<string, unknown>>(`select * from public.deployment_status($1)`, [ORG]);
+    const r = (await asUser(db, ADMIN, q)).rows[0]!;
+    expect([r.devices_7d, r.devices_total, r.on_latest]).toEqual([2, 3, 1]);
+    expect(r.last_sync).toBeTruthy();
+    await expect(asUser(db, MEMBER, q)).rejects.toThrow(/forbidden/);
+    await expect(asUser(db, ADMIN, q, 'aal1')).rejects.toThrow(/forbidden/);
+    await expect(asUser(db, OUTSIDER, q)).rejects.toThrow(/forbidden/);
+  });
+
+  it('the table itself is closed to clients and holds no identifying column', async () => {
+    await expect(asUser(db, ADMIN, () => db.query('select * from public.org_devices'))).rejects.toThrow(/permission denied/);
+    await expect(asUser(db, ADMIN, () => db.query(`select public.record_device($1, $2, 1)`, [ORG, h('d')]))).rejects.toThrow(/permission denied/);
+    await expect(db.query(`select public.record_device($1, 'not-a-hash', 1)`, [ORG])).rejects.toThrow(/check/);
+    const cols = await db.query<{ column_name: string }>(`select column_name from information_schema.columns where table_name = 'org_devices' order by ordinal_position`);
+    expect(cols.rows.map((c) => c.column_name)).toEqual(['org_id', 'device', 'first_seen', 'last_sync', 'rules_version']);
+  });
+});

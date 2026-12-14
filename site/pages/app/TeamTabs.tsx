@@ -7,6 +7,7 @@ import { A } from '../../ui';
 import { ApiError, api, sb, type Org, type Role, type Subscription } from './client';
 import { useReauth } from './mfa';
 import { isLive } from './plan';
+import { DeployWizard, DeploymentStatus } from './Wizard';
 import { Msg, useDate, useErrorText } from './shared';
 
 /**
@@ -281,6 +282,7 @@ export function DeployTab({ d }: { d: TeamData }) {
   return (
     <section>
       {!live(d.sub) && <PlanNeeded />}
+      {live(d.sub) && d.role !== 'member' && <DeploymentStatus orgId={d.org.id} />}
       <ol className="steps-list">
         <li>
           <h3>{t('1. รับคีย์ใบอนุญาต', '1. Get the licence key')}</h3>
@@ -325,33 +327,16 @@ export function DeployTab({ d }: { d: TeamData }) {
         </li>
         <li>
           <h3>{t('2. แจกให้ทุกเครื่อง', '2. Roll it out')}</h3>
-          <p className="sub">
-            {t('ดาวน์โหลด policy แล้วตั้งค่าตาม', 'Download the policy and apply it as in the')} <A href="/docs/admin/#policy">{t('คู่มือผู้ดูแลระบบ', 'admin guide')}</A>.{' '}
-            {t('หรือให้สมาชิกวางคีย์เองในหน้าตั้งค่าของส่วนขยาย', 'Or members can paste the key on the extension’s settings page.')}
-          </p>
           <label className="check">
             <input type="checkbox" checked={withRules} onChange={(e) => setWithRules(e.target.checked)} />
             <span>
-              {t(
-                'ใส่กฎใน policy ด้วย (สำหรับเครื่องที่เข้าถึง sendsure ไม่ได้) ไม่ใส่ = ส่วนขยายรับกฎจากคอนโซลเอง',
-                'Also put the rules in the policy (for devices that can’t reach SendSure). Off = extensions fetch rules from the console.',
-              )}
+              {t('ใส่กฎใน policy ด้วย (สำหรับเครื่องที่เข้าถึง sendsure ไม่ได้) ไม่ใส่ = ส่วนขยายรับกฎจากคอนโซลเอง', 'Include the rules in the policy too (for devices that can’t reach SendSure). Unticked = the extension fetches rules from the console itself.')}
             </span>
           </label>
-          <div className="btn-row">
-            <button
-              type="button"
-              className="btn btn-ghost"
-              disabled={!lic}
-              onClick={() => download(`sendsure-policy-google-admin-${slug}.json`, Object.fromEntries(Object.entries(values()).map(([k, v]) => [k, { Value: v }])))}
-            >
-              {t('Google Admin (Policy for extensions)', 'Google Admin (Policy for extensions)')}
-            </button>
-            <button type="button" className="btn btn-ghost" disabled={!lic} onClick={() => download(`sendsure-policy-${slug}.json`, values())}>
-              {t('JSON ทั่วไป (Windows / macOS / Linux)', 'Plain JSON (Windows / macOS / Linux)')}
-            </button>
-          </div>
-          {!lic && <p className="hint">{t('แสดงคีย์ก่อน แล้วจึงดาวน์โหลดได้', 'Show the key first, then download.')}</p>}
+          <DeployWizard orgId={d.org.id} values={() => (lic ? values() : { license: '' })} slug={slug} hasKey={!!lic} session={d.session} />
+          <p className="sub">
+            {t('หรือให้สมาชิกวางคีย์เองในหน้าตั้งค่าของส่วนขยาย', 'Or members can paste the key on the extension’s settings page.')}
+          </p>
         </li>
       </ol>
     </section>

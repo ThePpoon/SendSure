@@ -160,8 +160,13 @@ export class FakeDb implements Db {
     this.rates.set(k, n);
     return n <= max;
   }
-  async pruneOperational() {
+  devices = new Map<string, { org: string; last: number; version: number }>();
+  async recordDevice(orgId: string, hash: string, version: number) {
+    this.devices.set(`${orgId}|${hash}`, { org: orgId, last: this.clockNow(), version });
+  }
+  async pruneOperational(_r?: string, _a?: string, deviceBefore?: string) {
     this.rates.clear();
+    for (const [k, v] of this.devices) if (deviceBefore && v.last < Date.parse(deviceBefore)) this.devices.delete(k);
   }
   async updateOrg(orgId: string, patch: OrgPatch) {
     return Object.assign(this.orgs.get(orgId)!, patch);

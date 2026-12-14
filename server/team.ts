@@ -5,7 +5,7 @@ import { getUser, requireFresh } from './auth';
 import type { Deps } from './billing';
 import type { StatsRow } from './db';
 import { isEntitled } from './entitlement';
-import { HttpError, json, readJson, str } from './http';
+import { HttpError, json, readJson, sha256Hex, str } from './http';
 import { checkLicence, licenceExpiry, signer, signRow } from './license';
 
 /**
@@ -155,6 +155,11 @@ export async function extSync(d: Deps, req: Request): Promise<Response> {
   }
   const license = current.id === payload.id && current.kid === payload.kid && Date.parse(current.expires_at) / 1000 === payload.exp ? str(b.license, 2000) : await signRow(d.env, current, org, sub);
   const rules = await d.db.getOrgRules(org.id);
+  // Deployment status: one org-specific hash per install, counts only (see supabase/migrations/…_devices.sql).
+  if (b.device !== undefined) {
+    if (typeof b.device !== 'string' || !/^[0-9a-f]{32}$/.test(b.device)) throw new HttpError(400, 'invalid_device');
+    await d.db.recordDevice(org.id, await sha256Hex(`${org.id}:${b.device}`), rules?.version ?? 0);
+  }
   return json(
     { license, org: org.id, name: org.name, rules: rules?.rules ?? [], allow: rules?.allow ?? [], stats: rules?.stats_enabled ?? false, version: rules?.version ?? 0 },
     200,

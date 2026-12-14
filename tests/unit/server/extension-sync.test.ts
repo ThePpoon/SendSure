@@ -100,7 +100,7 @@ describe('extension Team sync, end to end', () => {
 
     const cache = await team.syncTeam(w.clock.now);
     expect(cache).toMatchObject({ name: 'บริษัท ตัวอย่าง จำกัด', stats: true, version: 1 });
-    expect(sent).toEqual([{ path: '/api/ext/sync', body: { license: key } }]); // only the key
+    expect(sent).toEqual([{ path: '/api/ext/sync', body: { license: key, device: expect.stringMatching(/^[0-9a-f]{32}$/) } }]); // the key and a random install id
 
     const cfg = await orgStore.loadOrg();
     expect(cfg.rules.map((r) => r.id)).toEqual(['team:p']);
@@ -156,6 +156,46 @@ describe('extension Team sync, end to end', () => {
     await team.setUserLicense(key);
     await team.removeUserLicense();
     expect(await orgStore.loadOrg()).toEqual({ rules: [], allow: [] });
+  });
+
+  describe('deployment status (device counts)', () => {
+    it('the install id is made only when a licence syncs, is stable, and the server keeps only an org-specific hash', async () => {
+      await trustTestKey();
+      expect(await team.syncTeam(w.clock.now)).toBeNull(); // no licence: nothing sent, nothing created
+      expect(c.local.installId).toBeUndefined();
+      await team.setUserLicense(await issue());
+      await team.syncTeam(w.clock.now);
+      const id = c.local.installId as string;
+      expect(id).toMatch(/^[0-9a-f]{32}$/);
+      await team.syncTeam(w.clock.now);
+      expect(c.local.installId).toBe(id);
+      expect(w.db.devices.size).toBe(1); // the same install counts once
+      const [key] = [...w.db.devices.keys()];
+      expect(key).not.toContain(id);
+      expect(key!.split('|')[1]).toMatch(/^[0-9a-f]{64}$/);
+    });
+
+    it('a second install counts separately; a malformed id is refused; the same id in another organisation is a different hash', async () => {
+      await trustTestKey();
+      const lic = await issue();
+      const call = (device: unknown) => handle(req('POST', '/api/ext/sync', { body: { license: lic, device }, headers: { origin: 'chrome-extension://abc' } }), w.deps);
+      expect((await call('a'.repeat(32))).status).toBe(200);
+      expect((await call('b'.repeat(32))).status).toBe(200);
+      expect(w.db.devices.size).toBe(2);
+      for (const bad of ['short', 5, 'Z'.repeat(32), 'a'.repeat(33)]) expect((await call(bad)).status, String(bad)).toBe(400);
+      const other = await w.db.createOrg('Other', 'th', { id: 'u-admin', email: 'admin@example.com' });
+      const { sha256Hex } = await import('../../../server/http');
+      expect(await sha256Hex(`${orgId}:${'a'.repeat(32)}`)).not.toBe(await sha256Hex(`${other.id}:${'a'.repeat(32)}`));
+    });
+
+    it('the daily job forgets devices not seen for 90 days', async () => {
+      await trustTestKey();
+      const lic = await issue();
+      await handle(req('POST', '/api/ext/sync', { body: { license: lic, device: 'a'.repeat(32) }, headers: { origin: 'chrome-extension://abc' } }), w.deps);
+      w.clock.now += 91 * 86_400_000;
+      await handle(req('POST', '/api/cron/daily', { headers: { authorization: 'Bearer cron-secret' } }), w.deps);
+      expect(w.db.devices.size).toBe(0);
+    });
   });
 
   describe('revoking and rotating', () => {

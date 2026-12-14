@@ -47,3 +47,32 @@ test('Thai first', async ({ page }) => {
   await page.getByRole('button', { name: 'เริ่มทดลองใช้ 14 วัน' }).click();
   await expect(page.getByRole('heading', { name: /กำลังทดลองใช้ · เหลือ 14 วัน/ })).toBeVisible();
 });
+
+test('deployment status counts devices, and the wizard verifies the first sync', async ({ page }) => {
+  const org = await newOrg();
+  await h.signIn(page, 'tok-owner');
+  await page.goto(`${h.url}/en/app/#/billing`);
+  await page.getByRole('button', { name: 'Start the 14-day trial' }).click();
+  await page.getByRole('link', { name: 'Deploy' }).click();
+  await expect(page.getByText('No device has synced yet')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Show the licence key' }).click();
+  const licence = await page.getByLabel('Licence key').inputValue();
+  await page.getByRole('radio', { name: /Windows/ }).check();
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download the .reg file' }).click()]);
+  expect(download.suggestedFilename()).toMatch(/\.reg$/);
+  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByRole('button', { name: 'Go to verify' }).click();
+  await expect(page.getByText('No device has synced since you started this wizard yet')).toBeVisible();
+
+  // A device syncs (an extension calling the API with the key).
+  const r = await fetch(`${h.url}/api/ext/sync`, { method: 'POST', headers: { 'content-type': 'application/json', origin: 'chrome-extension://abc' }, body: JSON.stringify({ license: licence, device: 'a'.repeat(32) }) });
+  expect(r.status).toBe(200);
+  await page.getByRole('button', { name: 'Check again' }).click();
+  await expect(page.getByText(/It works\. 1 device\(s\) have synced/)).toBeVisible();
+  expect(org.id).toBeTruthy();
+  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByRole('button', { name: 'Refresh' }).click();
+  await expect(page.getByTestId('devices-7d')).toHaveText('1');
+});

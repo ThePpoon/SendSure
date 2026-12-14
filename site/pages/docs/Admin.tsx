@@ -294,8 +294,8 @@ export default function Admin() {
       </ul>
       <p>
         {t(
-          'สิ่งที่ส่วนขยายส่งไปที่ SendSure: คีย์ใบอนุญาตเท่านั้น และถ้าองค์กรเปิดสถิติ จะส่ง “วันที่ ประเภทข้อมูล จำนวน” เพิ่ม ไม่มีข้อความ ไฟล์ หรือค่าที่ตรวจพบ คีย์ใช้ได้ถึงสิ้นรอบบิล + 14 วันและต่ออายุเอง เมื่อหมดอายุ เฉพาะการซิงก์และสถิติหยุด กฎที่ดาวน์โหลดไว้ยังป้องกันต่อ',
-          'What the extension sends to SendSure: the licence key only, plus, if your organisation turns stats on, “date, data type, count”. Never text, files or detected values. Keys last until the end of the billing period + 14 days and renew themselves. When one expires only syncing and stats stop; rules already downloaded keep protecting.',
+          'สิ่งที่ส่วนขยายส่งไปที่ SendSure: คีย์ใบอนุญาตกับรหัสสุ่มของการติดตั้ง (ใช้นับจำนวนเครื่อง ไม่ระบุตัวบุคคล) และถ้าองค์กรเปิดสถิติ จะส่ง “วันที่ ประเภทข้อมูล จำนวน” เพิ่ม ไม่มีข้อความ ไฟล์ หรือค่าที่ตรวจพบ คีย์ใช้ได้ถึงสิ้นรอบบิล + 14 วันและต่ออายุเอง เมื่อหมดอายุ เฉพาะการซิงก์และสถิติหยุด กฎที่ดาวน์โหลดไว้ยังป้องกันต่อ',
+          'What the extension sends to SendSure: the licence key and a random install id (so the console can count devices, never who), plus, if your organisation turns stats on, “date, data type, count”. Never text, files or detected values. Keys last until the end of the billing period + 14 days and renew themselves. When one expires only syncing and stats stop; rules already downloaded keep protecting.',
         )}
       </p>
     </DocsLayout>

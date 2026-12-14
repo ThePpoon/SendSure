@@ -183,7 +183,9 @@ export interface Db {
   /** Counts a hit; false once `key` is over `max` hits in the current `windowSeconds` window. */
   rateHit(key: string, windowSeconds: number, max: number): Promise<boolean>;
   /** Retention: drop rate-limit counters and audit rows older than the given instant. */
-  pruneOperational(rateBefore: string, auditBefore: string): Promise<void>;
+  pruneOperational(rateBefore: string, auditBefore: string, deviceBefore: string): Promise<void>;
+  /** Notes that one install synced (by an org-specific hash of its random id) and which rules version it now has. */
+  recordDevice(orgId: string, deviceHash: string, version: number): Promise<void>;
   updateOrg(orgId: string, patch: OrgPatch): Promise<Org>;
   deleteOrg(orgId: string): Promise<void>;
 
@@ -358,7 +360,11 @@ export class SupabaseDb implements Db {
   async rateHit(key: string, windowSeconds: number, max: number) {
     return (await this.one(this.sb.rpc('rate_hit', { p_key: key, p_window_seconds: windowSeconds, p_max: max }))) as boolean;
   }
-  async pruneOperational(rateBefore: string, auditBefore: string) {
+  async recordDevice(orgId: string, deviceHash: string, version: number) {
+    await this.one(this.sb.rpc('record_device', { p_org: orgId, p_device: deviceHash, p_version: version }));
+  }
+  async pruneOperational(rateBefore: string, auditBefore: string, deviceBefore: string) {
+    await this.one(this.sb.from('org_devices').delete().lt('last_sync', deviceBefore));
     await this.one(this.sb.from('rate_limits').delete().lt('window_start', rateBefore));
     await this.one(this.sb.from('audit_log').delete().lt('created_at', auditBefore));
   }

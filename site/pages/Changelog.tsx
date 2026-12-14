@@ -27,6 +27,13 @@ export default function Changelog() {
           ],
         ],
         [
+          t('การติดตั้งในองค์กร', 'Rollout'),
+          [
+            t('สถานะการติดตั้งในคอนโซล: จำนวนเครื่องที่ซิงก์และเวลาซิงก์ล่าสุด (นับอย่างเดียว ไม่ระบุตัวบุคคล)', 'Deployment status in the console: devices synced and last sync time (counts only, never who)'),
+            t('ตัวช่วยติดตั้งทีละขั้น: Google Admin, Windows (Registry/GPO), JSON พร้อมขั้นตอนตรวจสอบ', 'Step-by-step rollout wizard: Google Admin, Windows (Registry/GPO) and plain JSON, with a verify step'),
+          ],
+        ],
+        [
           t('ทดลองใช้แผน Team', 'Team trial'),
           [
             t('ทดลองใช้แผน Team ฟรี 14 วัน ไม่ต้องใช้บัตร (สูงสุด 5 ที่นั่ง) พร้อมอีเมลเตือนก่อนหมดเวลา ครบแล้วหยุดเอง ไม่มีการเรียกเก็บเงิน', 'Free 14-day Team trial with no card (up to 5 seats), with reminder emails before it ends. It stops on its own and nothing is charged'),

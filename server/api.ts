@@ -350,6 +350,6 @@ async function cronExpiring(d: Deps, req: Request): Promise<Response> {
   // Retention: rate-limit counters 2 days, audit log 24 months (privacy policy).
   const audit = new Date(d.now());
   audit.setUTCMonth(audit.getUTCMonth() - 24);
-  await d.db.pruneOperational(new Date(d.now() - 2 * 86_400_000).toISOString(), audit.toISOString());
+  await d.db.pruneOperational(new Date(d.now() - 2 * 86_400_000).toISOString(), audit.toISOString(), new Date(d.now() - 90 * 86_400_000).toISOString());
   return json({ sent: await sendExpiringNotices(d), trial: await sendTrialNotices(d) });
 }

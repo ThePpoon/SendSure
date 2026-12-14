@@ -184,6 +184,13 @@ export async function startHarness() {
         await w.db.audit({ org_id: org, actor_id: me.id, action: m[1] === 'remove_member' ? 'member.remove' : 'member.role', target: target.user_id });
         return reply(res, 200, null);
       }
+      if (m[1] === 'deployment_status') {
+        if (!role || role === 'member' || s.aal !== 'aal2') return reply(res, 403, { message: 'forbidden', code: '42501' });
+        const mine = [...w.db.devices.values()].filter((x) => x.org === org);
+        const latest = w.db.rules.get(org)?.version ?? 0;
+        const recent = mine.filter((x) => x.last > Date.now() - 7 * 86_400_000);
+        return reply(res, 200, [{ devices_7d: recent.length, devices_total: mine.length, on_latest: recent.filter((x) => x.version === latest).length, last_sync: mine.length ? new Date(Math.max(...mine.map((x) => x.last))).toISOString() : null }]);
+      }
       return reply(res, 404, { message: 'unknown function' });
     }
     m = /^\/rest\/v1\/(\w+)$/.exec(path);

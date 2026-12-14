@@ -26,6 +26,15 @@ export function useErrorText() {
       invalid_code: t('โค้ดต้องเป็น A–Z 0–9 - _ ยาว 3–40 ตัว', 'Codes are 3–40 characters: A–Z, 0–9, - and _'),
       stripe_error: t('Stripe ปฏิเสธคำขอ ตรวจ STRIPE_SECRET_KEY', 'Stripe refused the request. Check STRIPE_SECRET_KEY'),
       too_large: t('ข้อมูลใหญ่เกินไป', 'That’s too much data'),
+      mfa_required: t('ต้องยืนยันตัวตนสองชั้นก่อน ออกจากระบบแล้วเข้าใหม่เพื่อกรอกรหัสจากแอป', 'Two-step sign-in is required. Sign in again and enter the code from your app'),
+      reauth_required: t('ยืนยันตัวตนอีกครั้งด้วยรหัสจากแอป', 'Please confirm with a fresh code from your app'),
+      cancelled: t('ยกเลิกแล้ว', 'Cancelled'),
+      rate_limited: t('ทำรายการถี่เกินไป รอสักครู่แล้วลองใหม่', 'Too many attempts. Wait a bit and try again'),
+      email_unconfirmed: t('ยังไม่ได้ยืนยันอีเมลนี้', 'This email address isn’t confirmed yet'),
+      invalid_tax_id: t('เลขประจำตัวผู้เสียภาษีต้องเป็นตัวเลข 13 หลัก', 'The tax ID must be 13 digits'),
+      invalid_billing_email: t('อีเมลรับใบเสร็จไม่ถูกต้อง', 'The receipts email isn’t valid'),
+      confirmation_mismatch: t('ชื่อที่พิมพ์ไม่ตรงกับชื่อองค์กร', 'That doesn’t match the organisation’s name'),
+      cancel_subscription_first: t('ต้องยกเลิกแผนก่อนจึงจะลบองค์กรได้', 'Cancel the plan before deleting the organisation'),
       last_owner: t('ต้องมีเจ้าของอย่างน้อยหนึ่งคน', 'An organisation needs at least one owner'),
     };
     return map[code] ?? t('เกิดข้อผิดพลาด ลองใหม่อีกครั้ง', 'Something went wrong. Please try again.');

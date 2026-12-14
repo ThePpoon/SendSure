@@ -5,6 +5,7 @@ import { parseOrg, sanitizeTag, termError, type CustomRule, type RuleKind } from
 import { useLang, useT } from '../../i18n';
 import { A } from '../../ui';
 import { ApiError, api, sb, type Org, type Role, type Subscription } from './client';
+import { useReauth } from './mfa';
 import { Msg, useDate, useErrorText } from './shared';
 
 /**
@@ -235,6 +236,7 @@ export function DeployTab({ d }: { d: TeamData }) {
   const t = useT();
   const date = useDate();
   const errText = useErrorText();
+  const reauth = useReauth();
   const { row } = useOrgRules(d.org.id);
   const [lic, setLic] = useState<{ license: string; expires_at: string } | null>(null);
   const [withRules, setWithRules] = useState(false);
@@ -245,8 +247,23 @@ export function DeployTab({ d }: { d: TeamData }) {
     setBusy(true);
     setMsg(null);
     try {
-      setLic(await api<{ license: string; expires_at: string }>(d.session, `/orgs/${d.org.id}/license`, { rotate }));
+      // Showing a key asks for a fresh authenticator code.
+      setLic(await reauth(() => api<{ license: string; expires_at: string }>(d.session, `/orgs/${d.org.id}/license`, { rotate })));
       if (rotate) setMsg({ kind: 'ok', text: t('ออกคีย์ใหม่แล้ว คีย์เก่าซิงก์ไม่ได้อีก (แต่ยังผ่านการตรวจแบบออฟไลน์จนหมดอายุ)', 'New key issued. Old keys can no longer sync (they still verify offline until they expire).') });
+    } catch (e) {
+      setMsg({ kind: 'err', text: errText(e) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function revokeAll() {
+    setBusy(true);
+    setMsg(null);
+    try {
+      await api(d.session, `/orgs/${d.org.id}/license`, { revoke: true });
+      setLic(null);
+      setMsg({ kind: 'ok', text: t('ยกเลิกคีย์ทั้งหมดแล้ว ทุกเครื่องซิงก์ไม่ได้จนกว่าจะออกคีย์ใหม่', 'All keys revoked. Every device stops syncing until you issue a new key.') });
     } catch (e) {
       setMsg({ kind: 'err', text: errText(e) });
     } finally {
@@ -287,6 +304,14 @@ export function DeployTab({ d }: { d: TeamData }) {
                   onClick={() => confirm(t('ยกเลิกคีย์เดิมทั้งหมดแล้วออกคีย์ใหม่? เครื่องที่ใช้คีย์เดิมจะซิงก์ไม่ได้จนกว่าจะได้คีย์ใหม่', 'Revoke every earlier key and issue a new one? Devices on old keys stop syncing until they get the new key.')) && void issue(true)}
                 >
                   {t('ออกคีย์ใหม่ (ถ้าคีย์รั่ว)', 'Rotate (if the key leaked)')}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  disabled={busy}
+                  onClick={() => confirm(t('ยกเลิกคีย์ทั้งหมดโดยไม่ออกคีย์ใหม่? ทุกเครื่องจะซิงก์ไม่ได้', 'Revoke every key without issuing a new one? All devices stop syncing.')) && void revokeAll()}
+                >
+                  {t('ยกเลิกคีย์ทั้งหมด', 'Revoke all keys')}
                 </button>
               </div>
             </>

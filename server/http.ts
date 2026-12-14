@@ -4,16 +4,39 @@ export class HttpError extends Error {
   constructor(
     public status: number,
     public code: string,
+    public headers: Record<string, string> = {},
   ) {
     super(code);
   }
 }
 
+/**
+ * Security headers for every API response. Cloudflare Pages applies site/public/_headers to static files
+ * only, not to Functions, so the API sets its own: JSON that no browser may sniff, frame or embed.
+ */
+export const API_SECURITY_HEADERS: Record<string, string> = {
+  'x-content-type-options': 'nosniff',
+  'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
+  'referrer-policy': 'no-referrer',
+  'cross-origin-resource-policy': 'same-site',
+  'strict-transport-security': 'max-age=31536000; includeSubDomains',
+  'permissions-policy': 'camera=(), microphone=(), geolocation=()',
+  'x-robots-tag': 'noindex',
+};
+
 export function json(data: unknown, status = 200, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers },
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...API_SECURITY_HEADERS, ...headers },
   });
+}
+
+/** Adds the security headers to any response (204 preflights, errors) without overriding what is set. */
+export function secured(r: Response): Response {
+  const h = new Headers(r.headers);
+  for (const [k, v] of Object.entries(API_SECURITY_HEADERS)) if (!h.has(k)) h.set(k, v);
+  if (!h.has('cache-control')) h.set('cache-control', 'no-store');
+  return new Response(r.body, { status: r.status, statusText: r.statusText, headers: h });
 }
 
 const MAX_BODY = 32 * 1024;

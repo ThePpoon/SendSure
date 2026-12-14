@@ -173,6 +173,9 @@ export async function syncSubscription(d: Deps, subscriptionId: string, knownOrg
     currency: item?.price?.currency ?? null,
   };
   await d.db.upsertSubscription(row);
+  if (!prev || prev.status !== row.status || prev.seats !== row.seats || prev.cancel_at_period_end !== row.cancel_at_period_end) {
+    await d.db.audit({ org_id: orgId, actor_id: null, action: 'plan.change', meta: { from: prev?.status ?? 'none', to: row.status, seats: row.seats, cancel_at_period_end: row.cancel_at_period_end } });
+  }
   return { ...row, expiring_notice_for: prev?.expiring_notice_for ?? null };
 }
 

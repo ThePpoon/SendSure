@@ -28,6 +28,9 @@ export interface Env {
   /** Shared secret for the scheduled "expiring soon" job. */
   CRON_SECRET?: string;
 
+  /** Origins allowed to call /api/ext/*: the extension's chrome-extension://<id>, comma-separated. Empty: none. */
+  EXTENSION_ORIGINS?: string;
+
   /** Ed25519 private key (PKCS#8, base64) that signs licences, and its key id. */
   LICENSE_SIGNING_KEY?: string;
   LICENSE_KEY_ID?: string;

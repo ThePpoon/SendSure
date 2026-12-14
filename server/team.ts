@@ -1,7 +1,7 @@
 import { ENTITY_TYPES } from '../src/core/types';
 import { parseOrg, termError } from '../src/org/rules';
-import { ADMINS, member } from './access';
-import { getUser } from './auth';
+import { ADMINS, limit, member } from './access';
+import { getUser, requireFresh } from './auth';
 import type { Deps } from './billing';
 import type { StatsRow } from './db';
 import { isEntitled } from './entitlement';
@@ -56,6 +56,7 @@ export function validateRules(raw: unknown): { rules: ReturnType<typeof parseOrg
 export async function saveRules(d: Deps, req: Request, [orgId]: string[]): Promise<Response> {
   const user = await getUser(req, d.env, d.fetch);
   await member(d, user, orgId!, ADMINS);
+  await limit(d, `rules:${user.id}`, 3600, 60);
   // Managing rules centrally is the Team feature; reading them stays possible after a plan ends.
   if (!isEntitled(await d.db.getSubscription(orgId!), d.now())) throw new HttpError(402, 'plan_required');
   const b = await readJson(req, 256 * 1024);
@@ -64,6 +65,7 @@ export async function saveRules(d: Deps, req: Request, [orgId]: string[]): Promi
   const prev = await d.db.getOrgRules(orgId!);
   const stats = typeof b.stats_enabled === 'boolean' ? b.stats_enabled : (prev?.stats_enabled ?? false);
   const version = await d.db.saveOrgRules(orgId!, { rules, allow, stats_enabled: stats }, user.id);
+  await d.db.audit({ org_id: orgId!, actor_id: user.id, action: 'rules.save', target: String(version), meta: { rules: rules.length, allow: allow.length, stats: stats } });
   return json({ ok: true, version, rules, allow, stats_enabled: stats });
 }
 
@@ -76,30 +78,52 @@ export async function issueLicence(d: Deps, req: Request, [orgId]: string[]): Pr
   const sub = await d.db.getSubscription(org.id);
   if (!isEntitled(sub, d.now())) throw new HttpError(402, 'plan_required');
   const b = await readJson(req);
-  if (b.rotate === true) await d.db.revokeLicenses(org.id);
+  await limit(d, `licence:${user.id}`, 3600, 20);
+  if (b.revoke === true) {
+    // Revoke without issuing a new key: every device stops syncing; keys still verify offline until they expire.
+    await d.db.revokeLicenses(org.id);
+    await d.db.audit({ org_id: org.id, actor_id: user.id, action: 'licence.revoke' });
+    return json({ revoked: true });
+  }
+  // Showing a key needs a second-factor check from the last few minutes.
+  requireFresh(user, d.now());
+  if (b.rotate === true) {
+    await d.db.revokeLicenses(org.id);
+    await d.db.audit({ org_id: org.id, actor_id: user.id, action: 'licence.rotate' });
+  }
   const s = await signer(d.env);
   const exp = licenceExpiry(sub!, d.now());
   let row = await d.db.latestLicense(org.id);
   if (!row || row.kid !== s.kid || Math.abs(Date.parse(row.expires_at) - exp.getTime()) > DAY) {
     row = await d.db.insertLicense({ org_id: org.id, kid: s.kid, expires_at: exp.toISOString(), issued_by: user.id });
   }
+  await d.db.audit({ org_id: org.id, actor_id: user.id, action: 'licence.reveal', target: row.id });
   return json({ license: await signRow(d.env, row, org, sub), expires_at: row.expires_at, id: row.id });
 }
 
 // ------------------------------------------------------------------ extension calls (CORS)
 
-export const CORS = {
-  'access-control-allow-origin': '*',
-  'access-control-allow-methods': 'POST, OPTIONS',
-  'access-control-allow-headers': 'content-type',
-  'access-control-max-age': '86400',
-};
+/**
+ * CORS for the extension's calls: only the extension's own origin (chrome-extension://<id>, listed in
+ * EXTENSION_ORIGINS, comma-separated) is allowed; a web page on any other origin gets no CORS headers, so
+ * its browser refuses to read the answer. No cookies are involved either way. With the list unset nothing
+ * is allowed (the extension's calls from a real browser fail closed).
+ */
+export function corsHeaders(req: Request, env: { EXTENSION_ORIGINS?: string }): Record<string, string> {
+  const origin = req.headers.get('origin');
+  const allowed = (env.EXTENSION_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+  const base = { vary: 'Origin' };
+  if (!origin || !allowed.includes(origin)) return base;
+  return { ...base, 'access-control-allow-origin': origin, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '86400' };
+}
 
 /** Checks the key offline-style (signature), then online (not revoked, plan active). */
-async function licensedOrg(d: Deps, key: string, allowExpired: boolean) {
+async function licensedOrg(d: Deps, key: string, allowExpired: boolean, kind: 'sync' | 'stats') {
   const check = await checkLicence(d.env, key, Math.floor(d.now() / 1000));
   if (!check.ok) throw new HttpError(401, 'invalid_license');
   if (check.expired && !allowExpired) throw new HttpError(401, 'expired');
+  // Per licence, not per address (we keep no IPs): a leaked key can't be used to hammer the database.
+  await limit(d, `ext-${kind}:${check.payload.id}`, 3600, kind === 'sync' ? 30 : 30);
   const row = await d.db.getLicense(check.payload.id);
   if (!row || row.org_id !== check.payload.org) throw new HttpError(401, 'invalid_license');
   if (row.revoked_at) throw new HttpError(403, 'revoked');
@@ -117,7 +141,7 @@ async function licensedOrg(d: Deps, key: string, allowExpired: boolean) {
  */
 export async function extSync(d: Deps, req: Request): Promise<Response> {
   const b = await readJson(req, 4096);
-  const { org, sub, row, payload } = await licensedOrg(d, str(b.license, 2000), true);
+  const { org, sub, row, payload } = await licensedOrg(d, str(b.license, 2000), true, 'sync');
   const s = await signer(d.env);
   const exp = licenceExpiry(sub, d.now());
   let current = row;
@@ -134,7 +158,6 @@ export async function extSync(d: Deps, req: Request): Promise<Response> {
   return json(
     { license, org: org.id, name: org.name, rules: rules?.rules ?? [], allow: rules?.allow ?? [], stats: rules?.stats_enabled ?? false, version: rules?.version ?? 0 },
     200,
-    CORS,
   );
 }
 
@@ -147,7 +170,7 @@ const TYPES = new Set<string>(ENTITY_TYPES);
  */
 export async function extStats(d: Deps, req: Request): Promise<Response> {
   const b = await readJson(req, 64 * 1024);
-  const { org } = await licensedOrg(d, str(b.license, 2000), false);
+  const { org } = await licensedOrg(d, str(b.license, 2000), false, 'stats');
   const rules = await d.db.getOrgRules(org.id);
   if (!rules?.stats_enabled) throw new HttpError(403, 'stats_off');
   const batch = str(b.batch, 200);
@@ -166,5 +189,5 @@ export async function extStats(d: Deps, req: Request): Promise<Response> {
     }
   }
   const added = rows.length ? await d.db.addStats(org.id, batch, rows) : false;
-  return json({ ok: true, duplicate: rows.length > 0 && !added }, 200, CORS);
+  return json({ ok: true, duplicate: rows.length > 0 && !added });
 }

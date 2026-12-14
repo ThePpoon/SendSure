@@ -21,6 +21,17 @@ export interface Org {
   stripe_customer_id: string | null;
 }
 
+export interface AuditEntry {
+  org_id: string | null;
+  actor_id: string | null;
+  action: string;
+  target?: string | null;
+  meta?: Record<string, string | number | boolean | null>;
+}
+
+/** What the console may change about an organisation (never the Stripe link). */
+export type OrgPatch = Partial<Pick<Org, 'name' | 'locale' | 'billing_name' | 'billing_address' | 'tax_id' | 'branch' | 'billing_email'>>;
+
 export interface Subscription {
   org_id: string;
   stripe_subscription_id: string;
@@ -157,6 +168,15 @@ export interface Db {
   addStats(orgId: string, batch: string, rows: StatsRow[]): Promise<boolean>;
   /** Deletes stats (and upload batch ids) older than the given day: retention, see the privacy policy. */
   pruneStats(beforeDay: string): Promise<void>;
+
+  /** Appends to the audit log: who, what, when. `meta` must hold only ids, counts and versions, never content. */
+  audit(e: AuditEntry): Promise<void>;
+  /** Counts a hit; false once `key` is over `max` hits in the current `windowSeconds` window. */
+  rateHit(key: string, windowSeconds: number, max: number): Promise<boolean>;
+  /** Retention: drop rate-limit counters and audit rows older than the given instant. */
+  pruneOperational(rateBefore: string, auditBefore: string): Promise<void>;
+  updateOrg(orgId: string, patch: OrgPatch): Promise<Org>;
+  deleteOrg(orgId: string): Promise<void>;
 
   isStaff(userId: string): Promise<boolean>;
   customers(): Promise<Customer[]>;
@@ -305,6 +325,23 @@ export class SupabaseDb implements Db {
   async pruneStats(beforeDay: string) {
     await this.one(this.sb.from('org_stats').delete().lt('day', beforeDay));
     await this.one(this.sb.from('stats_batches').delete().lt('received_at', `${beforeDay}T00:00:00Z`));
+  }
+
+  async audit(e: AuditEntry) {
+    await this.one(this.sb.rpc('write_audit', { p_org: e.org_id, p_actor: e.actor_id, p_action: e.action, p_target: e.target ?? null, p_meta: e.meta ?? {} }));
+  }
+  async rateHit(key: string, windowSeconds: number, max: number) {
+    return (await this.one(this.sb.rpc('rate_hit', { p_key: key, p_window_seconds: windowSeconds, p_max: max }))) as boolean;
+  }
+  async pruneOperational(rateBefore: string, auditBefore: string) {
+    await this.one(this.sb.from('rate_limits').delete().lt('window_start', rateBefore));
+    await this.one(this.sb.from('audit_log').delete().lt('created_at', auditBefore));
+  }
+  async updateOrg(orgId: string, patch: OrgPatch) {
+    return (await this.one(this.sb.from('orgs').update(patch).eq('id', orgId).select().single())) as Org;
+  }
+  async deleteOrg(orgId: string) {
+    await this.one(this.sb.from('orgs').delete().eq('id', orgId));
   }
 
   async isStaff(userId: string) {

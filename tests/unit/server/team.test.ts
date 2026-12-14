@@ -103,13 +103,28 @@ describe('Team: rules, licences, extension sync and stats', () => {
   });
 
   describe('extension sync', () => {
-    it('answers preflight and errors with CORS so the extension can read them', async () => {
-      const pre = await handle(new Request('https://sendsure.example/api/ext/sync', { method: 'OPTIONS' }), w.deps);
+    it('CORS: preflight and errors are readable by the extension’s origin only, never by any other site', async () => {
+      const EXT = 'chrome-extension://abcdefghijklmnopabcdefghijklmnop';
+      const pre = await handle(new Request('https://sendsure.example/api/ext/sync', { method: 'OPTIONS', headers: { origin: EXT } }), w.deps);
       expect(pre.status).toBe(204);
-      expect(pre.headers.get('access-control-allow-origin')).toBe('*');
+      expect(pre.headers.get('access-control-allow-origin')).toBe(EXT);
+      expect(pre.headers.get('vary')).toBe('Origin');
       const bad = await handle(ext('/api/ext/sync', { license: 'nope' }), w.deps);
       expect(bad.status).toBe(401);
-      expect(bad.headers.get('access-control-allow-origin')).toBe('*');
+      expect(bad.headers.get('access-control-allow-origin')).toBe(EXT);
+      for (const evil of ['https://evil.example', 'chrome-extension://zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz', 'null']) {
+        const p = await handle(new Request('https://sendsure.example/api/ext/sync', { method: 'OPTIONS', headers: { origin: evil } }), w.deps);
+        expect(p.status, evil).toBe(403);
+        expect(p.headers.get('access-control-allow-origin'), evil).toBeNull();
+        const r = await handle(ext('/api/ext/sync', { license: 'nope' }, evil), w.deps);
+        expect(r.headers.get('access-control-allow-origin'), evil).toBeNull();
+      }
+    });
+
+    it('fails closed when no extension origin is configured', async () => {
+      delete w.env.EXTENSION_ORIGINS;
+      const r = await handle(ext('/api/ext/sync', { license: 'nope' }), w.deps);
+      expect(r.headers.get('access-control-allow-origin')).toBeNull();
     });
 
     it('returns the organisation’s rules for a valid key, from a chrome-extension origin', async () => {

@@ -651,3 +651,15 @@ details p { margin: 0 0 22px; color: var(--muted); max-width: 64ch; }
   .invoice { border: 0; padding: 0; }
   body { font-size: 12pt; }
 }
+
+/* ---- security: two-step sign-in, confirm dialog, danger zone, activity log */
+.code-input { font-size: 28px; letter-spacing: .5em; text-align: center; max-width: 12ch; }
+.mfa-qr { margin: 12px 0; border: 1px solid var(--edge); border-radius: 12px; padding: 8px; background: #fff; }
+.mfa-enrol .steps { padding-left: 1.2em; }
+dialog.reauth { border: 1px solid var(--edge); border-radius: 16px; padding: 28px; max-width: min(440px, 100% - 32px); }
+dialog.reauth::backdrop { background: rgba(0, 0, 0, .45); }
+dialog.reauth .row { display: flex; gap: 12px; flex-wrap: wrap; }
+.btn-danger { background: #8a1c1c; color: #fff; border: 1px solid #8a1c1c; }
+.btn-danger:disabled { opacity: .45; cursor: not-allowed; }
+.danger-zone { border-color: #f3c2c2; }
+.meta { color: var(--muted); }

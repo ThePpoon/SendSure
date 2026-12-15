@@ -8,11 +8,15 @@
 import { env, pipeline } from '@huggingface/transformers';
 import { ortBuildName, type OrtDevice } from '../../src/detectors/ortBuild';
 import { initPerfDebug, perf, perfEntries } from '../../src/perf';
+import { recognize } from '../../src/ocr/engine';
+import { layoutPage, type OcrPage } from '../../src/ocr/layout';
+import { drawBoxes } from '../../src/ocr/burn';
+import { PDFDocument } from 'pdf-lib';
 import { detectMl, MlStopped, ML_MODEL_ID, ML_MODEL_REVISION, type RawEntity } from '../../src/detectors/ml';
-import type { MlScanResponse, ModelStatus, OffscreenRequest, PdfRedactResponse, PdfRenderResponse, PdfSnapResponse, PdfTextResponse } from '../../src/messaging/protocol';
+import type { MlScanResponse, ModelStatus, OcrBoxes, OcrImageResponse, OcrPdfRedactResponse, OcrPdfResponse, OffscreenRequest, PdfRedactResponse, PdfRenderResponse, PdfSnapResponse, PdfTextResponse } from '../../src/messaging/protocol';
 import { finalBox, type Raster } from '../../src/files/snap';
 import { buildRedactedPdf } from './redact';
-import type { RedactPlan } from '../../src/files/redactPlan';
+import { leftovers, type RedactPlan } from '../../src/files/redactPlan';
 import { fromBase64, openError, openPdf, readPdf, toBase64, type PdfDocLike, type PdfTaskLike } from '../../src/files/pdf';
 import * as pdfjs from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
@@ -293,6 +297,129 @@ function getClassifier(): Promise<Classify> {
   return loading;
 }
 
+/** OCR of one picture: decoded, scaled to a size the engine reads well, recognised, laid out (src/ocr/layout.ts). */
+async function ocrImage(data: string, mime: string): Promise<OcrImageResponse> {
+  try {
+    const bmp = await createImageBitmap(new Blob([fromBase64(data)], { type: mime }));
+    // Shrink very large pictures; enlarge only genuinely small ones (thumbnails). Enlarging a normal picture smooths its
+    // edges and makes the engine read it worse (measured: a blurred scan went from fully read to nearly nothing).
+    const long = Math.max(bmp.width, bmp.height);
+    const k = long > 3200 ? 3200 / long : long < 800 ? Math.min(2, 1000 / long) : 1;
+    const w = Math.max(1, Math.round(bmp.width * k));
+    const h = Math.max(1, Math.round(bmp.height * k));
+    const canvas = new OffscreenCanvas(w, h);
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#fff'; // transparent PNGs are read on white
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(bmp, 0, 0, w, h);
+    const t0 = performance.now();
+    const engine = await recognize(await canvas.convertToBlob({ type: 'image/png' }));
+    const page = layoutPage(engine, w, h);
+    perf('offscreen.ocr', performance.now() - t0, { px: w * h, chars: page.text.length, tokens: page.words.length });
+    const out = { ok: true as const, page, width: bmp.width, height: bmp.height };
+    bmp.close();
+    return out;
+  } catch (e) {
+    return { ok: false, error: String((e as Error)?.message ?? e) };
+  }
+}
+
+const MAX_OCR_PAGES = 30;
+const OCR_DPI = 200;
+const OCR_MAX_SIDE = 3200;
+
+/** A page of an open PDF drawn at about 200 dpi, for OCR (and for burning boxes into). */
+async function renderPageForOcr(d: { doc: PdfDocLike }, pageIndex: number): Promise<{ canvas: HTMLCanvasElement; wPt: number; hPt: number }> {
+  const page = (await d.doc.getPage(pageIndex + 1)) as unknown as {
+    getViewport(o: { scale: number }): { width: number; height: number };
+    render(o: Record<string, unknown>): { promise: Promise<void> };
+  };
+  const base = page.getViewport({ scale: 1 });
+  const scale = Math.min(OCR_DPI / 72, OCR_MAX_SIDE / Math.max(base.width, base.height));
+  const viewport = page.getViewport({ scale });
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(viewport.width);
+  canvas.height = Math.ceil(viewport.height);
+  const ctx = canvas.getContext('2d', { alpha: false })!;
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  await page.render({ canvas, canvasContext: ctx, viewport, intent: 'print' }).promise;
+  return { canvas, wPt: base.width, hPt: base.height };
+}
+
+const canvasBlob = (c: HTMLCanvasElement, type: string, q?: number) => new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('canvas'))), type, q));
+
+/** OCR of every page of a scanned PDF that is open here (from PDF_TEXT, which found no text in it). */
+async function ocrPdf(docId: string): Promise<OcrPdfResponse> {
+  const d = pdfDocs.get(docId);
+  if (!d) return { ok: false, error: 'closed' };
+  if (d.doc.numPages > MAX_OCR_PAGES) return { ok: false, error: 'pages' };
+  d.used = Date.now();
+  const run = (queues.get(docId) ?? Promise.resolve()).catch(() => {}).then(async () => {
+    const pages: OcrPage[] = [];
+    const sizes: Array<[number, number]> = [];
+    const t0 = performance.now();
+    for (let i = 0; i < d.doc.numPages; i++) {
+      const r = await renderPageForOcr(d, i);
+      pages.push(layoutPage(await recognize(await canvasBlob(r.canvas, 'image/png')), r.canvas.width, r.canvas.height));
+      sizes.push([r.wPt, r.hPt]);
+      r.canvas.width = r.canvas.height = 0;
+    }
+    perf('offscreen.ocrPdf', performance.now() - t0, { pages: pages.length, chars: pages.reduce((n, p) => n + p.text.length, 0) });
+    return { ok: true as const, pages, sizes };
+  });
+  queues.set(docId, run);
+  return run.catch((e: unknown) => ({ ok: false as const, error: String((e as Error)?.message ?? e) }));
+}
+
+/**
+ * A copy of a scanned PDF with a black box burned over each chosen place: the page is redrawn as a picture (so the
+ * covered pixels are really gone), pages with no boxes are copied as they are, the document properties are cleared, and
+ * every redrawn page is read by OCR once more: if a chosen value is still legible the copy is refused.
+ */
+async function ocrRedactPdf(docId: string, boxes: OcrBoxes[], forbidden: string[]): Promise<OcrPdfRedactResponse> {
+  const d = pdfDocs.get(docId);
+  if (!d) return { ok: false, error: 'closed' };
+  if (boxes.length !== d.doc.numPages) return { ok: false, error: 'pages' };
+  d.used = Date.now();
+  const run = (queues.get(docId) ?? Promise.resolve()).catch(() => {}).then(async () => {
+    const out = await PDFDocument.create();
+    let src: PDFDocument | null = null;
+    try {
+      src = await PDFDocument.load(d.bytes, { updateMetadata: false });
+    } catch {
+      src = null;
+    }
+    for (let i = 0; i < d.doc.numPages; i++) {
+      if (!boxes[i]!.length && src) {
+        const [copied] = await out.copyPages(src, [i]);
+        out.addPage(copied);
+        continue;
+      }
+      const r = await renderPageForOcr(d, i);
+      drawBoxes(r.canvas.getContext('2d')!, r.canvas.width, r.canvas.height, boxes[i]!);
+      if (boxes[i]!.length) {
+        const again = layoutPage(await recognize(await canvasBlob(r.canvas, 'image/png')), r.canvas.width, r.canvas.height);
+        const left = leftovers(again.text, forbidden);
+        if (left.length) throw new Error(`verify:${left.length}`);
+      }
+      const jpeg = new Uint8Array(await (await canvasBlob(r.canvas, 'image/jpeg', 0.88)).arrayBuffer());
+      const page = out.addPage([r.wPt, r.hPt]);
+      page.drawImage(await out.embedJpg(jpeg), { x: 0, y: 0, width: r.wPt, height: r.hPt });
+      r.canvas.width = r.canvas.height = 0;
+    }
+    out.setTitle('');
+    out.setAuthor('');
+    out.setSubject('');
+    out.setKeywords([]);
+    out.setCreator('SendSure');
+    out.setProducer('SendSure');
+    return { ok: true as const, data: toBase64(await out.save({ useObjectStreams: true })) };
+  });
+  queues.set(docId, run);
+  return run.catch((e: unknown) => ({ ok: false as const, error: String((e as Error)?.message ?? e) }));
+}
+
 /** Scans their callers gave up on. Checked between chunks, so a long scan stops soon after being cancelled. */
 const cancelled = new Set<number>();
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -349,6 +476,15 @@ chrome.runtime.onMessage.addListener((msg: OffscreenRequest, _sender, sendRespon
     case 'STATUS':
       sendResponse(status);
       return false;
+    case 'OCR_IMAGE':
+      void ocrImage(msg.data, msg.mime).then(sendResponse);
+      return true;
+    case 'OCR_PDF':
+      void ocrPdf(msg.docId).then(sendResponse);
+      return true;
+    case 'OCR_REDACT_PDF':
+      void ocrRedactPdf(msg.docId, msg.pages, msg.forbidden).then(sendResponse);
+      return true;
     case 'PERF':
       sendResponse(perfEntries());
       return false;

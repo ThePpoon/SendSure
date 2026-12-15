@@ -473,6 +473,18 @@ function Popup() {
           {tr('ใช้โมเดล AI ช่วยตรวจ', 'Use the AI model to help check')}
           <input className="sw" type="checkbox" checked={settings.useMl} onChange={(e) => void update({ useMl: e.target.checked })} />
         </label>
+        <div>
+          <label className="opt">
+            {tr('อ่านข้อความในรูปภาพ (OCR)', 'Read text in pictures (OCR)')}
+            <input className="sw" type="checkbox" checked={settings.useOcr} onChange={(e) => void update({ useOcr: e.target.checked })} />
+          </label>
+          <div className="hint">
+            {tr(
+              'ตรวจรูปภาพที่แนบ (PNG, JPG, WebP) ด้วย OCR ไทย+อังกฤษในเครื่อง ไม่ส่งรูปไปที่ไหน ชุดข้อมูลประมาณ 8 MB อยู่ในส่วนขยายแล้ว ไม่ต้องดาวน์โหลด โหลดเข้าหน่วยความจำเมื่อมีรูปให้ตรวจเท่านั้น อ่านลายมือและภาพถ่ายเอียงมากไม่ได้',
+              'Checks attached pictures (PNG, JPG, WebP) with Thai + English OCR on this device. Pictures are not sent anywhere. The data (about 8 MB) is already inside the extension, so nothing is downloaded, and it is loaded into memory only when a picture is checked. It cannot read handwriting or very tilted photos.',
+            )}
+          </div>
+        </div>
         <div className={settings.useMl ? '' : 'dim'}>
           <div className="opt">
             <label htmlFor="thr">{tr('ความมั่นใจขั้นต่ำของ AI', 'AI minimum confidence')}</label>

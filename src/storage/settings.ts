@@ -21,6 +21,11 @@ export interface Settings {
    * hidden) or 'realistic' (a made-up value of the same kind, so the conversation reads naturally). Text prompts only.
    */
   replaceStyle: ReplaceStyle;
+  /**
+   * Read the text in pictures on the device with OCR. OFF until the user turns it on: the engine and its Thai and English
+   * models ship inside the extension (about 8 MB) but are only loaded when a picture is checked.
+   */
+  useOcr: boolean;
   /** The one-time offer to turn the AI model on has been answered (or does not apply: an existing install). */
   aiOfferSeen: boolean;
   /** Minimum ML confidence. */
@@ -55,6 +60,7 @@ export const DEFAULT_SETTINGS: Settings = {
   useMl: false,
   aiOfferSeen: false,
   replaceStyle: 'tag',
+  useOcr: false,
   mlThreshold: 0.5,
   autoRedactPaste: false,
   askOnPaste: true,

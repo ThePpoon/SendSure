@@ -5,7 +5,7 @@ import { isPausedEverywhere, togglePatch } from '../src/storage/pause';
 import { setLang, tr } from '../src/i18n';
 import { shouldOpenWelcome, WELCOME_PAGE } from '../src/welcome';
 import { onTeamChanged, syncTeam, uploadStats } from '../src/team/store';
-import type { BgRequest, MlScanResponse, ModelStatus, OffscreenRequest, PdfRedactResponse, PdfRenderResponse, PdfSnapResponse, PdfTextResponse } from '../src/messaging/protocol';
+import type { BgRequest, MlScanResponse, ModelStatus, OcrImageResponse, OcrPdfRedactResponse, OcrPdfResponse, OffscreenRequest, PdfRedactResponse, PdfRenderResponse, PdfSnapResponse, PdfTextResponse } from '../src/messaging/protocol';
 
 /**
  * Background service worker: routes messages and owns the offscreen document that hosts the ML model.
@@ -270,6 +270,24 @@ export default defineBackground(() => {
       case 'PDF_CLOSE':
         void hasOffscreen().then((open) => open && chrome.runtime.sendMessage({ target: 'offscreen', type: 'PDF_CLOSE', docId: msg.docId }).catch(() => {}));
         return false;
+
+      case 'OCR_IMAGE':
+        toOffscreen<OcrImageResponse>({ target: 'offscreen', type: 'OCR_IMAGE', data: msg.data, mime: msg.mime })
+          .then(sendResponse)
+          .catch((e: unknown) => sendResponse({ ok: false, error: String(e) } satisfies OcrImageResponse));
+        return true;
+
+      case 'OCR_PDF':
+        toOffscreen<OcrPdfResponse>({ target: 'offscreen', type: 'OCR_PDF', docId: msg.docId })
+          .then(sendResponse)
+          .catch((e: unknown) => sendResponse({ ok: false, error: String(e) } satisfies OcrPdfResponse));
+        return true;
+
+      case 'OCR_REDACT_PDF':
+        toOffscreen<OcrPdfRedactResponse>({ target: 'offscreen', type: 'OCR_REDACT_PDF', docId: msg.docId, pages: msg.pages, forbidden: msg.forbidden })
+          .then(sendResponse)
+          .catch((e: unknown) => sendResponse({ ok: false, error: String(e) } satisfies OcrPdfRedactResponse));
+        return true;
 
       case 'CHECK_SELECTION':
         // Only from the extension's own pages: the right-click menu is the way in from a web page (a content script's

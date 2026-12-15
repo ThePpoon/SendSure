@@ -8,7 +8,7 @@
     "dev": "wxt",
     "build": "wxt build",
     "zip": "wxt zip",
-    "postinstall": "wxt prepare && node scripts/copy-ort.mjs && node scripts/copy-fonts.mjs && node scripts/copy-pdfjs.mjs && node scripts/make-pdf-fonts.mjs",
+    "postinstall": "wxt prepare && node scripts/copy-ort.mjs && node scripts/copy-fonts.mjs && node scripts/copy-pdfjs.mjs && node scripts/copy-ocr.mjs && node scripts/make-pdf-fonts.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "wxt build && wxt build --mode e2e && playwright test --project=default",
@@ -45,7 +45,8 @@
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
@@ -53,6 +54,8 @@
     "@fontsource/montserrat": "^5.3.1",
     "@lexical/plain-text": "^0.54.0",
     "@playwright/test": "^1.65.2",
+    "@tesseract.js-data/eng": "^1.0.0",
+    "@tesseract.js-data/tha": "^1.0.0",
     "@types/chrome": "^0.1.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",

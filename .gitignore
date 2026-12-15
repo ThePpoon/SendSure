@@ -9,6 +9,7 @@ playwright-report
 .profile
 public/fonts
 public/pdfjs
+public/ocr
 site/dist
 site/dist-ssr
 .env

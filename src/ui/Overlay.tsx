@@ -325,13 +325,13 @@ function FileReviewPanel({ req, onDone }: { req: FileReviewRequest; onDone: (d: 
   const [manual, setManual] = useState<ManualBox[][]>(() => req.files.map(() => []));
   const drawn = manual.reduce((n, m) => n + m.length, 0);
   // Which file's pages are shown, and which finding is highlighted (clicked in the list or on the page).
-  const [view, setView] = useState(() => req.files.findIndex((f) => (f.pdf || f.office) && f.spans.length));
+  const [view, setView] = useState(() => req.files.findIndex((f) => (f.pdf || f.office || f.ocr) && f.spans.length));
   const [focus, setFocus] = useState<{ fi: number; gi: number } | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const flagged = req.files.filter((f) => f.spans.length > 0);
   const viewer = view >= 0 ? req.files[view] : undefined;
   const pick = (fi: number, gi: number, fromPage = false) => {
-    if (req.files[fi]?.pdf || req.files[fi]?.office) setView(fi);
+    if (req.files[fi]?.pdf || req.files[fi]?.office || req.files[fi]?.ocr) setView(fi);
     setFocus({ fi, gi });
     if (fromPage) listRef.current?.querySelector(`[data-g="${fi}-${gi}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   };
@@ -432,6 +432,7 @@ function FileReviewPanel({ req, onDone }: { req: FileReviewRequest; onDone: (d: 
                       : tr('ไม่พบข้อมูลส่วนตัว', 'no personal data found')}
                   {f.kind === 'pdf' && f.pages ? tr(` · PDF ${f.pages} หน้า`, ` · PDF, ${f.pages} page${f.pages === 1 ? '' : 's'}`) : ''}
                   {f.office ? (f.office.format === 'docx' ? ' · Word' : ' · Excel') : ''}
+                  {f.ocr ? tr(' · รูปภาพ (อ่านด้วย OCR)', ' · picture (read with OCR)') : ''}
                 </span>
               </div>
               {f.note && <div className="tg-file-sum">{f.note}</div>}
@@ -499,6 +500,11 @@ function FileReviewPanel({ req, onDone }: { req: FileReviewRequest; onDone: (d: 
           </div>
         )}
         </div>
+        {viewer?.ocr && (
+          <div className="tg-col tg-col-pdf">
+            <OcrPreview key={view} f={viewer} groups={groups[view]!} on={on[view]!} focus={focus?.fi === view ? focus.gi : null} onPick={(gi) => pick(view, gi, true)} />
+          </div>
+        )}
         {viewer?.office && (
           <div className="tg-col tg-col-pdf">
             <OfficePreview key={view} f={viewer} groups={groups[view]!} on={on[view]!} focus={focus?.fi === view ? focus.gi : null} onPick={(gi) => pick(view, gi, true)} />
@@ -564,6 +570,101 @@ const placeText = (p: string): string => {
   if (para) return tr(`ย่อหน้า ${para[1]}`, p);
   return ({ header: tr('หัวกระดาษ', 'header'), footer: tr('ท้ายกระดาษ', 'footer'), footnote: tr('เชิงอรรถ', 'footnote'), endnote: tr('ท้ายเรื่อง', 'endnote'), comment: tr('ความคิดเห็น', 'comment'), 'unused text': tr('ข้อความที่ไม่แสดงในตาราง', 'text no cell shows') } as Record<string, string>)[p] ?? p;
 };
+
+/**
+ * A picture read by OCR, with a box over every finding: solid black with its placeholder where the value will be
+ * burned out, dashed where it will be sent as it is. Drawn on a canvas inside our closed shadow root, so the page's
+ * scripts never see the picture or the boxes.
+ */
+function OcrPreview({ f, groups, on, focus, onPick }: { f: FileFinding; groups: FileGroup[]; on: boolean[]; focus: number | null; onPick: (gi: number) => void }) {
+  const ocr = f.ocr!;
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const focusBox = useRef<HTMLDivElement | null>(null);
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [pg, setPg] = useState(0);
+  const pages = ocr.size.length;
+  const [w, h] = ocr.size[pg] ?? [1, 1];
+  // Selecting a finding that is on another page turns to that page.
+  useEffect(() => {
+    if (focus === null) return;
+    const k = groups[focus]?.spans[0];
+    const p = k === undefined ? undefined : ocr.page[k];
+    if (p !== undefined && p !== pg) setPg(p);
+  }, [focus]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    let alive = true;
+    setState('loading');
+    void ocr.bitmap(pg).then((bmp) => {
+      if (!alive) return;
+      const c = canvas.current;
+      if (!bmp || !c) return setState('error');
+      c.width = bmp.width;
+      c.height = bmp.height;
+      c.getContext('2d')!.drawImage(bmp, 0, 0);
+      setState('ready');
+    });
+    return () => void (alive = false);
+  }, [ocr, pg]);
+  useEffect(() => void focusBox.current?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' }), [focus]);
+  const groupOf = useMemo(() => {
+    const m = new Map<number, number>();
+    groups.forEach((g, gi) => g.spans.forEach((k) => m.set(k, gi)));
+    return m;
+  }, [groups]);
+  const pct = (v: number) => `${v * 100}%`;
+  return (
+    <div className="tg-pdf">
+      <div className="tg-pdf-bar">
+        <span className="tg-pdf-name">{f.name}</span>
+        <div className="tg-grow" />
+        {pages > 1 && (
+          <>
+            <button className="tg-pg" onClick={() => setPg((p) => Math.max(0, p - 1))} disabled={pg === 0} aria-label={tr('หน้าก่อน', 'Previous page')}>
+              ‹
+            </button>
+            <span className="tg-pdf-num tg-pdf-pages">
+              {tr('หน้า', 'Page')} {pg + 1} / {pages}
+            </span>
+            <button className="tg-pg" onClick={() => setPg((p) => Math.min(pages - 1, p + 1))} disabled={pg === pages - 1} aria-label={tr('หน้าถัดไป', 'Next page')}>
+              ›
+            </button>
+          </>
+        )}
+        <span className="tg-pdf-num">OCR</span>
+      </div>
+      <div className="tg-pdf-stage">
+        <div className="tg-pdf-page" style={{ aspectRatio: `${w} / ${h}` }}>
+          <canvas ref={canvas} className="tg-pdf-canvas" />
+          {state === 'loading' && <div className="tg-pdf-msg">{tr('กำลังแสดงรูป…', 'Drawing the picture…')}</div>}
+          {state === 'error' && <div className="tg-pdf-msg">{tr('แสดงรูปไม่ได้ แต่รายการใช้ได้ตามปกติ', 'Can’t draw the picture, but the list works as usual')}</div>}
+          {f.spans.flatMap((_, k) => {
+            if (ocr.page[k] !== pg) return [];
+            const gi = groupOf.get(k)!;
+            const g = groups[gi]!;
+            return (ocr.boxes[k] ?? []).map((b, j) => (
+              <div
+                key={`${k}-${j}`}
+                ref={focus === gi && j === 0 ? focusBox : undefined}
+                className={`tg-box${on[gi] ? ' tg-box-on' : ''}${focus === gi ? ' tg-box-focus' : ''}`}
+                style={{ left: pct(b.x), top: pct(b.y), width: pct(b.w), height: pct(b.h) }}
+                title={`${g.label}: ${on[gi] ? tr(`แทนด้วย [${g.alias}]`, `replaced by [${g.alias}]`) : tr('ส่งตามจริง', 'sent as it is')}`}
+                onClick={() => onPick(gi)}
+              >
+                {on[gi] && <span>[{g.alias}]</span>}
+              </div>
+            ));
+          })}
+        </div>
+      </div>
+      <div className="tg-pdf-legend">
+        <span className="tg-key tg-key-on" /> {tr('แทนด้วยรหัส (AI ไม่เห็นค่าจริง)', 'replaced by a placeholder (the AI never sees the real value)')}
+        <span className="tg-key" /> {tr('ส่งตามจริง', 'sent as it is')}
+        <span className="tg-grow" />
+        <span>{tr('OCR อ่านผิดได้: ดูรูปก่อนส่ง', 'OCR can misread: check the picture')}</span>
+      </div>
+    </div>
+  );
+}
 
 const OFFICE_VIEW_CHARS = 150_000;
 

@@ -18,6 +18,12 @@ export type BgRequest =
   | { type: 'ML_SCAN'; text: string; threshold: number; scanId?: number }
   /** The caller stopped waiting: the offscreen page stops after the current chunk. */
   | { type: 'ML_CANCEL'; scanId: number }
+  /** Read the text of a picture (OCR), on the device. Only when the user has turned OCR on. */
+  | { type: 'OCR_IMAGE'; data: string; mime: string }
+  /** OCR every page of a scanned PDF already open in the offscreen page (from PDF_TEXT). */
+  | { type: 'OCR_PDF'; docId: string }
+  /** A copy of that scanned PDF with a black box burned over each place, checked by reading it again. */
+  | { type: 'OCR_REDACT_PDF'; docId: string; pages: OcrBoxes[]; forbidden: string[] }
   /** Open the "check this text" window for text selected on a page (right-click menu). From extension pages only. */
   | { type: 'CHECK_SELECTION'; text: string }
   /** Number-only timing entries of the background and the offscreen page (src/perf.ts). Never any content. */
@@ -79,6 +85,17 @@ export async function requestPdfRender(docId: string, page: number, width: numbe
   return sendToBackground<PdfRenderResponse>({ type: 'PDF_RENDER', docId, page, width });
 }
 
+/** Boxes to burn on one page (0..1 of the page), each with the placeholder to write on it. */
+export type OcrBoxes = Array<{ x: number; y: number; w: number; h: number; alias?: string }>;
+export type OcrPdfResponse = { ok: true; pages: import('../ocr/layout').OcrPage[]; sizes: Array<[number, number]> } | { ok: false; error: string };
+export type OcrPdfRedactResponse = { ok: true; data: string } | { ok: false; error: string };
+
+export async function requestOcrPdfRedact(docId: string, pages: OcrBoxes[], forbidden: string[]): Promise<OcrPdfRedactResponse> {
+  return sendToBackground<OcrPdfRedactResponse>({ type: 'OCR_REDACT_PDF', docId, pages, forbidden });
+}
+
+export type OcrImageResponse = { ok: true; page: import('../ocr/layout').OcrPage; width: number; height: number } | { ok: false; error: string };
+
 export type MlScanResponse = { ok: true; spans: Span[]; ms: number; chunks?: Array<{ chars: number; ms: number }> } | { ok: false; error: string; status?: ModelStatus };
 
 /** Messages handled by the offscreen document. Always carry target: 'offscreen'. */
@@ -86,6 +103,9 @@ export type OffscreenRequest =
   | { target: 'offscreen'; type: 'SCAN'; text: string; threshold: number; scanId?: number }
   | { target: 'offscreen'; type: 'CANCEL'; scanId: number }
   | { target: 'offscreen'; type: 'STATUS' }
+  | { target: 'offscreen'; type: 'OCR_IMAGE'; data: string; mime: string }
+  | { target: 'offscreen'; type: 'OCR_PDF'; docId: string }
+  | { target: 'offscreen'; type: 'OCR_REDACT_PDF'; docId: string; pages: OcrBoxes[]; forbidden: string[] }
   | { target: 'offscreen'; type: 'PERF' }
   | { target: 'offscreen'; type: 'WARMUP' }
   | { target: 'offscreen'; type: 'PDF_TEXT'; data: string }

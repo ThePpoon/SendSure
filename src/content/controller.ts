@@ -1,6 +1,8 @@
 import { digitsOnly } from '../core/normalize';
 import { familyOf, isLocked, labelOf, type EntityType, type Span } from '../core/types';
-import { readFileText, isReadable, unreadReason, type FileText } from '../files/read';
+import { readFileText, isImage, isReadable, MAX_IMAGE_SIZE, unreadReason, type FileText } from '../files/read';
+import { boxesFor, locate } from '../ocr/layout';
+import { burnBoxes } from '../ocr/burn';
 import { setLang, tr } from '../i18n';
 import { isProtecting, pauseState } from '../storage/pause';
 import { applyChosen, leftovers, planRedaction, propagate, type ManualBox } from '../files/redactPlan';
@@ -10,7 +12,7 @@ import { canvasMeasure, fromBase64 } from '../files/pdf';
 import { aliasFor, aliasKey, findAliases, placeholder, type AliasMap } from '../pipeline/alias';
 import { combine, detectLocal, filterEnabled } from '../pipeline/detect';
 import { redact, type Replacement } from '../pipeline/redact';
-import { requestPdfRedact, sendToBackground, type MlScanResponse, type ModelStatus } from '../messaging/protocol';
+import { requestOcrPdfRedact, requestPdfRedact, requestPdfRender, sendToBackground, type MlScanResponse, type ModelStatus, type OcrBoxes } from '../messaging/protocol';
 import { editableFrom, findComposer, findMainComposer, findSendButton, getComposerText, type SiteAdapter } from '../sites/adapter';
 import { isSyntheticPaste, writeComposer } from '../sites/editor';
 import { loadAliasMap, loadKept, saveAliasMap, saveKept } from '../storage/aliasStore';
@@ -410,11 +412,16 @@ export class Controller {
   /** Files the user already decided about: a page re-dispatching its own events is not asked again. */
   private decidedFiles = new WeakSet<File>();
 
+  /** Worth holding back: a file we can read. Pictures only if the user turned OCR on (and not on social sites, where photos are what the site is for). */
+  private holdable(f: File): boolean {
+    return isReadable(f) || (this.settings.useOcr && !this.social && isImage(f) && f.size <= MAX_IMAGE_SIZE);
+  }
+
   private shouldHold(files: File[]): boolean {
     if (files.every((f) => this.decidedFiles.has(f))) return false;
-    if (files.some(isReadable)) return true;
+    if (files.some((f) => this.holdable(f))) return true;
     // Photos and videos are what social sites are for: no "not checked" notice on every upload there.
-    if (!this.social) this.noteUnread(files.map((f) => ({ name: f.name, kind: 'unread', reason: 'type' })));
+    if (!this.social) this.noteUnread(files.map((f) => ({ name: f.name, kind: 'unread', reason: isImage(f) ? 'ocr_off' : 'type' })));
     files.forEach((f) => this.decidedFiles.add(f));
     return false;
   }
@@ -430,7 +437,7 @@ export class Controller {
     if (this.resumingFiles || !this.on) return;
     const files = [...input.files];
     if (e.type === 'input') {
-      if (files.some(isReadable) && !files.every((f) => this.decidedFiles.has(f))) e.stopImmediatePropagation();
+      if (files.some((f) => this.holdable(f)) && !files.every((f) => this.decidedFiles.has(f))) e.stopImmediatePropagation();
       return;
     }
     if (!this.shouldHold(files)) return;
@@ -454,7 +461,7 @@ export class Controller {
       checked = await Promise.all(
         files.map(async (file) => {
           const tf = performance.now();
-          const read = await readFileText(file);
+          const read = await readFileText(file, { ocr: this.settings.useOcr });
           perf('files.read', performance.now() - tf, { bytes: file.size, chars: read.kind === 'unread' ? 0 : read.text.length, pdf: read.kind === 'pdf' ? 1 : 0 });
           return { file, read, spans: read.kind === 'unread' ? [] : this.localSpans(read.text) };
         }),
@@ -465,7 +472,10 @@ export class Controller {
     files.forEach((f) => this.decidedFiles.add(f));
     // PDFs stay open in the offscreen page for the previews; close them once the user has decided.
     const closePdfs = () => {
-      for (const c of checked) if (c.read.kind === 'pdf') void sendToBackground({ type: 'PDF_CLOSE', docId: c.read.docId }).catch(() => {});
+      for (const c of checked) {
+        const docId = c.read.kind === 'pdf' ? c.read.docId : c.read.kind === 'image' ? c.read.pdf?.docId : undefined;
+        if (docId) void sendToBackground({ type: 'PDF_CLOSE', docId }).catch(() => {});
+      }
     };
     const flagged = checked.filter((c) => c.spans.length > 0);
     const unread = checked.filter((c) => c.read.kind === 'unread');
@@ -488,13 +498,14 @@ export class Controller {
         return {
           name: file.name,
           kind: read.kind,
-          pages: read.kind === 'pdf' ? read.pages : undefined,
-          pageStarts: read.kind === 'pdf' ? read.pageStarts : undefined,
+          pages: read.kind === 'pdf' ? read.pages : read.kind === 'image' && read.pdf ? read.pages.length : undefined,
+          pageStarts: read.kind === 'pdf' ? read.pageStarts : read.kind === 'image' && read.pdf ? read.pageStarts : undefined,
           text,
           spans,
           aliases: spans.map((sp) => aliasFor(preview, sp.type, text.slice(sp.start, sp.end), sp.tag)),
           note: read.kind === 'unread' ? unreadReason(read.reason) : undefined,
           pdf: read.kind === 'pdf' ? { docId: read.docId, sizes: read.sizes, items: read.items } : undefined,
+          ocr: read.kind === 'image' ? this.ocrView(read, spans) : undefined,
           office: read.kind === 'office' ? { format: read.format, places: spans.map((sp) => read.doc.placeAt(sp.start)), warnings: read.warnings } : undefined,
         };
       }),
@@ -592,6 +603,27 @@ export class Controller {
         const r = await requestPdfRedact(c.read.docId, plan);
         if (!r.ok) throw new Error(r.error);
         made = new File([fromBase64(r.data)], `${stem}-redacted${ext || '.pdf'}`, { type: 'application/pdf' });
+      } else if (c.read.kind === 'image') {
+        // A picture: the same picture as a PNG with a black box burned over every chosen place (this also drops
+        // the metadata: GPS position, camera, time), then read again to check the values are not legible any more.
+        const forbidden = [...new Set(chosen.map((s) => text.slice(s.start, s.end)))];
+        const perPage: OcrBoxes[] = c.read.pages.map(() => []);
+        for (const s of chosen) {
+          const { page, local } = locate(c.read.pageStarts, s.start);
+          for (const b of boxesFor(c.read.pages[page]!, local, local + (s.end - s.start))) perPage[page]!.push({ ...b, alias: s.alias });
+        }
+        if (c.read.pdf) {
+          // A scanned PDF: rebuilt in the offscreen page, which also reads each redrawn page again to check.
+          const r = await requestOcrPdfRedact(c.read.pdf.docId, perPage, forbidden);
+          if (!r.ok) throw new Error(r.error);
+          made = new File([fromBase64(r.data)], `${stem}-redacted.pdf`, { type: 'application/pdf' });
+        } else {
+          const png = await burnBoxes(c.read.file, perPage[0]!);
+          const again = await readFileText(new File([png], 'check.png', { type: 'image/png' }), { ocr: true });
+          const left = again.kind === 'image' ? leftovers(again.text, forbidden) : ['unread'];
+          if (left.length) throw new Error(`verify: ${left.length} value(s) still legible`);
+          made = new File([png], `${stem}-redacted.png`, { type: 'image/png' });
+        }
       } else if (c.read.kind === 'office') {
         // Word / Excel: the same file with the chosen text replaced inside its XML, then read back to prove it is gone.
         const bytes = await redactOffice(c.read.doc, chosen.map((s) => ({ start: s.start, end: s.end, text: `[${s.alias}]` })));
@@ -644,8 +676,43 @@ export class Controller {
     }
   }
 
+  /** What the review window needs to draw the findings on a picture read by OCR. */
+  private ocrView(read: Extract<FileText, { kind: 'image' }>, spans: Span[]): NonNullable<import('../ui/store').FileFinding['ocr']> {
+    const placed = spans.map((sp) => {
+      const { page, local } = locate(read.pageStarts, sp.start);
+      return { page, boxes: boxesFor(read.pages[page]!, local, local + (sp.end - sp.start)) };
+    });
+    const bitmaps = new Map<number, Promise<ImageBitmap | null>>();
+    const load = (page: number): Promise<ImageBitmap | null> =>
+      read.pdf
+        ? // a scanned PDF: the page as the offscreen page draws it
+          requestPdfRender(read.pdf.docId, page, 1100).then((r) => (r.ok ? createImageBitmap(new Blob([fromBase64(r.data)], { type: r.mime })) : null)).catch(() => null)
+        : createImageBitmap(read.file).catch(() => null);
+    return {
+      boxes: placed.map((p) => p.boxes),
+      page: placed.map((p) => p.page),
+      size: read.pages.map((p) => [p.width, p.height] as [number, number]),
+      // Decoded when first drawn, in this page's own memory (never sent anywhere).
+      bitmap: (page) => {
+        if (!bitmaps.has(page)) bitmaps.set(page, load(page));
+        return bitmaps.get(page)!;
+      },
+    };
+  }
+
   /** A Word or Excel file with nothing found, but with parts we cannot read (pictures, charts...): say so. */
   private noteOfficeLimits(reads: FileText[]) {
+    const pics = reads.filter((r): r is Extract<FileText, { kind: 'image' }> => r.kind === 'image');
+    if (pics.length && this.on) {
+      ui.toast(
+        {
+          tone: 'info',
+          message: tr(`อ่านข้อความในรูป ${pics.map((r) => r.name).join(', ')} แล้ว ไม่พบข้อมูลส่วนตัว`, `Read the text in ${pics.map((r) => r.name).join(', ')}: no personal data found`),
+          detail: tr('OCR อ่านลายมือและข้อความเอียงหรือเบลอมากไม่ได้ ดูรูปเองด้วย', 'OCR can miss handwriting and text that is very tilted or blurred. Look at the picture yourself too'),
+        },
+        8000,
+      );
+    }
     const lim = reads.filter((r): r is Extract<FileText, { kind: 'office' }> => r.kind === 'office' && r.warnings.some((w) => w !== 'links' && w !== 'comments'));
     if (!lim.length || !this.on) return;
     ui.toast(

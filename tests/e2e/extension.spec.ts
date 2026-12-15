@@ -1111,3 +1111,118 @@ test('Word/Excel: a password-protected file is reported as not checked, never as
   await expect(note).toContainText('secret.docx');
   await expect(note).toContainText('รหัสผ่าน');
 });
+
+// ---------------------------------------------------------------------------------- pictures read by OCR
+
+test('pictures (OCR off, the default): not held, passed on with a note that says how to turn checking on', async ({ page }) => {
+  await page.locator('#attach').setInputFiles({ name: 'scan-th.png', mimeType: 'image/png', buffer: fixture('scan-th.png') });
+  await expect.poll(() => attached(page), { timeout: 15_000 }).toContain('pick:scan-th.png');
+  await expect(filePanel(page)).toHaveCount(0);
+  const note = page.locator('thaiguard-ui .tg-toast', { hasText: 'ยังไม่ได้ตรวจ' });
+  await expect(note).toContainText('scan-th.png');
+  await expect(note).toContainText('OCR');
+});
+
+test('pictures (OCR on): the text is read on the device, findings get boxes on the picture, and the PNG that arrives has them burned out', async ({ context, page }) => {
+  await setSettings(context, { useOcr: true });
+  await page.waitForTimeout(400);
+  await page.locator('#attach').setInputFiles({ name: 'scan-th.png', mimeType: 'image/png', buffer: fixture('scan-th.png') });
+  await expect(filePanel(page)).toBeVisible({ timeout: 60_000 }); // the first picture also loads the engine
+  expect(await attached(page)).toEqual([]); // the site has received nothing yet
+  await expect(filePanel(page)).toContainText('OCR');
+  await expect(valueRow(page, '081-555-0142')).toBeVisible();
+  await expect(valueRow(page, '1-1037-02071-81-1')).toBeVisible();
+  await expect(valueRow(page, 'somchai.j@example.com')).toBeVisible();
+  expect(await filePanel(page).locator('.tg-pdf-page .tg-box-on').count()).toBeGreaterThanOrEqual(4); // a black box per finding on the picture
+  await expect(filePanel(page).locator('canvas.tg-pdf-canvas')).toBeVisible();
+
+  // Keep one value (untick it): its box turns into an outline.
+  await valueRow(page, 'somchai.j@example.com').locator('input').uncheck();
+  await expect(filePanel(page).locator('.tg-pdf-page .tg-box:not(.tg-box-on)').first()).toBeVisible();
+
+  await filePanel(page).getByRole('button', { name: /^ปิด \d+ รายการแล้วแนบไฟล์/ }).click();
+  await expect.poll(() => attached(page), { timeout: 60_000 }).toContain('pick:scan-th-redacted.png');
+  const png = await receivedFile(page);
+  expect(png.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a'); // a PNG
+
+  // Read it back with the same OCR: the burned-out values are not legible, the rest of the page still is.
+  const sw = context.serviceWorkers()[0]!;
+  const popup = await context.newPage();
+  await popup.goto(`chrome-extension://${new URL(sw.url()).host}/popup.html`);
+  const r = (await popup.evaluate((d) => chrome.runtime.sendMessage({ type: 'OCR_IMAGE', data: d, mime: 'image/png' }), png.toString('base64'))) as { ok: boolean; page: { text: string } };
+  expect(r.ok).toBe(true);
+  expect(r.page.text).not.toMatch(/081-555-0142|1-1037-02071-81-1|0815550142/);
+  expect(r.page.text).toContain('somchai.j@example.com'); // the one we kept
+  expect(r.page.text).toContain('อาการ'); // untouched text is still there
+});
+
+test('pictures (OCR on): a picture with no text passes with a note', async ({ context, page }) => {
+  await setSettings(context, { useOcr: true });
+  await page.waitForTimeout(400);
+  const blank = Buffer.from(
+    (await page.evaluate(async () => {
+      const c = document.createElement('canvas');
+      c.width = 400;
+      c.height = 300;
+      const g = c.getContext('2d')!;
+      g.fillStyle = '#9ec5fe';
+      g.fillRect(0, 0, 400, 300);
+      const b = await new Promise<Blob>((res) => c.toBlob((x) => res(x!), 'image/png'));
+      return Array.from(new Uint8Array(await b.arrayBuffer()));
+    })) as number[],
+  );
+  await page.locator('#attach').setInputFiles({ name: 'sky.png', mimeType: 'image/png', buffer: blank });
+  await expect.poll(() => attached(page), { timeout: 60_000 }).toContain('pick:sky.png');
+  await expect(filePanel(page)).toHaveCount(0);
+  const note = page.locator('thaiguard-ui .tg-toast', { hasText: 'ไม่พบข้อมูลส่วนตัว' });
+  await expect(note).toContainText('sky.png');
+  await expect(note).toContainText('OCR');
+});
+
+test('scanned PDF (OCR on): every page is read, the findings are boxed per page, and the PDF that arrives has them burned out', async ({ context, page }) => {
+  const { PDFDocument } = await import('pdf-lib');
+  // Two pages that are only pictures: the fabricated test page, then a page with nothing on it.
+  const doc = await PDFDocument.create();
+  const png = await doc.embedPng(fixture('scan-th.png'));
+  const p1 = doc.addPage([595, 842]);
+  p1.drawImage(png, { x: 20, y: 842 - 20 - 595 * (520 / 1000), width: 555, height: 555 * (520 / 1000) });
+  doc.addPage([595, 842]);
+  const scanned = Buffer.from(await doc.save());
+
+  // OCR off (the default): reported as not checked, passed on.
+  await page.locator('#attach').setInputFiles({ name: 'scan-2p.pdf', mimeType: 'application/pdf', buffer: scanned });
+  await expect.poll(() => attached(page), { timeout: 20_000 }).toContain('pick:scan-2p.pdf');
+  await expect(page.locator('thaiguard-ui .tg-toast', { hasText: 'ยังไม่ได้ตรวจ' })).toContainText('OCR');
+  await page.evaluate(() => {
+    (window as unknown as { __attached: string[] }).__attached.length = 0;
+    (window as unknown as { __files: File[] }).__files.length = 0;
+  });
+
+  await setSettings(context, { useOcr: true });
+  await page.waitForTimeout(400);
+  await page.locator('#attach').setInputFiles({ name: 'scan-2p.pdf', mimeType: 'application/pdf', buffer: scanned });
+  await expect(filePanel(page)).toBeVisible({ timeout: 120_000 });
+  expect(await attached(page)).toEqual([]);
+  await expect(filePanel(page)).toContainText('OCR');
+  await expect(valueRow(page, '081-555-0142')).toContainText('หน้า 1');
+  await expect(filePanel(page).locator('.tg-pdf-pages')).toContainText('1 / 2');
+  await expect(filePanel(page).locator('.tg-pdf-page .tg-box-on').first()).toBeVisible();
+
+  await filePanel(page).getByRole('button', { name: /^ปิด \d+ รายการแล้วแนบไฟล์/ }).click();
+  await expect.poll(() => attached(page), { timeout: 120_000 }).toContain('pick:scan-2p-redacted.pdf');
+  const out = await receivedFile(page);
+  expect(out.subarray(0, 5).toString()).toBe('%PDF-');
+
+  // Open the result in the extension and read it again: the values are gone, the page count is the same, the rest is legible.
+  const sw = context.serviceWorkers()[0]!;
+  const popup = await context.newPage();
+  await popup.goto(`chrome-extension://${new URL(sw.url()).host}/popup.html`);
+  const opened = (await popup.evaluate((d) => chrome.runtime.sendMessage({ type: 'PDF_TEXT', data: d }), out.toString('base64'))) as { ok: boolean; pages: number; scanned: boolean; docId: string };
+  expect(opened.ok).toBe(true);
+  expect(opened.pages).toBe(2);
+  const ocr = (await popup.evaluate((id) => chrome.runtime.sendMessage({ type: 'OCR_PDF', docId: id }), opened.docId)) as { ok: boolean; pages: Array<{ text: string }> };
+  expect(ocr.ok).toBe(true);
+  const all = ocr.pages.map((p) => p.text).join('\n');
+  expect(all).not.toMatch(/081-555-0142|1-1037-02071-81-1|0815550142/);
+  expect(all).toContain('อาการ'); // untouched text of the same page
+});

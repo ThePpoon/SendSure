@@ -14,6 +14,7 @@ let creating: Promise<void> | null = null;
 let modelHost = '';
 
 async function ensureOffscreen(): Promise<void> {
+  if (creating) return void (await creating); // someone is creating it right now: wait, do not race it
   const contexts = await chrome.runtime.getContexts({ contextTypes: [chrome.runtime.ContextType.OFFSCREEN_DOCUMENT] });
   if (contexts.length > 0) return;
   if (!creating) {
@@ -38,9 +39,24 @@ async function ensureOffscreen(): Promise<void> {
   await creating;
 }
 
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/**
+ * Sends a request to the offscreen page, creating it first if needed. A document can exist (and be seen by another
+ * caller) a moment before its script has registered its listener: that one error, "Receiving end does not exist",
+ * means "not ready yet", so it is retried for a couple of seconds instead of failing the user's file or scan. With the
+ * AI model off by default nothing pre-creates the page at install, so the first PDF read is the one that creates it.
+ */
 async function toOffscreen<T>(msg: OffscreenRequest): Promise<T> {
   await ensureOffscreen();
-  return chrome.runtime.sendMessage(msg) as Promise<T>;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return (await chrome.runtime.sendMessage(msg)) as T;
+    } catch (e) {
+      if (attempt >= 20 || !/Receiving end does not exist/i.test(String(e))) throw e;
+      await sleep(100);
+    }
+  }
 }
 
 function updateBadge() {

@@ -7,7 +7,8 @@
  */
 import { env, pipeline } from '@huggingface/transformers';
 import { ortBuildName, type OrtDevice } from '../../src/detectors/ortBuild';
-import { detectMl, ML_MODEL_ID, ML_MODEL_REVISION, type RawEntity } from '../../src/detectors/ml';
+import { initPerfDebug, perf, perfEntries } from '../../src/perf';
+import { detectMl, MlStopped, ML_MODEL_ID, ML_MODEL_REVISION, type RawEntity } from '../../src/detectors/ml';
 import type { MlScanResponse, ModelStatus, OffscreenRequest, PdfRedactResponse, PdfRenderResponse, PdfSnapResponse, PdfTextResponse } from '../../src/messaging/protocol';
 import { finalBox, type Raster } from '../../src/files/snap';
 import { buildRedactedPdf } from './redact';
@@ -201,13 +202,17 @@ if (mirror) env.remoteHost = mirror.endsWith('/') ? mirror : `${mirror}/`;
 const onnx = env.backends.onnx as { wasm?: { wasmPaths?: unknown; numThreads?: number } };
 if (onnx.wasm) {
   setOrtBuild('webgpu');
-  onnx.wasm.numThreads = 1; // offscreen docs are not cross-origin isolated
+  // Several threads need SharedArrayBuffer, which needs cross-origin isolation (the manifest sets COOP/COEP for
+  // extension pages). Without it, ONNX Runtime must stay on one thread.
+  onnx.wasm.numThreads = self.crossOriginIsolated ? Math.max(1, Math.min(4, navigator.hardwareConcurrency || 1)) : 1;
 }
 
 function setOrtBuild(device: OrtDevice) {
   const f = ortBuildName(device);
   onnx.wasm!.wasmPaths = { mjs: chrome.runtime.getURL(`/ort/${f}.mjs`), wasm: chrome.runtime.getURL(`/ort/${f}.wasm`) };
 }
+
+initPerfDebug();
 
 type Classify = (text: string) => Promise<RawEntity[]>;
 
@@ -261,7 +266,9 @@ async function build(): Promise<Classify> {
       });
       const classify = (text: string) => clf(text, { aggregation_strategy: 'simple' } as never) as unknown as Promise<RawEntity[]>;
       // Warm-up: the first WebGPU run compiles shaders and can take seconds. Pay that now, not on the user's Enter.
+      const w0 = performance.now();
       await classify('Hello John, call 081 555 0142.').catch(() => {});
+      perf('offscreen.warmup', performance.now() - w0, { isolated: self.crossOriginIsolated ? 1 : 0, threads: onnx.wasm?.numThreads ?? 0 });
       status = { state: 'ready', progress: 100, device };
       push(true);
       return classify;
@@ -286,7 +293,19 @@ function getClassifier(): Promise<Classify> {
   return loading;
 }
 
-async function scan(text: string, threshold: number): Promise<MlScanResponse> {
+/** Scans their callers gave up on. Checked between chunks, so a long scan stops soon after being cancelled. */
+const cancelled = new Set<number>();
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+/** When the last PDF request arrived. PDF work is something the user is looking at, so a scan waits for it. */
+let lastPdfAt = -Infinity;
+const PDF_QUIET_MS = 600;
+/** Between chunks: let other messages run, and hold back while PDF requests are still coming in. */
+async function yieldToEventLoop() {
+  await sleep(0);
+  while (performance.now() - lastPdfAt < PDF_QUIET_MS) await sleep(100);
+}
+
+async function scan(text: string, threshold: number, scanId?: number): Promise<MlScanResponse> {
   if (status.state !== 'ready') {
     if (status.state === 'idle') void getClassifier().catch(() => {}); // asked for AI: start loading
     return { ok: false, error: 'model_not_ready', status };
@@ -294,9 +313,23 @@ async function scan(text: string, threshold: number): Promise<MlScanResponse> {
   const t0 = performance.now();
   try {
     const classify = await getClassifier();
-    const spans = await detectMl(classify, text, threshold);
-    return { ok: true, spans, ms: performance.now() - t0 };
+    const chunks: Array<{ chars: number; ms: number }> = [];
+    const spans = await detectMl(classify, text, threshold, {
+      shouldStop: () => scanId !== undefined && cancelled.has(scanId),
+      yieldToEventLoop,
+      onChunk: (chars, ms) => {
+        chunks.push({ chars, ms: Math.round(ms) });
+        perf('offscreen.infer', ms, { chars, device: status.device === 'webgpu' ? 1 : 0 });
+      },
+    });
+    const ms = performance.now() - t0;
+    perf('offscreen.scan', ms, { chars: text.length, chunks: chunks.length, spans: spans.length });
+    return { ok: true, spans, ms, chunks };
   } catch (e) {
+    if (e instanceof MlStopped) {
+      perf('offscreen.cancelled', performance.now() - t0, { chars: text.length });
+      return { ok: false, error: 'cancelled' };
+    }
     const msg = String((e as Error)?.message ?? e);
     if (status.device === 'webgpu' && /webgpu|OrtRun|device lost|GatherBlockQuantized|dispatch/i.test(msg)) {
       // Flaky GPU drivers: rebuild on WASM for the rest of the session.
@@ -311,17 +344,29 @@ async function scan(text: string, threshold: number): Promise<MlScanResponse> {
 
 chrome.runtime.onMessage.addListener((msg: OffscreenRequest, _sender, sendResponse) => {
   if (!msg || (msg as { target?: string }).target !== 'offscreen') return false;
+  if (msg.type.startsWith('PDF_')) lastPdfAt = performance.now();
   switch (msg.type) {
     case 'STATUS':
       sendResponse(status);
+      return false;
+    case 'PERF':
+      sendResponse(perfEntries());
       return false;
     case 'WARMUP':
       void getClassifier().catch(() => {});
       sendResponse(status);
       return false;
     case 'SCAN':
-      void scan(msg.text, msg.threshold).then(sendResponse);
+      void scan(msg.text, msg.threshold, msg.scanId).then((r) => {
+        if (msg.scanId !== undefined) cancelled.delete(msg.scanId);
+        sendResponse(r);
+      });
       return true;
+    case 'CANCEL':
+      cancelled.add(msg.scanId);
+      setTimeout(() => cancelled.delete(msg.scanId), 120_000); // a cancel for a scan that already finished must not pile up
+      sendResponse(true);
+      return false;
     case 'PDF_TEXT':
       void pdfText(msg.data).then(sendResponse);
       return true;

@@ -106,11 +106,35 @@ export function mergeAdjacent(spans: Span[], text: string): Span[] {
 }
 
 /** Runs the classifier over (chunked) text and returns ML spans in original offsets. */
-export async function detectMl(classify: Classifier, text: string, threshold = 0.5): Promise<Span[]> {
+export interface DetectMlOptions {
+  /** Called after each chunk with its length and the time the model took. Numbers only. */
+  onChunk?: (chars: number, ms: number) => void;
+  /** Checked before each chunk: true stops the scan (nobody is waiting for it any more). */
+  shouldStop?: () => boolean;
+  /** Awaited between chunks so the page can answer other messages (status, PDF reads). */
+  yieldToEventLoop?: () => Promise<void>;
+  chunkSize?: number;
+}
+
+/** Chunks are short so a scan can be cancelled, and the page stays responsive, within about a second or two. */
+export const ML_CHUNK_CHARS = 1500;
+
+export class MlStopped extends Error {
+  constructor() {
+    super('cancelled');
+  }
+}
+
+/** Runs the classifier over (chunked) text and returns ML spans in original offsets. Throws MlStopped if cancelled. */
+export async function detectMl(classify: Classifier, text: string, threshold = 0.5, opts: DetectMlOptions = {}): Promise<Span[]> {
   const all: Span[] = [];
-  for (const chunk of chunkText(text)) {
+  for (const chunk of chunkText(text, opts.chunkSize ?? ML_CHUNK_CHARS)) {
+    if (opts.shouldStop?.()) throw new MlStopped();
+    const t0 = performance.now();
     const raw = await classify(chunk.text);
+    opts.onChunk?.(chunk.text.length, performance.now() - t0);
     all.push(...rawToSpans(raw, chunk.text, chunk.offset, threshold));
+    await opts.yieldToEventLoop?.();
   }
   return mergeAdjacent(all, text);
 }

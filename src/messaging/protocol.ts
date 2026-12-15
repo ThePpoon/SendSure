@@ -15,7 +15,11 @@ export interface ModelStatus {
 
 /** Messages handled by the background service worker. */
 export type BgRequest =
-  | { type: 'ML_SCAN'; text: string; threshold: number }
+  | { type: 'ML_SCAN'; text: string; threshold: number; scanId?: number }
+  /** The caller stopped waiting: the offscreen page stops after the current chunk. */
+  | { type: 'ML_CANCEL'; scanId: number }
+  /** Number-only timing entries of the background and the offscreen page (src/perf.ts). Never any content. */
+  | { type: 'PERF_DUMP' }
   | { type: 'MODEL_STATUS' }
   | { type: 'MODEL_WARMUP' }
   | { type: 'TEAM_SYNC' }
@@ -73,12 +77,14 @@ export async function requestPdfRender(docId: string, page: number, width: numbe
   return sendToBackground<PdfRenderResponse>({ type: 'PDF_RENDER', docId, page, width });
 }
 
-export type MlScanResponse = { ok: true; spans: Span[]; ms: number } | { ok: false; error: string; status?: ModelStatus };
+export type MlScanResponse = { ok: true; spans: Span[]; ms: number; chunks?: Array<{ chars: number; ms: number }> } | { ok: false; error: string; status?: ModelStatus };
 
 /** Messages handled by the offscreen document. Always carry target: 'offscreen'. */
 export type OffscreenRequest =
-  | { target: 'offscreen'; type: 'SCAN'; text: string; threshold: number }
+  | { target: 'offscreen'; type: 'SCAN'; text: string; threshold: number; scanId?: number }
+  | { target: 'offscreen'; type: 'CANCEL'; scanId: number }
   | { target: 'offscreen'; type: 'STATUS' }
+  | { target: 'offscreen'; type: 'PERF' }
   | { target: 'offscreen'; type: 'WARMUP' }
   | { target: 'offscreen'; type: 'PDF_TEXT'; data: string }
   | { target: 'offscreen'; type: 'PDF_RENDER'; docId: string; page: number; width: number }

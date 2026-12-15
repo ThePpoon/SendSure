@@ -15,12 +15,13 @@ import { appendAudit } from '../storage/audit';
 import { loadSettings, onSettingsChanged, type Settings } from '../storage/settings';
 import { compileOrg, type CompiledOrg } from '../org/rules';
 import { loadOrg, onOrgChanged } from '../org/store';
+import { initPerfDebug, perf } from '../perf';
+import { MlClient } from './mlClient';
 import { ensureHighlightStyle, highlightStrings, markAt, markPlaceholders, type PlaceholderMark } from '../ui/highlight';
 import { ui, type ReviewDecision } from '../ui/store';
 import { runSelfTest, type SelfTestResult } from './selftest';
 
 // Short on purpose: the user is waiting on Enter. Slower answers are treated as "AI could not check" (asked).
-const ML_TIMEOUT_MS = 3000;
 /** How long to watch for the sent message to appear in the thread, to verify what the site received. */
 const VERIFY_MS = 10_000;
 /** Words on a button that submits what was typed next to it ("Send" / "Save" under an edited message). */
@@ -70,9 +71,19 @@ export class Controller {
   /** While the self-test runs: no real send, no audit entries, and its synthetic events are accepted. */
   selfTestActive = false;
 
+  /** The AI scan: pre-scans while typing, estimates the wait from the text length, cancels abandoned scans. */
+  private ml = new MlClient({
+    send: (m) => sendToBackground<MlScanResponse>(m),
+    cancel: (scanId) => void sendToBackground({ type: 'ML_CANCEL', scanId }).catch(() => {}),
+    setTimer: (fn, ms) => window.setTimeout(fn, ms),
+    clearTimer: (t) => clearTimeout(t as number),
+    now: () => performance.now(),
+  });
+
   constructor(private site: SiteAdapter) {}
 
   async start() {
+    initPerfDebug();
     // Settings and organisation rules load together: every ms before the listeners exist is a window
     // in which a fast Enter would go out unchecked.
     const [settings, org] = await Promise.all([loadSettings(), loadOrg()]);
@@ -224,12 +235,18 @@ export class Controller {
   private async scanMl(text: string): Promise<{ spans: Span[]; note?: string; incomplete?: boolean }> {
     if (!this.settings.useMl) return { spans: [] };
     if (this.model.state !== 'ready') return { spans: [], note: `โมเดล AI ยังไม่พร้อม (${modelLabel(this.model)}) — ใช้กฎภาษาไทยอย่างเดียว` };
-    const res = await Promise.race([
-      sendToBackground<MlScanResponse>({ type: 'ML_SCAN', text, threshold: this.settings.mlThreshold }),
-      new Promise<MlScanResponse>((r) => setTimeout(() => r({ ok: false, error: 'timeout' }), ML_TIMEOUT_MS)),
-    ]).catch((e: unknown) => ({ ok: false as const, error: String(e) }));
+    // A long text takes a while on-device: say so (the "checking…" pill) instead of looking frozen.
+    const slow = this.ml.isSlow(text.length);
+    if (slow) ui.set({ scanning: true });
+    let res: MlScanResponse;
+    try {
+      res = await this.ml.scan(text, this.settings.mlThreshold);
+    } finally {
+      if (slow) ui.set({ scanning: false });
+    }
     if (!res.ok) {
-      const why = res.error === 'timeout' ? 'ตรวจไม่ทันใน 3 วินาที' : 'ตรวจไม่สำเร็จ';
+      const secs = Math.round(this.ml.timeoutMs(text.length) / 1000);
+      const why = res.error === 'timeout' ? `ตรวจไม่ทันใน ${secs} วินาที` : 'ตรวจไม่สำเร็จ';
       return { spans: [], note: `โมเดล AI ${why} — ผลด้านล่างมาจากกฎภาษาไทยอย่างเดียว`, incomplete: true };
     }
     return { spans: res.spans };
@@ -263,7 +280,9 @@ export class Controller {
   /** All layers (the AI model only on AI sites: on social sites the rules decide, instantly). */
   private async detectAll(text: string, withMlIn: boolean) {
     const withMl = withMlIn && !this.social;
+    const tl = performance.now();
     const local = detectLocal(text, { enabled: this.settings.enabled, org: this.org });
+    perf('content.rules', performance.now() - tl, { chars: text.length, spans: local.length });
     const ml = withMl ? await this.scanMl(text) : { spans: [] as Span[] };
     const spans = this.notAsked(this.scope(filterEnabled(combine(local, ml.spans, text, { org: this.org }), this.settings.enabled)), text);
     return { spans, note: ml.note, usedMl: ml.spans.length > 0 || (withMl && !ml.note), mlIncomplete: !!ml.incomplete };
@@ -406,7 +425,9 @@ export class Controller {
     try {
       checked = await Promise.all(
         files.map(async (file) => {
+          const tf = performance.now();
           const read = await readFileText(file);
+          perf('files.read', performance.now() - tf, { bytes: file.size, chars: read.kind === 'unread' ? 0 : read.text.length, pdf: read.kind === 'pdf' ? 1 : 0 });
           return { file, read, spans: read.kind === 'unread' ? [] : this.localSpans(read.text) };
         }),
       );
@@ -790,6 +811,8 @@ export class Controller {
     const live = this.localSpans(text);
     highlightStrings(composer, live.map((s) => text.slice(s.start, s.end)));
     ui.set({ pending: live.length });
+    // Typing paused: scan with the AI now, so the answer is already there when Enter is pressed.
+    if (this.settings.useMl && this.model.state === 'ready' && !this.social) this.ml.prefetch(text, this.settings.mlThreshold);
   }
 
   // ---------------------------------------------------------------- real values in replies, in our own layer

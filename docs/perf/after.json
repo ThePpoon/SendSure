@@ -1,0 +1,140 @@
+{
+  "label": "after",
+  "device": "wasm-cpu",
+  "modelLoadSeconds": 18.953,
+  "cores": 8,
+  "scenarios": {
+    "first send, short (160c)": {
+      "wallMs": 879,
+      "tooLate": false,
+      "failed": false,
+      "mlRoundTrip": [
+        "content.ml 705ms {\"chars\":160,\"ok\":1,\"infer\":687.5}"
+      ]
+    },
+    "second send, short (160c)": {
+      "wallMs": 816,
+      "tooLate": false,
+      "failed": false,
+      "mlRoundTrip": [
+        "content.ml 688ms {\"chars\":160,\"ok\":1,\"infer\":680.8}"
+      ]
+    },
+    "send, 600 chars": {
+      "wallMs": 1832,
+      "tooLate": false,
+      "failed": false,
+      "mlRoundTrip": [
+        "content.ml 1365ms {\"chars\":600,\"ok\":1,\"infer\":1358.2}"
+      ]
+    },
+    "send, 2000 chars": {
+      "wallMs": 3338,
+      "tooLate": false,
+      "failed": false,
+      "mlRoundTrip": [
+        "content.ml 3111ms {\"chars\":2000,\"ok\":1,\"infer\":3103.5}"
+      ]
+    },
+    "typed 600c, pause 2s, Enter": {
+      "wallMs": 36,
+      "tooLate": false,
+      "failed": false,
+      "mlRoundTrip": []
+    },
+    "typed 2000c, pause 6s, Enter": {
+      "wallMs": 59,
+      "tooLate": false,
+      "failed": false,
+      "mlRoundTrip": []
+    },
+    "paste, 2000 chars": {
+      "wallMs": 3867,
+      "tooLate": null,
+      "failed": null,
+      "mlRoundTrip": [
+        "content.ml 3530ms {\"chars\":2000,\"ok\":1,\"infer\":3520.4}"
+      ]
+    },
+    "send, 8000 chars": {
+      "wallMs": 12933,
+      "tooLate": false,
+      "failed": false,
+      "mlRoundTrip": [
+        "content.ml 12489ms {\"chars\":8000,\"ok\":1,\"infer\":12479.4}"
+      ]
+    },
+    "send, 20000 chars": {
+      "wallMs": 31700,
+      "tooLate": false,
+      "failed": false,
+      "mlRoundTrip": [
+        "content.ml 31422ms {\"chars\":20000,\"ok\":1,\"infer\":31403.5}"
+      ]
+    },
+    "fresh page, first send 160c": {
+      "wallMs": 884,
+      "tooLate": false,
+      "failed": false,
+      "mlRoundTrip": [
+        "content.ml 771ms {\"chars\":160,\"ok\":1,\"infer\":764.4}"
+      ]
+    },
+    "PDF attach while a 6000c scan runs": {
+      "wallMs": 2393
+    },
+    "PDF attach (patient-th.pdf)": {
+      "wallMs": 2853,
+      "perf": [
+        "files.read 2392ms {\"bytes\":37820,\"chars\":185,\"pdf\":1}"
+      ]
+    }
+  },
+  "offscreen": [
+    "offscreen.warmup 429.7ms {\"isolated\":1,\"threads\":4}",
+    "offscreen.infer 677.8ms {\"chars\":160,\"device\":0}",
+    "offscreen.scan 687.5ms {\"chars\":160,\"chunks\":1,\"spans\":5}",
+    "offscreen.infer 670.4ms {\"chars\":160,\"device\":0}",
+    "offscreen.scan 680.8ms {\"chars\":160,\"chunks\":1,\"spans\":5}",
+    "offscreen.infer 1350.1ms {\"chars\":600,\"device\":0}",
+    "offscreen.scan 1358.2ms {\"chars\":600,\"chunks\":1,\"spans\":6}",
+    "offscreen.infer 1841.1ms {\"chars\":1501,\"device\":0}",
+    "offscreen.infer 1246ms {\"chars\":499,\"device\":0}",
+    "offscreen.scan 3103.5ms {\"chars\":2000,\"chunks\":2,\"spans\":11}",
+    "offscreen.infer 1488.9ms {\"chars\":600,\"device\":0}",
+    "offscreen.scan 1497ms {\"chars\":600,\"chunks\":1,\"spans\":6}",
+    "offscreen.infer 2078.8ms {\"chars\":1501,\"device\":0}",
+    "offscreen.infer 1415.5ms {\"chars\":499,\"device\":0}",
+    "offscreen.scan 3521.7ms {\"chars\":2000,\"chunks\":2,\"spans\":11}",
+    "offscreen.infer 1997.8ms {\"chars\":1501,\"device\":0}",
+    "offscreen.infer 1503.1ms {\"chars\":499,\"device\":0}",
+    "offscreen.scan 3520.4ms {\"chars\":2000,\"chunks\":2,\"spans\":11}",
+    "offscreen.infer 2525.8ms {\"chars\":1501,\"device\":0}",
+    "offscreen.infer 2106.9ms {\"chars\":1497,\"device\":0}",
+    "offscreen.infer 2033.8ms {\"chars\":1493,\"device\":0}",
+    "offscreen.infer 2228.7ms {\"chars\":1452,\"device\":0}",
+    "offscreen.infer 2040ms {\"chars\":1452,\"device\":0}",
+    "offscreen.infer 1467.9ms {\"chars\":605,\"device\":0}",
+    "offscreen.scan 12479.4ms {\"chars\":8000,\"chunks\":6,\"spans\":40}",
+    "offscreen.infer 2174.5ms {\"chars\":1501,\"device\":0}",
+    "offscreen.infer 2070.8ms {\"chars\":1497,\"device\":0}",
+    "offscreen.infer 2368.6ms {\"chars\":1493,\"device\":0}",
+    "offscreen.infer 2300.9ms {\"chars\":1452,\"device\":0}",
+    "offscreen.infer 2347ms {\"chars\":1452,\"device\":0}",
+    "offscreen.infer 2242.2ms {\"chars\":1452,\"device\":0}",
+    "offscreen.infer 2114.9ms {\"chars\":1452,\"device\":0}",
+    "offscreen.infer 2359.5ms {\"chars\":1452,\"device\":0}",
+    "offscreen.infer 2187.8ms {\"chars\":1452,\"device\":0}",
+    "offscreen.infer 2331.2ms {\"chars\":1452,\"device\":0}",
+    "offscreen.infer 2127.1ms {\"chars\":1452,\"device\":0}",
+    "offscreen.infer 2470.8ms {\"chars\":1452,\"device\":0}",
+    "offscreen.infer 2264ms {\"chars\":1452,\"device\":0}",
+    "offscreen.infer 1832.8ms {\"chars\":989,\"device\":0}",
+    "offscreen.scan 31403.5ms {\"chars\":20000,\"chunks\":14,\"spans\":81}",
+    "offscreen.infer 754.8ms {\"chars\":160,\"device\":0}",
+    "offscreen.scan 764.4ms {\"chars\":160,\"chunks\":1,\"spans\":4}",
+    "offscreen.infer 2217.2ms {\"chars\":1495,\"device\":0}",
+    "offscreen.infer 2119.3ms {\"chars\":1499,\"device\":0}",
+    "offscreen.infer 2273.5ms {\"chars\":1498,\"device\":0}"
+  ]
+}

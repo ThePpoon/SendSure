@@ -1,3 +1,4 @@
+import { initPerfDebug, perf, perfEntries } from '../src/perf';
 import { uninstallUrl } from '../src/uninstall';
 import { isAllowedModelHost, loadSettings, onSettingsChanged } from '../src/storage/settings';
 import { onTeamChanged, syncTeam, uploadStats } from '../src/team/store';
@@ -80,6 +81,7 @@ function runTeam(): Promise<void> {
 const TEAM_ALARM = 'sendsure-team';
 
 export default defineBackground(() => {
+  initPerfDebug();
   // Let content scripts read/write the per-conversation alias maps kept in session storage.
   void chrome.storage.session.setAccessLevel({ accessLevel: 'TRUSTED_AND_UNTRUSTED_CONTEXTS' });
 
@@ -190,11 +192,27 @@ export default defineBackground(() => {
         void hasOffscreen().then((open) => open && chrome.runtime.sendMessage({ target: 'offscreen', type: 'PDF_CLOSE', docId: msg.docId }).catch(() => {}));
         return false;
 
-      case 'ML_SCAN':
-        toOffscreen<MlScanResponse>({ target: 'offscreen', type: 'SCAN', text: msg.text, threshold: msg.threshold })
-          .then(sendResponse)
+      case 'PERF_DUMP':
+        void (async () => {
+          const off = (await hasOffscreen()) ? await toOffscreen<unknown[]>({ target: 'offscreen', type: 'PERF' }).catch(() => []) : [];
+          sendResponse({ background: perfEntries(), offscreen: off });
+        })();
+        return true;
+
+      case 'ML_CANCEL':
+        void hasOffscreen().then((open) => open && chrome.runtime.sendMessage({ target: 'offscreen', type: 'CANCEL', scanId: msg.scanId }).catch(() => {}));
+        return false;
+
+      case 'ML_SCAN': {
+        const t0 = performance.now();
+        toOffscreen<MlScanResponse>({ target: 'offscreen', type: 'SCAN', text: msg.text, threshold: msg.threshold, scanId: msg.scanId })
+          .then((r) => {
+            perf('background.ml', performance.now() - t0, { chars: msg.text.length, ok: r.ok ? 1 : 0, infer: r.ok ? r.ms : 0 });
+            sendResponse(r);
+          })
           .catch((e: unknown) => sendResponse({ ok: false, error: String(e) } satisfies MlScanResponse));
         return true;
+      }
     }
     return false;
   });

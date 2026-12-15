@@ -33,6 +33,11 @@ export default defineConfig({
       // ONNX Runtime Web needs WebAssembly compilation; all scripts stay local.
       extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'",
     },
+    // Cross-origin isolation for the extension's own pages (the offscreen document runs the model): it makes
+    // SharedArrayBuffer available, so ONNX Runtime can use several WASM threads instead of one. Content scripts
+    // and the websites are not affected: this applies to chrome-extension:// pages only.
+    cross_origin_embedder_policy: { value: 'require-corp' },
+    cross_origin_opener_policy: { value: 'same-origin' },
     action: { default_title: 'SendSure' },
     // Organisation rules and the Team licence pushed by Chrome enterprise policy (chrome.storage.managed). See README, "องค์กร".
     storage: { managed_schema: 'managed_schema.json' },

@@ -3,7 +3,8 @@ import { familyOf, isLocked, labelOf, type EntityType, type Span } from '../core
 import { readFileText, isReadable, unreadReason, type FileText } from '../files/read';
 import { setLang, tr } from '../i18n';
 import { isProtecting, pauseState } from '../storage/pause';
-import { applyChosen, planRedaction, propagate, type ManualBox } from '../files/redactPlan';
+import { applyChosen, leftovers, planRedaction, propagate, type ManualBox } from '../files/redactPlan';
+import { OFFICE_MIME, readOffice, redactOffice } from '../files/office';
 import { maskText, maskValue, SOCIAL_TYPES } from '../pipeline/mask';
 import { canvasMeasure, fromBase64 } from '../files/pdf';
 import { aliasFor, aliasKey, findAliases, placeholder, type AliasMap } from '../pipeline/alias';
@@ -471,6 +472,7 @@ export class Controller {
     if (unread.length) this.noteUnread(unread.map((c) => c.read));
     if (!flagged.length) {
       closePdfs();
+      this.noteOfficeLimits(checked.map((c) => c.read));
       return this.releaseFiles(origin, files);
     }
 
@@ -493,6 +495,7 @@ export class Controller {
           aliases: spans.map((sp) => aliasFor(preview, sp.type, text.slice(sp.start, sp.end), sp.tag)),
           note: read.kind === 'unread' ? unreadReason(read.reason) : undefined,
           pdf: read.kind === 'pdf' ? { docId: read.docId, sizes: read.sizes, items: read.items } : undefined,
+          office: read.kind === 'office' ? { format: read.format, places: spans.map((sp) => read.doc.placeAt(sp.start)), warnings: read.warnings } : undefined,
         };
       }),
     });
@@ -589,6 +592,12 @@ export class Controller {
         const r = await requestPdfRedact(c.read.docId, plan);
         if (!r.ok) throw new Error(r.error);
         made = new File([fromBase64(r.data)], `${stem}-redacted${ext || '.pdf'}`, { type: 'application/pdf' });
+      } else if (c.read.kind === 'office') {
+        // Word / Excel: the same file with the chosen text replaced inside its XML, then read back to prove it is gone.
+        const bytes = await redactOffice(c.read.doc, chosen.map((s) => ({ start: s.start, end: s.end, text: `[${s.alias}]` })));
+        const left = leftovers((await readOffice(bytes, c.read.format)).text, [...new Set(chosen.map((s) => text.slice(s.start, s.end)))]);
+        if (left.length) throw new Error(`verify: ${left.length} value(s) remain`);
+        made = new File([new Uint8Array(bytes)], `${stem}-redacted${ext || `.${c.read.format}`}`, { type: OFFICE_MIME[c.read.format] });
       } else {
         made = new File([applyChosen(text, chosen)], `${stem}-redacted${ext}`, { type: file.type || 'text/plain' });
       }
@@ -633,6 +642,20 @@ export class Controller {
     } finally {
       this.resumingFiles = false;
     }
+  }
+
+  /** A Word or Excel file with nothing found, but with parts we cannot read (pictures, charts...): say so. */
+  private noteOfficeLimits(reads: FileText[]) {
+    const lim = reads.filter((r): r is Extract<FileText, { kind: 'office' }> => r.kind === 'office' && r.warnings.some((w) => w !== 'links' && w !== 'comments'));
+    if (!lim.length || !this.on) return;
+    ui.toast(
+      {
+        tone: 'info',
+        message: tr(`ตรวจข้อความใน ${lim.map((r) => r.name).join(', ')} แล้ว ไม่พบข้อมูลส่วนตัว`, `Checked the text in ${lim.map((r) => r.name).join(', ')}: no personal data found`),
+        detail: tr('รูปภาพ แผนภูมิ และวัตถุฝังในไฟล์ไม่ได้ถูกตรวจ', 'Pictures, charts and embedded objects in the file are not checked'),
+      },
+      8000,
+    );
   }
 
   private noteUnread(files: FileText[]) {

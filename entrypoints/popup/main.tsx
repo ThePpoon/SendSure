@@ -432,7 +432,7 @@ function Popup() {
       <section className="opts">
         <label className="opt">
           {tr('ภาษา', 'Language')}
-          <select className="lang" value={settings.lang} onChange={(e) => void update({ lang: e.target.value === 'en' ? 'en' : 'th' })} aria-label="ภาษา / Language">
+          <select id="lang" className="lang" value={settings.lang} onChange={(e) => void update({ lang: e.target.value === 'en' ? 'en' : 'th' })} aria-label="ภาษา / Language">
             <option value="th">ไทย</option>
             <option value="en">English</option>
           </select>
@@ -440,7 +440,7 @@ function Popup() {
         <div>
           <label className="opt">
             {tr('รูปแบบการแทนที่', 'Replacement style')}
-            <select className="lang" value={settings.replaceStyle} onChange={(e) => void update({ replaceStyle: e.target.value === 'realistic' ? 'realistic' : 'tag' })}>
+            <select id="style" className="lang" value={settings.replaceStyle} onChange={(e) => void update({ replaceStyle: e.target.value === 'realistic' ? 'realistic' : 'tag' })}>
               <option value="tag">[TAG]</option>
               <option value="realistic">{tr('ค่าปลอมที่ดูสมจริง', 'Realistic')}</option>
             </select>

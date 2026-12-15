@@ -29,7 +29,7 @@ export type ReviewDecision =
  */
 export interface FileFinding {
   name: string;
-  kind: 'text' | 'pdf' | 'unread';
+  kind: 'text' | 'pdf' | 'office' | 'unread';
   pages?: number;
   /** Offset where each PDF page starts in `text`. */
   pageStarts?: number[];
@@ -40,6 +40,8 @@ export interface FileFinding {
   aliases: string[];
   /** Why it could not be read (kind 'unread'). */
   note?: string;
+  /** Word / Excel: where each finding is ("Sheet1!B3", "paragraph 4", same order as spans), and what could not be checked. */
+  office?: { format: 'docx' | 'xlsx'; places: string[]; warnings: Array<'images' | 'charts' | 'embedded' | 'macros' | 'links' | 'comments'> };
   /** PDF page previews: the document open in the offscreen page, page sizes and text layout. */
   pdf?: { docId: string; sizes: Array<[number, number]>; items: PdfItem[] };
 }

@@ -275,6 +275,8 @@ interface FileGroup {
   spans: number[];
   locked: boolean;
   page?: number;
+  /** Word / Excel: where the first one is ("Sheet1!B3", "paragraph 4"). */
+  place?: string;
   before: string;
   after: string;
 }
@@ -302,6 +304,7 @@ function groupsOf(f: FileFinding): FileGroup[] {
       spans: [k],
       locked: isLocked(sp),
       page,
+      place: f.office?.places[k] || undefined,
       before: (sp.start > 40 ? '…' : '') + before.trimStart(),
       after: after.trimEnd() + (sp.end + 40 < f.text.length ? '…' : ''),
     });
@@ -322,13 +325,13 @@ function FileReviewPanel({ req, onDone }: { req: FileReviewRequest; onDone: (d: 
   const [manual, setManual] = useState<ManualBox[][]>(() => req.files.map(() => []));
   const drawn = manual.reduce((n, m) => n + m.length, 0);
   // Which file's pages are shown, and which finding is highlighted (clicked in the list or on the page).
-  const [view, setView] = useState(() => req.files.findIndex((f) => f.pdf && f.spans.length));
+  const [view, setView] = useState(() => req.files.findIndex((f) => (f.pdf || f.office) && f.spans.length));
   const [focus, setFocus] = useState<{ fi: number; gi: number } | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const flagged = req.files.filter((f) => f.spans.length > 0);
   const viewer = view >= 0 ? req.files[view] : undefined;
   const pick = (fi: number, gi: number, fromPage = false) => {
-    if (req.files[fi]?.pdf) setView(fi);
+    if (req.files[fi]?.pdf || req.files[fi]?.office) setView(fi);
     setFocus({ fi, gi });
     if (fromPage) listRef.current?.querySelector(`[data-g="${fi}-${gi}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   };
@@ -428,9 +431,16 @@ function FileReviewPanel({ req, onDone }: { req: FileReviewRequest; onDone: (d: 
                       ? tr(`${groups[fi]!.length} รายการ · ${f.spans.length} ตำแหน่ง`, `${groups[fi]!.length} item${groups[fi]!.length === 1 ? '' : 's'} · ${f.spans.length} place${f.spans.length === 1 ? '' : 's'}`)
                       : tr('ไม่พบข้อมูลส่วนตัว', 'no personal data found')}
                   {f.kind === 'pdf' && f.pages ? tr(` · PDF ${f.pages} หน้า`, ` · PDF, ${f.pages} page${f.pages === 1 ? '' : 's'}`) : ''}
+                  {f.office ? (f.office.format === 'docx' ? ' · Word' : ' · Excel') : ''}
                 </span>
               </div>
               {f.note && <div className="tg-file-sum">{f.note}</div>}
+              {f.office && f.office.warnings.length > 0 && (
+                <div className="tg-file-sum">
+                  {tr('ส่วนที่ไม่ได้ตรวจ: ', 'Not checked: ')}
+                  {f.office.warnings.map((w) => officeWarning(w)).join(tr(' · ', ' · '))}
+                </div>
+              )}
               {groups[fi]!.length > 0 && (
                 <ul className="tg-list tg-flist">
                   {groups[fi]!.map((g, gi) => {
@@ -457,7 +467,7 @@ function FileReviewPanel({ req, onDone }: { req: FileReviewRequest; onDone: (d: 
                         <div className="tg-fside">
                           <code className="tg-alias">[{g.alias}]</code>
                           <span className="tg-src">
-                            {[g.page ? tr(`หน้า ${g.page}`, `page ${g.page}`) : '', g.spans.length > 1 ? `×${g.spans.length}` : ''].filter(Boolean).join(' · ')}
+                            {[g.page ? tr(`หน้า ${g.page}`, `page ${g.page}`) : '', g.place ? placeText(g.place) : '', g.spans.length > 1 ? `×${g.spans.length}` : ''].filter(Boolean).join(' · ')}
                           </span>
                         </div>
                       </li>
@@ -489,7 +499,12 @@ function FileReviewPanel({ req, onDone }: { req: FileReviewRequest; onDone: (d: 
           </div>
         )}
         </div>
-        {viewer && (
+        {viewer?.office && (
+          <div className="tg-col tg-col-pdf">
+            <OfficePreview key={view} f={viewer} groups={groups[view]!} on={on[view]!} focus={focus?.fi === view ? focus.gi : null} onPick={(gi) => pick(view, gi, true)} />
+          </div>
+        )}
+        {viewer?.pdf && (
           <div className="tg-col tg-col-pdf">
             <PdfPreview
               key={view}
@@ -528,6 +543,79 @@ function FileReviewPanel({ req, onDone }: { req: FileReviewRequest; onDone: (d: 
             </button>
           )}
         </div>
+      </div>
+    </div>
+  );
+}
+
+const officeWarning = (w: 'images' | 'charts' | 'embedded' | 'macros' | 'links' | 'comments'): string =>
+  ({
+    images: tr('รูปภาพ', 'pictures'),
+    charts: tr('แผนภูมิ', 'charts'),
+    embedded: tr('วัตถุฝัง', 'embedded objects'),
+    macros: tr('มาโคร', 'macros'),
+    links: tr('ปลายทางของลิงก์', 'link targets'),
+    comments: tr('ความคิดเห็น', 'comments'),
+  })[w];
+
+/** "paragraph 4" / "header" / "Sheet1!B3" in the interface language. */
+const placeText = (p: string): string => {
+  const para = /^paragraph (\d+)$/.exec(p);
+  if (para) return tr(`ย่อหน้า ${para[1]}`, p);
+  return ({ header: tr('หัวกระดาษ', 'header'), footer: tr('ท้ายกระดาษ', 'footer'), footnote: tr('เชิงอรรถ', 'footnote'), endnote: tr('ท้ายเรื่อง', 'endnote'), comment: tr('ความคิดเห็น', 'comment'), 'unused text': tr('ข้อความที่ไม่แสดงในตาราง', 'text no cell shows') } as Record<string, string>)[p] ?? p;
+};
+
+const OFFICE_VIEW_CHARS = 150_000;
+
+/**
+ * Word / Excel preview: the text of the document as it will be read, with a chip over every finding: solid black with
+ * its placeholder where the value will be replaced, outlined where it will be sent as it is. Clicking a chip selects the
+ * item in the list, and the item in the list scrolls here. (A page-by-page picture like the PDF one would need a Word
+ * or Excel renderer; the text is what is checked, so the text is what is shown.)
+ */
+function OfficePreview({ f, groups, on, focus, onPick }: { f: FileFinding; groups: FileGroup[]; on: boolean[]; focus: number | null; onPick: (gi: number) => void }) {
+  const groupOf = useMemo(() => {
+    const m = new Map<number, number>();
+    groups.forEach((g, gi) => g.spans.forEach((k) => m.set(k, gi)));
+    return m;
+  }, [groups]);
+  const focusRef = useRef<HTMLElement | null>(null);
+  useEffect(() => void focusRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }), [focus]);
+  const nodes: ReactNode[] = [];
+  let cursor = 0;
+  const limit = Math.min(f.text.length, OFFICE_VIEW_CHARS);
+  f.spans.forEach((sp, k) => {
+    if (sp.start >= limit) return;
+    nodes.push(f.text.slice(cursor, sp.start));
+    const gi = groupOf.get(k)!;
+    const isOn = on[gi];
+    const isFocus = focus === gi;
+    nodes.push(
+      <mark
+        key={k}
+        ref={isFocus ? focusRef : undefined}
+        className={`tg-ochip${isOn ? ' on' : ''}${isFocus ? ' focus' : ''}`}
+        title={f.office?.places[k] ? placeText(f.office.places[k]!) : undefined}
+        onClick={() => onPick(gi)}
+      >
+        {isOn ? `[${f.aliases[k]}]` : f.text.slice(sp.start, sp.end)}
+      </mark>,
+    );
+    cursor = sp.end;
+  });
+  nodes.push(f.text.slice(cursor, limit));
+  return (
+    <div className="tg-office">
+      <div className="tg-pdf-bar">
+        <span className="tg-pdf-name">{f.name}</span>
+        <div className="tg-grow" />
+        <span className="tg-pdf-num">{f.office?.format === 'docx' ? 'Word' : 'Excel'}</span>
+      </div>
+      <pre className="tg-otext" tabIndex={0}>{nodes}</pre>
+      {f.text.length > limit && <div className="tg-hint">{tr(`แสดง ${limit.toLocaleString()} จาก ${f.text.length.toLocaleString()} ตัวอักษร`, `Showing ${limit.toLocaleString()} of ${f.text.length.toLocaleString()} characters`)}</div>}
+      <div className="tg-pdf-legend">
+        <span className="tg-key tg-key-on" /> {tr('แทนด้วยรหัส (AI ไม่เห็นค่าจริง)', 'replaced by a placeholder (the AI never sees the real value)')}
+        <span className="tg-key" /> {tr('ส่งตามจริง', 'sent as it is')}
       </div>
     </div>
   );

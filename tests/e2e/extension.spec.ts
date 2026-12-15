@@ -696,8 +696,8 @@ test('English interface: the review window, its buttons and the popup follow the
   const popup = await context.newPage();
   await popup.goto(`chrome-extension://${extId}/popup.html`);
   await expect(popup.getByText('Data types')).toBeVisible();
-  await expect(popup.locator('select.lang')).toHaveValue('en');
-  await popup.locator('select.lang').selectOption('th');
+  await expect(popup.locator('select#lang')).toHaveValue('en');
+  await popup.locator('select#lang').selectOption('th');
   await expect(popup.getByText('ประเภทข้อมูล')).toBeVisible();
 });
 
@@ -761,7 +761,7 @@ test('popup: "this week" shows what was hidden by day, type and site, from count
   expect(await week.innerText()).not.toMatch(/\d{3}-\d{3}-\d{4}|@/); // no values, ever
 
   // Switch to English: the same card follows the language.
-  await popup.locator('select.lang').selectOption('en');
+  await popup.locator('select#lang').selectOption('en');
   await expect(week).toContainText('This week');
   await expect(week).toContainText('By site');
 });
@@ -895,7 +895,7 @@ test('settings: the replacement style is explained, and tags are the default', a
   void page;
   const popup = await context.newPage();
   await popup.goto(`chrome-extension://${new URL(context.serviceWorkers()[0]!.url()).host}/popup.html`);
-  const select = popup.locator('select.lang').nth(1);
+  const select = popup.locator('select#style');
   await expect(select).toHaveValue('tag');
   await expect(popup.locator('.opts')).toContainText('[TAG] (ค่าเริ่มต้น)');
   await select.selectOption('realistic');
@@ -1022,4 +1022,92 @@ test('welcome playground: Enter on a message with data asks first, and cancellin
   await w.locator('.tg-panel').getByRole('button', { name: 'ยกเลิก' }).click();
   await expect(w.locator('.bubble')).toHaveCount(0);
   await expect(w.locator('textarea.composer')).not.toHaveValue('');
+});
+
+// ---------------------------------------------------------------------------------- Word and Excel attachments
+
+const OFFICE_MIME_DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const OFFICE_MIME_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+/** The row of one finding in the file review, found by its value (not by the text around it, which neighbours share). */
+const valueRow = (page: Page, value: string) => filePanel(page).locator('.tg-frow').filter({ has: page.locator('.tg-orig', { hasText: new RegExp(`^${value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }) });
+
+/** The bytes of the first file the mock page received, as the site would see them. */
+const receivedFile = async (page: Page, i = 0) =>
+  Buffer.from(
+    await page.evaluate(async (n) => {
+      const f = (window as unknown as { __files: File[] }).__files[n]!;
+      return { name: f.name, bytes: Array.from(new Uint8Array(await f.arrayBuffer())) };
+    }, i).then((r) => r.bytes),
+  );
+
+test('Word: the file is held, the review shows a text preview with chips, and "hide and attach" gives a .docx with the values gone and the formatting intact', async ({ page }) => {
+  const { makeDocx } = await import('../fixtures/office');
+  const { default: JSZip } = await import('jszip');
+  await page.locator('#attach').setInputFiles({ name: 'referral.docx', mimeType: OFFICE_MIME_DOCX, buffer: Buffer.from(await makeDocx()) });
+  await expect(filePanel(page)).toBeVisible();
+  expect(await attached(page)).toEqual([]); // the site has received nothing yet
+  await expect(filePanel(page)).toContainText('referral.docx');
+  await expect(filePanel(page)).toContainText('Word');
+  await expect(filePanel(page).locator('.tg-otext')).toContainText('ชื่อผู้ป่วย'); // the document's own text
+  await expect(filePanel(page).locator('.tg-ochip.on', { hasText: '[PHONE_1]' })).toHaveCount(1); // a chip over the phone number
+  await expect(valueRow(page, '089-555-0199')).toContainText('หัวกระดาษ'); // where: the header
+  await expect(valueRow(page, '081-555-0142')).toContainText('ย่อหน้า 3');
+
+  // Untick the email: it stays in the copy (the user's choice), everything else goes.
+  await valueRow(page, 'somchai.j@example.com').locator('input').uncheck();
+  await expect(filePanel(page).locator('.tg-ochip:not(.on)', { hasText: 'somchai.j@example.com' })).toHaveCount(1); // the chip turns into an outline
+  await filePanel(page).getByRole('button', { name: /^ปิด \d+ รายการแล้วแนบไฟล์/ }).click();
+  await expect.poll(() => attached(page)).toContain('pick:referral-redacted.docx');
+
+  const zip = await JSZip.loadAsync(await receivedFile(page));
+  const xml = await zip.file('word/document.xml')!.async('string');
+  expect(xml).not.toMatch(/081-555|1-1037|สมชาย/);
+  expect(xml).toContain('somchai.j@example.com');
+  expect(xml).toMatch(/\[PHONE_1\]/);
+  expect(xml).toContain('<w:rPr><w:b/></w:rPr>');
+  expect(await zip.file('word/header1.xml')!.async('string')).not.toContain('089-555-0199');
+  expect(await zip.file('docProps/core.xml')!.async('string')).not.toMatch(/Somchai|Malee/);
+});
+
+test('Excel: numbers and cells are checked, and the .xlsx that arrives has the values gone and the sheet intact', async ({ page }) => {
+  const { makeXlsx } = await import('../fixtures/office');
+  const { default: JSZip } = await import('jszip');
+  await page.locator('#attach').setInputFiles({ name: 'patients.xlsx', mimeType: OFFICE_MIME_XLSX, buffer: Buffer.from(await makeXlsx()) });
+  await expect(filePanel(page)).toBeVisible();
+  await expect(filePanel(page)).toContainText('Excel');
+  await expect(valueRow(page, '1103702071811')).toContainText('Patients!C2');
+  await expect(valueRow(page, 'somchai.j@example.com')).toContainText('ข้อความที่ไม่แสดงในตาราง'); // text left behind in the file
+  await filePanel(page).getByRole('button', { name: /^ปิด \d+ รายการแล้วแนบไฟล์/ }).click();
+  await expect.poll(() => attached(page)).toContain('pick:patients-redacted.xlsx');
+  const zip = await JSZip.loadAsync(await receivedFile(page));
+  const sheet = await zip.file('xl/worksheets/sheet1.xml')!.async('string');
+  const strings = await zip.file('xl/sharedStrings.xml')!.async('string');
+  expect(sheet + strings).not.toMatch(/1103702071811|081-555-0142|089-555-0199|somchai\.j@example/);
+  expect(sheet).toContain('[THAI_ID_1]');
+  expect((sheet.match(/<c /g) ?? []).length).toBe(9);
+  expect((strings.match(/<si>/g) ?? []).length).toBe(5);
+});
+
+test('Word: a clean document goes through, with a note when it has pictures the check cannot read', async ({ page }) => {
+  const { default: JSZip } = await import('jszip');
+  const z = new JSZip();
+  z.file('word/document.xml', '<w:document xmlns:w="x"><w:body><w:p><w:r><w:t>รายงานยอดขายไตรมาส 3</w:t></w:r></w:p></w:body></w:document>');
+  z.file('word/media/image1.png', 'png');
+  const buffer = Buffer.from(await z.generateAsync({ type: 'uint8array' }));
+  await page.locator('#attach').setInputFiles({ name: 'report.docx', mimeType: OFFICE_MIME_DOCX, buffer });
+  await expect.poll(() => attached(page), { timeout: 15_000 }).toContain('pick:report.docx');
+  await expect(filePanel(page)).toHaveCount(0);
+  const note = page.locator('thaiguard-ui .tg-toast', { hasText: 'ไม่พบข้อมูลส่วนตัว' });
+  await expect(note).toContainText('report.docx');
+  await expect(note).toContainText('รูปภาพ');
+});
+
+test('Word/Excel: a password-protected file is reported as not checked, never as clean', async ({ page }) => {
+  const ole = Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0, 0, 0]);
+  await page.locator('#attach').setInputFiles({ name: 'secret.docx', mimeType: OFFICE_MIME_DOCX, buffer: ole });
+  await expect.poll(() => attached(page), { timeout: 15_000 }).toContain('pick:secret.docx');
+  const note = page.locator('thaiguard-ui .tg-toast', { hasText: 'ยังไม่ได้ตรวจ' });
+  await expect(note).toContainText('secret.docx');
+  await expect(note).toContainText('รหัสผ่าน');
 });

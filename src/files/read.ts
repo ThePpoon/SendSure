@@ -1,6 +1,7 @@
 import { sendToBackground, type PdfTextResponse } from '../messaging/protocol';
 import { toBase64, type PdfItem } from './pdf';
 import { tr } from '../i18n';
+import { MAX_OFFICE_BYTES, OfficeError, officeFormat, readOffice, type OfficeDoc, type OfficeFormat, type OfficeWarning } from './office';
 
 /**
  * Reads the text of an attachment so it can be checked before the site gets the file.
@@ -20,6 +21,15 @@ export type FileText =
       sizes: Array<[number, number]>;
       items: PdfItem[];
     }
+  | {
+      name: string;
+      kind: 'office';
+      format: OfficeFormat;
+      text: string;
+      /** Where each position in the text is ("Sheet1!B3", "paragraph 4"), and what could not be checked. */
+      doc: OfficeDoc;
+      warnings: OfficeWarning[];
+    }
   | { name: string; kind: 'unread'; reason: 'type' | 'size' | 'password' | 'scanned' | 'error' };
 
 const TEXTLIKE = /\.(txt|csv|tsv|md|json|log|xml|html?|ya?ml|ini|conf|sql)$/i;
@@ -31,7 +41,8 @@ export const isPdf = (f: File) => f.type === 'application/pdf' || /\.pdf$/i.test
 export const isTextLike = (f: File) => f.type.startsWith('text/') || f.type === 'application/json' || TEXTLIKE.test(f.name);
 
 /** Worth holding the file back for: we can actually read it. */
-export const isReadable = (f: File) => (isPdf(f) ? f.size <= MAX_PDF_BYTES : isTextLike(f) && f.size <= MAX_TEXT_BYTES);
+export const isReadable = (f: File) =>
+  isPdf(f) ? f.size <= MAX_PDF_BYTES : officeFormat(f) ? f.size <= MAX_OFFICE_BYTES : isTextLike(f) && f.size <= MAX_TEXT_BYTES;
 
 export async function readFileText(f: File): Promise<FileText> {
   const name = f.name;
@@ -54,6 +65,17 @@ export async function readFileText(f: File): Promise<FileText> {
       return { name, kind: 'unread', reason: 'error' };
     }
   }
+  const office = officeFormat(f);
+  if (office) {
+    if (f.size > MAX_OFFICE_BYTES) return { name, kind: 'unread', reason: 'size' };
+    try {
+      const doc = await readOffice(await f.arrayBuffer(), office);
+      return { name, kind: 'office', format: office, text: doc.text, doc, warnings: doc.warnings };
+    } catch (e) {
+      const why = e instanceof OfficeError ? e.reason : 'corrupt';
+      return { name, kind: 'unread', reason: why === 'password' ? 'password' : why === 'size' ? 'size' : 'error' };
+    }
+  }
   if (!isTextLike(f)) return { name, kind: 'unread', reason: 'type' };
   if (f.size > MAX_TEXT_BYTES) return { name, kind: 'unread', reason: 'size' };
   try {
@@ -67,11 +89,11 @@ export async function readFileText(f: File): Promise<FileText> {
 export function unreadReason(reason: Extract<FileText, { kind: 'unread' }>['reason']): string {
   switch (reason) {
     case 'type':
-      return tr('ยังตรวจไฟล์ชนิดนี้ไม่ได้ (เช่น รูปภาพ, Word, Excel)', 'This type of file cannot be checked yet (for example images, Word, Excel)');
+      return tr('ยังตรวจไฟล์ชนิดนี้ไม่ได้ (เช่น รูปภาพ, .doc หรือ .xls รุ่นเก่า)', 'This type of file cannot be checked yet (for example images, or old .doc / .xls files)');
     case 'size':
       return tr('ไฟล์ใหญ่เกินกว่าจะตรวจในเครื่อง', 'The file is too large to check on this device');
     case 'password':
-      return tr('PDF มีรหัสผ่าน อ่านข้อความไม่ได้', 'The PDF is password-protected, so its text cannot be read');
+      return tr('ไฟล์มีรหัสผ่าน อ่านข้อความไม่ได้', 'The file is password-protected, so its text cannot be read');
     case 'scanned':
       return tr('PDF เป็นภาพสแกน ยังไม่มีข้อความให้ตรวจ (ต้องใช้ OCR)', 'The PDF is a scanned image with no text to check (it needs OCR)');
     case 'error':

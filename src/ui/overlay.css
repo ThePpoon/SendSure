@@ -147,7 +147,7 @@
 .tg-box:hover { background: rgba(10, 10, 10, .08); }
 .tg-box-on { background: var(--ink); border: 0; }
 .tg-box-on:hover { background: #2a2a2a; }
-.tg-box-on span { color: #fff; font-family: var(--mono); font-size: 62cqh; line-height: 1; white-space: nowrap; }
+.tg-box-on span { color: #fff; font-family: var(--mono); font-size: min(62cqh, 14cqw); line-height: 1; white-space: nowrap; } /* never wider than the box: a short word gets a smaller label, not a clipped one */
 .tg-box-focus { outline: 3px solid rgba(10, 10, 10, .35); outline-offset: 2px; animation: tg-ring 1s ease-in-out 2; }
 @keyframes tg-ring { 50% { outline-color: rgba(10, 10, 10, .85); } }
 .tg-pdf-legend { display: flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); }

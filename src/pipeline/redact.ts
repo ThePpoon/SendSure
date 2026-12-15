@@ -1,5 +1,5 @@
 import type { Action, EntityType, Span } from '../core/types';
-import { aliasFor, placeholder, type AliasMap } from './alias';
+import { aliasFor, placeholder, type AliasMap, type ReplaceStyle } from './alias';
 
 export type Policy = Record<EntityType, Action>;
 
@@ -42,7 +42,7 @@ export interface RedactResult {
  * Replaces the given spans with placeholders. `spans` must be non-overlapping (see mergeSpans).
  * Spans whose policy is "allow" are left untouched. Mutates `map` with any new aliases.
  */
-export function redact(text: string, spans: Span[], map: AliasMap, policy: Policy = DEFAULT_POLICY): RedactResult {
+export function redact(text: string, spans: Span[], map: AliasMap, policy: Policy = DEFAULT_POLICY, style: ReplaceStyle = 'tag'): RedactResult {
   const sorted = [...spans].sort((a, b) => a.start - b.start);
   const replacements: Replacement[] = [];
   let hasBlocked = false;
@@ -53,8 +53,8 @@ export function redact(text: string, spans: Span[], map: AliasMap, policy: Polic
     if (action === 'allow' || span.start < cursor) continue;
     if (action === 'block') hasBlocked = true;
     const original = text.slice(span.start, span.end);
-    const alias = aliasFor(map, span.type, original, span.tag);
-    out += text.slice(cursor, span.start) + placeholder(alias);
+    const alias = aliasFor(map, span.type, original, span.tag, style);
+    out += text.slice(cursor, span.start) + placeholder(alias, map);
     cursor = span.end;
     replacements.push({ span, original, alias });
   }

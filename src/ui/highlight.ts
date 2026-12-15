@@ -76,13 +76,24 @@ export function markPlaceholders(roots: Element[], map: AliasMap): PlaceholderMa
     if ((root as HTMLElement).isContentEditable || root.querySelector('[contenteditable="true"]')) continue;
     for (const node of textNodes(root)) {
       const value = node.nodeValue ?? '';
-      if (!value.includes('[')) continue;
-      for (const m of value.matchAll(PLACEHOLDER)) {
-        if (map.byAlias[m[1]!] === undefined) continue;
-        const r = new Range();
-        r.setStart(node, m.index!);
-        r.setEnd(node, m.index! + m[0].length);
-        marks.push({ range: r, alias: m[1]! });
+      if (value.includes('[')) {
+        for (const m of value.matchAll(PLACEHOLDER)) {
+          if (map.byAlias[m[1]!] === undefined) continue;
+          const r = new Range();
+          r.setStart(node, m.index!);
+          r.setEnd(node, m.index! + m[0].length);
+          marks.push({ range: r, alias: m[1]! });
+        }
+      }
+      // Realistic style: the made-up values the AI repeats, matched exactly as written.
+      for (const [fake, alias] of Object.entries(map.byFake ?? {})) {
+        if (!fake || map.byAlias[alias] === undefined) continue;
+        for (let i = value.indexOf(fake); i >= 0; i = value.indexOf(fake, i + fake.length)) {
+          const r = new Range();
+          r.setStart(node, i);
+          r.setEnd(node, i + fake.length);
+          marks.push({ range: r, alias });
+        }
       }
     }
   }

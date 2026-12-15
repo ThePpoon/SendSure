@@ -437,6 +437,26 @@ function Popup() {
             <option value="en">English</option>
           </select>
         </label>
+        <div>
+          <label className="opt">
+            {tr('รูปแบบการแทนที่', 'Replacement style')}
+            <select className="lang" value={settings.replaceStyle} onChange={(e) => void update({ replaceStyle: e.target.value === 'realistic' ? 'realistic' : 'tag' })}>
+              <option value="tag">[TAG]</option>
+              <option value="realistic">{tr('ค่าปลอมที่ดูสมจริง', 'Realistic')}</option>
+            </select>
+          </label>
+          <div className="hint">
+            {settings.replaceStyle === 'realistic'
+              ? tr(
+                  'แทนด้วยค่าปลอมที่หน้าตาเหมือนจริง (ชื่อปลอม เบอร์ 08x-555-… เลขบัตรที่เลขตรวจสอบถูกแต่ไม่มีใครถือ) บทสนทนาอ่านลื่น แต่ AI แยกไม่ออกว่าตรงไหนถูกซ่อน ชี้ดูค่าจริงได้เมื่อ AI พิมพ์ค่าปลอมซ้ำตรงตัว ใช้กับข้อความที่พิมพ์/วาง ไฟล์ยังใช้ [TAG]',
+                  'Hidden values become made-up ones that look real (a fake name, a 08x-555-… phone number, an ID with a valid check digit that nobody holds). The chat reads naturally, but the AI can’t tell what was hidden. You can still point at one to see the real value when the AI repeats it exactly. Applies to text you type or paste; files still use [TAG].',
+                )
+              : tr(
+                  '[TAG] (ค่าเริ่มต้น): แทนด้วยป้ายชัดเจน เช่น [PERSON_1] AI รู้ว่ามีข้อมูลถูกซ่อน และชี้ดูค่าจริงได้ทุกครั้งที่ AI พิมพ์ป้ายนั้น',
+                  '[TAG] (default): hidden values become a clear label such as [PERSON_1]. The AI knows something was hidden, and you can point at the label to see the real value whenever the AI writes it.',
+                )}
+          </div>
+        </div>
         <label className="opt">
           {tr('ถามเมื่อวางข้อความที่มีข้อมูลส่วนตัว', 'Ask when pasting text with personal data')}
           <input className="sw" type="checkbox" checked={settings.askOnPaste} disabled={settings.autoRedactPaste} onChange={(e) => void update({ askOnPaste: e.target.checked })} />

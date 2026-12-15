@@ -1,5 +1,6 @@
 import { ENTITY_TYPES, type EntityType } from '../core/types';
 import type { Lang } from '../i18n';
+import type { ReplaceStyle } from '../pipeline/alias';
 
 export interface Settings {
   /** Master switch. */
@@ -15,6 +16,11 @@ export interface Settings {
    * download, so the popup offers it once); installs that existed before keep what they had (see loadSettings).
    */
   useMl: boolean;
+  /**
+   * How a hidden value is written into the prompt: 'tag' ([PERSON_1], the default: clear, and the AI knows something was
+   * hidden) or 'realistic' (a made-up value of the same kind, so the conversation reads naturally). Text prompts only.
+   */
+  replaceStyle: ReplaceStyle;
   /** The one-time offer to turn the AI model on has been answered (or does not apply: an existing install). */
   aiOfferSeen: boolean;
   /** Minimum ML confidence. */
@@ -48,6 +54,7 @@ export const DEFAULT_SETTINGS: Settings = {
   enabled: Object.fromEntries(ENTITY_TYPES.map((t) => [t, true])) as Record<EntityType, boolean>,
   useMl: false,
   aiOfferSeen: false,
+  replaceStyle: 'tag',
   mlThreshold: 0.5,
   autoRedactPaste: false,
   askOnPaste: true,

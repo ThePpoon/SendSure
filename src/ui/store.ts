@@ -8,6 +8,8 @@ export interface ReviewRequest {
   spans: Span[];
   /** Placeholder each span would get (same order as spans). */
   aliases: string[];
+  /** AI mode: what each replacement looks like in the prompt, a [TAG] or a realistic made-up value (same order). */
+  shown?: string[];
   mlNote?: string;
   trigger: 'send' | 'paste';
   /** ai: placeholders for an AI · social: partial masks for people (aliases then hold the masked text). */

@@ -6,7 +6,7 @@ import { isProtecting, pauseState } from '../storage/pause';
 import { applyChosen, planRedaction, propagate, type ManualBox } from '../files/redactPlan';
 import { maskText, maskValue, SOCIAL_TYPES } from '../pipeline/mask';
 import { canvasMeasure, fromBase64 } from '../files/pdf';
-import { aliasFor, aliasKey, findAliases, type AliasMap } from '../pipeline/alias';
+import { aliasFor, aliasKey, findAliases, placeholder, type AliasMap } from '../pipeline/alias';
 import { combine, detectLocal, filterEnabled } from '../pipeline/detect';
 import { redact, type Replacement } from '../pipeline/redact';
 import { requestPdfRedact, sendToBackground, type MlScanResponse, type ModelStatus } from '../messaging/protocol';
@@ -295,7 +295,7 @@ export class Controller {
 
   /** Placeholders (AI sites) or partial masks (social sites) for the chosen spans. */
   private replace(text: string, chosen: Span[]) {
-    return this.social ? maskText(text, chosen) : redact(text, chosen, this.map);
+    return this.social ? maskText(text, chosen) : redact(text, chosen, this.map, undefined, this.settings.replaceStyle);
   }
 
   /** Rules only, merged: instant, for decisions that must be made inside an event handler. */
@@ -319,8 +319,9 @@ export class Controller {
     const preview: AliasMap = structuredClone(this.map);
     const aliases = this.social
       ? spans.map((s) => maskValue(s.type, text.slice(s.start, s.end)))
-      : spans.map((s) => aliasFor(preview, s.type, text.slice(s.start, s.end), s.tag));
-    return ui.review({ text, spans, aliases, mlNote: note, trigger, mlIncomplete, mode: this.site.kind });
+      : spans.map((s) => aliasFor(preview, s.type, text.slice(s.start, s.end), s.tag, this.settings.replaceStyle));
+    const shown = this.social ? undefined : aliases.map((a) => placeholder(a, preview));
+    return ui.review({ text, spans, aliases, shown, mlNote: note, trigger, mlIncomplete, mode: this.site.kind });
   }
 
   // ---------------------------------------------------------------- paste: ask before it enters the page

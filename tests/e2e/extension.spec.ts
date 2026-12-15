@@ -841,3 +841,64 @@ test('popup: pause 10 min and resume buttons; the keyboard shortcut is declared 
   await popup.getByRole('button', { name: 'เปิดต่อ' }).click();
   await expect(popup.locator('.quick')).toContainText('ปกป้องอยู่');
 });
+
+test('realistic replacements: made-up values go in, the same value keeps the same one, nothing is asked twice, hover shows the real value', async ({ context, page }) => {
+  await setSettings(context, { replaceStyle: 'realistic' });
+  await page.waitForTimeout(400);
+  await paste(page, `ผู้ป่วย ${NAME} เลขบัตร ${THAI_ID} โทร ${PHONE} ติดต่อ ${PHONE} อีกครั้ง`);
+  await expect(panel(page)).toBeVisible();
+  // The review shows exactly what would be written, made-up values and no [TAG]s.
+  const preview = await panel(page).locator('.tg-preview').innerText();
+  expect(preview).not.toMatch(/\[[A-Z_]+_\d+\]/);
+  expect(preview).not.toContain('5678');
+  await pasteBtn(page).click();
+
+  const typed = await composerText(page);
+  expect(typed).not.toMatch(/สมชาย|1037|5678/);
+  expect(typed).not.toMatch(/\[[A-Z_]+_\d+\]/);
+  const phones = typed.match(/08\d-555-01\d\d/g) ?? [];
+  expect(phones).toHaveLength(2);
+  expect(phones[0]).toBe(phones[1]); // the same real number, the same made-up number
+  const fakeId = typed.match(/0-\d{4}-\d{5}-\d{2}-\d/)?.[0];
+  expect(fakeId).toBeTruthy();
+
+  // What we wrote is ours: the live count does not flag it, and Enter sends without asking again.
+  await page.waitForTimeout(600);
+  await expect(page.locator('thaiguard-ui').locator('.tg-pill')).toHaveCount(0);
+  await page.keyboard.press('Enter');
+  await expect.poll(() => sent(page)).toHaveLength(1);
+  await expect(panel(page)).toHaveCount(0);
+  const [msg] = await sent(page);
+  expect(msg).not.toMatch(/สมชาย|1037|5678/);
+
+  // The mock "AI" echoes what it received. Pointing at its made-up name shows the real one in our own box.
+  const fakeName = msg!.match(/นาย[ก-๙]+ [ก-๙]+/)?.[0];
+  expect(fakeName).toBeTruthy();
+  await expect.poll(() => page.evaluate(() => (CSS as unknown as { highlights: Map<string, { size: number }> }).highlights.get('thaiguard-rehydrated')?.size ?? 0)).toBeGreaterThan(0);
+  const at = await page.evaluate((name) => {
+    const bots = [...document.querySelectorAll('[data-message-author-role="assistant"]')];
+    const node = bots[bots.length - 1]!.firstChild!;
+    const i = node.textContent!.indexOf(name);
+    const r = document.createRange();
+    r.setStart(node, i + 2);
+    r.setEnd(node, i + 5);
+    const b = r.getBoundingClientRect();
+    return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  }, fakeName!);
+  await page.mouse.move(at.x - 15, at.y);
+  await page.mouse.move(at.x, at.y, { steps: 3 });
+  await expect(page.locator('thaiguard-ui').locator('.tg-peek')).toContainText(NAME.replace('นาย', ''));
+  expect(await page.evaluate(() => document.body.innerText)).not.toContain('5678'); // never written into the page
+});
+
+test('settings: the replacement style is explained, and tags are the default', async ({ context, page }) => {
+  void page;
+  const popup = await context.newPage();
+  await popup.goto(`chrome-extension://${new URL(context.serviceWorkers()[0]!.url()).host}/popup.html`);
+  const select = popup.locator('select.lang').nth(1);
+  await expect(select).toHaveValue('tag');
+  await expect(popup.locator('.opts')).toContainText('[TAG] (ค่าเริ่มต้น)');
+  await select.selectOption('realistic');
+  await expect(popup.locator('.opts')).toContainText('ค่าปลอมที่หน้าตาเหมือนจริง');
+  await expect(popup.locator('.opts')).toContainText('ไฟล์ยังใช้ [TAG]');
+});

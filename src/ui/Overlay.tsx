@@ -131,7 +131,7 @@ function ReviewPanel({
   const paste = req.trigger === 'paste';
   const social = req.mode === 'social';
   // Social sites: values are partially masked (aliases hold the masked text), not replaced by placeholders.
-  const shown = (i: number) => (social ? req.aliases[i]! : `[${req.aliases[i]}]`);
+  const shown = (i: number) => (social ? req.aliases[i]! : (req.shown?.[i] ?? `[${req.aliases[i]}]`));
   const primaryLabel =
     total === 0
       ? tr('ส่งข้อความนี้', 'Send this message')

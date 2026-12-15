@@ -146,6 +146,8 @@ content script (ทุกเว็บ AI)                  background SW        
  rehydrate (MutationObserver)  ─┘
 ```
 
+**ONNX Runtime ส่งมา 2 build** (`public/ort/`, คัดลอกโดย `scripts/copy-ort.mjs`): เส้นทาง WebGPU ใช้ `ort-wasm-simd-threaded.asyncify.*` ส่วนเส้นทาง CPU (WASM) ใช้ build ธรรมดา `ort-wasm-simd-threaded.*` เพราะ build แบบ asyncify ไม่มี CPU kernel ของ `GatherBlockQuantized` ที่โมเดล q4 ต้องใช้ (ได้ error `Could not find an implementation for GatherBlockQuantized(1)`) · เลือกใน `src/detectors/ortBuild.ts` · ขนาดแพ็กเกจที่แตกแล้วเพิ่ม ~14.3 MB (`.output/chrome-mv3` จาก ~35.1 MB เป็น ~49.4 MB, +41%) · ไม่นับโมเดล ซึ่งโหลดแยกตอนใช้งาน
+
 Pipeline: `normalize (เลขไทย/zero-width) → L1 rules (checksum เลขบัตร, Luhn, เบอร์, บัญชี, secrets+entropy)
 → L2 ไทย (คำนำหน้าชื่อ, anchor ที่อยู่) → L3 ML (openai/privacy-filter) → ML sanity filter → merge (priority)`
 

@@ -10,9 +10,9 @@ let src = dirname(require.resolve('onnxruntime-web'));
 while (!src.endsWith('dist')) src = dirname(src);
 const dest = new URL('../public/ort/', import.meta.url);
 mkdirSync(dest, { recursive: true });
-// Transformers.js v4 loads only the asyncify build (covers both WASM and WebGPU).
+// asyncify build: WebGPU path. Plain build: CPU path (the asyncify wasm has no CPU kernel for GatherBlockQuantized, which the q4 model needs).
 const wanted = readdirSync(src).filter(
-  (f) => /^ort-wasm-simd-threaded\.asyncify\.(wasm|mjs)$/.test(f),
+  (f) => /^ort-wasm-simd-threaded(\.asyncify)?\.(wasm|mjs)$/.test(f),
 );
 for (const f of wanted) cpSync(join(src, f), new URL(f, dest));
 console.log(`[copy-ort] copied ${wanted.length} files to public/ort/`);

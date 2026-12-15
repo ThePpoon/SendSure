@@ -6,6 +6,7 @@
  * Prompt text is never logged.
  */
 import { env, pipeline } from '@huggingface/transformers';
+import { ortBuildName, type OrtDevice } from '../../src/detectors/ortBuild';
 import { detectMl, ML_MODEL_ID, ML_MODEL_REVISION, type RawEntity } from '../../src/detectors/ml';
 import type { MlScanResponse, ModelStatus, OffscreenRequest, PdfRedactResponse, PdfRenderResponse, PdfSnapResponse, PdfTextResponse } from '../../src/messaging/protocol';
 import { finalBox, type Raster } from '../../src/files/snap';
@@ -199,11 +200,13 @@ const mirror = new URLSearchParams(location.search).get('host');
 if (mirror) env.remoteHost = mirror.endsWith('/') ? mirror : `${mirror}/`;
 const onnx = env.backends.onnx as { wasm?: { wasmPaths?: unknown; numThreads?: number } };
 if (onnx.wasm) {
-  onnx.wasm.wasmPaths = {
-    mjs: chrome.runtime.getURL('/ort/ort-wasm-simd-threaded.asyncify.mjs'),
-    wasm: chrome.runtime.getURL('/ort/ort-wasm-simd-threaded.asyncify.wasm'),
-  };
+  setOrtBuild('webgpu');
   onnx.wasm.numThreads = 1; // offscreen docs are not cross-origin isolated
+}
+
+function setOrtBuild(device: OrtDevice) {
+  const f = ortBuildName(device);
+  onnx.wasm!.wasmPaths = { mjs: chrome.runtime.getURL(`/ort/${f}.mjs`), wasm: chrome.runtime.getURL(`/ort/${f}.wasm`) };
 }
 
 type Classify = (text: string) => Promise<RawEntity[]>;
@@ -238,6 +241,7 @@ async function build(): Promise<Classify> {
   const hasGpu = !webgpuFailed && (await hasRealGpu());
   const device = hasGpu ? 'webgpu' : 'wasm';
   const dtype = hasGpu ? 'q4f16' : 'q4';
+  if (onnx.wasm) setOrtBuild(device);
   status = { state: 'loading', progress: 0, device };
   push(true);
 

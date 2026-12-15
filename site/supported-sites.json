@@ -8,7 +8,12 @@
       "url": "chatgpt.com",
       "status": "mock_tested",
       "lastLiveCheck": null,
-      "features": { "typing": true, "paste": true, "files": true, "partialMasking": false },
+      "features": {
+        "typing": true,
+        "paste": true,
+        "files": true,
+        "partialMasking": false
+      },
       "notes": {
         "th": "ทดสอบกับ editor แบบเดียวกับของจริงบนหน้าจำลอง ขั้นตอนทดสอบบนเว็บจริงอยู่ในคู่มือผู้พัฒนา ยังไม่ได้ลงวันที่ตรวจจริง",
         "en": "Tested with the same kind of editor as the real site, on a mock page. The live-site test procedure is in the developer notes; no live check date is recorded yet."
@@ -20,7 +25,12 @@
       "url": "claude.ai",
       "status": "mock_tested",
       "lastLiveCheck": null,
-      "features": { "typing": true, "paste": true, "files": true, "partialMasking": false },
+      "features": {
+        "typing": true,
+        "paste": true,
+        "files": true,
+        "partialMasking": false
+      },
       "notes": {
         "th": "ทดสอบกับ editor ตัวจริง (ProseMirror) บนหน้าจำลอง ถ้าเว็บเปลี่ยนหน้าตา ปุ่ม “ทดสอบ” ในส่วนขยายจะบอกได้",
         "en": "Tested with the real editor (ProseMirror) on a mock page. If the site changes, the extension’s Test button will show it."
@@ -32,10 +42,66 @@
       "url": "gemini.google.com",
       "status": "mock_tested",
       "lastLiveCheck": null,
-      "features": { "typing": true, "paste": true, "files": true, "partialMasking": false },
+      "features": {
+        "typing": true,
+        "paste": true,
+        "files": true,
+        "partialMasking": false
+      },
       "notes": {
         "th": "ทดสอบกับ editor ตัวจริง (Quill) บนหน้าจำลอง",
         "en": "Tested with the real editor (Quill) on a mock page."
+      }
+    },
+    {
+      "id": "copilot",
+      "name": "Microsoft Copilot",
+      "url": "copilot.microsoft.com",
+      "status": "mock_tested",
+      "lastLiveCheck": null,
+      "features": {
+        "typing": true,
+        "paste": true,
+        "files": false,
+        "partialMasking": false
+      },
+      "notes": {
+        "th": "เพิ่มใหม่ ทดสอบกับช่องพิมพ์แบบ textareaบนหน้าจำลองเท่านั้น ยังไม่ได้ตรวจบนเว็บจริง กดปุ่ม \"ทดสอบ\" ใน popup บนหน้านั้นก่อนใช้งาน ไฟล์แนบใช้โค้ดตรวจชุดเดียวกับเว็บอื่น แต่ยังไม่ได้ทดสอบบนเว็บนี้",
+        "en": "New. Tested only on a mock page with a plain textarea, not on the live site. Press \"Test\" in the popup on the real page first. Attachments go through the same checking code as on other sites, but that was not tested on this one."
+      }
+    },
+    {
+      "id": "perplexity",
+      "name": "Perplexity",
+      "url": "perplexity.ai",
+      "status": "mock_tested",
+      "lastLiveCheck": null,
+      "features": {
+        "typing": true,
+        "paste": true,
+        "files": false,
+        "partialMasking": false
+      },
+      "notes": {
+        "th": "เพิ่มใหม่ ทดสอบกับช่องพิมพ์แบบ contenteditableบนหน้าจำลองเท่านั้น ยังไม่ได้ตรวจบนเว็บจริง กดปุ่ม \"ทดสอบ\" ใน popup บนหน้านั้นก่อนใช้งาน ไฟล์แนบใช้โค้ดตรวจชุดเดียวกับเว็บอื่น แต่ยังไม่ได้ทดสอบบนเว็บนี้",
+        "en": "New. Tested only on a mock page with a contenteditable editor, not on the live site. Press \"Test\" in the popup on the real page first. Attachments go through the same checking code as on other sites, but that was not tested on this one."
+      }
+    },
+    {
+      "id": "deepseek",
+      "name": "DeepSeek",
+      "url": "chat.deepseek.com",
+      "status": "mock_tested",
+      "lastLiveCheck": null,
+      "features": {
+        "typing": true,
+        "paste": true,
+        "files": false,
+        "partialMasking": false
+      },
+      "notes": {
+        "th": "เพิ่มใหม่ ทดสอบกับช่องพิมพ์แบบ textareaบนหน้าจำลองเท่านั้น ยังไม่ได้ตรวจบนเว็บจริง กดปุ่ม \"ทดสอบ\" ใน popup บนหน้านั้นก่อนใช้งาน ไฟล์แนบใช้โค้ดตรวจชุดเดียวกับเว็บอื่น แต่ยังไม่ได้ทดสอบบนเว็บนี้",
+        "en": "New. Tested only on a mock page with a plain textarea, not on the live site. Press \"Test\" in the popup on the real page first. Attachments go through the same checking code as on other sites, but that was not tested on this one."
       }
     },
     {
@@ -44,7 +110,12 @@
       "url": "facebook.com",
       "status": "mock_tested",
       "lastLiveCheck": null,
-      "features": { "typing": true, "paste": true, "files": false, "partialMasking": true },
+      "features": {
+        "typing": true,
+        "paste": true,
+        "files": false,
+        "partialMasking": true
+      },
       "notes": {
         "th": "ตรวจโพสต์และคอมเมนต์ ปิดบางส่วนแทนการใช้รหัส ทดสอบกับ editor ตัวจริง (Lexical) บนหน้าจำลอง",
         "en": "Checks posts and comments, with partial masking instead of placeholders. Tested with the real editor (Lexical) on a mock page."
@@ -56,7 +127,12 @@
       "url": "instagram.com",
       "status": "mock_tested",
       "lastLiveCheck": null,
-      "features": { "typing": true, "paste": true, "files": false, "partialMasking": true },
+      "features": {
+        "typing": true,
+        "paste": true,
+        "files": false,
+        "partialMasking": true
+      },
       "notes": {
         "th": "ตรวจคอมเมนต์และข้อความ ปิดบางส่วนแทนการใช้รหัส ทดสอบกับ editor ตัวจริง (Lexical) บนหน้าจำลอง",
         "en": "Checks comments and messages, with partial masking. Tested with the real editor (Lexical) on a mock page."
@@ -68,7 +144,12 @@
       "url": "messenger.com",
       "status": "mock_tested",
       "lastLiveCheck": null,
-      "features": { "typing": true, "paste": true, "files": false, "partialMasking": true },
+      "features": {
+        "typing": true,
+        "paste": true,
+        "files": false,
+        "partialMasking": true
+      },
       "notes": {
         "th": "ตรวจแชทบนเว็บ ปิดบางส่วนแทนการใช้รหัส",
         "en": "Checks chats on the web, with partial masking."

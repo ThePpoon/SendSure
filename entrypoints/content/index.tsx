@@ -6,7 +6,7 @@ import { Overlay } from '../../src/ui/Overlay';
 import '../../src/ui/overlay.css';
 
 export default defineContentScript({
-  matches: ['https://chatgpt.com/*', 'https://chat.openai.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*', 'https://www.facebook.com/*', 'https://web.facebook.com/*', 'https://m.facebook.com/*', 'https://www.instagram.com/*', 'https://www.messenger.com/*'],
+  matches: ['https://chatgpt.com/*', 'https://chat.openai.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*', 'https://copilot.microsoft.com/*', 'https://www.perplexity.ai/*', 'https://perplexity.ai/*', 'https://chat.deepseek.com/*', 'https://www.facebook.com/*', 'https://web.facebook.com/*', 'https://m.facebook.com/*', 'https://www.instagram.com/*', 'https://www.messenger.com/*'],
   runAt: 'document_idle',
   cssInjectionMode: 'ui',
   async main(ctx) {

@@ -3,7 +3,7 @@
  * when something breaks, fix the selectors here (and nowhere else).
  */
 export interface SiteAdapter {
-  id: 'chatgpt' | 'claude' | 'gemini' | 'facebook' | 'instagram' | 'messenger' | 'generic';
+  id: 'chatgpt' | 'claude' | 'gemini' | 'copilot' | 'perplexity' | 'deepseek' | 'facebook' | 'instagram' | 'messenger' | 'generic';
   name: string;
   /**
    * ai: an AI chat — values become placeholders the AI answers with, revealed on hover.

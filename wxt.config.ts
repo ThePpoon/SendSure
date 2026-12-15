@@ -19,6 +19,11 @@ export default defineConfig({
       'https://chat.openai.com/*',
       'https://claude.ai/*',
       'https://gemini.google.com/*',
+      // Copilot, Perplexity, DeepSeek: mock-tested only, see src/sites/sites.ts
+      'https://copilot.microsoft.com/*',
+      'https://www.perplexity.ai/*',
+      'https://perplexity.ai/*',
+      'https://chat.deepseek.com/*',
       // social sites: checked before posting (src/sites/sites.ts, kind 'social')
       'https://www.facebook.com/*',
       'https://web.facebook.com/*',
@@ -53,7 +58,7 @@ export default defineConfig({
     web_accessible_resources: [
       {
         resources: ['fonts/*.woff2'],
-        matches: ['https://chatgpt.com/*', 'https://chat.openai.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*', 'https://www.facebook.com/*', 'https://web.facebook.com/*', 'https://m.facebook.com/*', 'https://www.instagram.com/*', 'https://www.messenger.com/*'],
+        matches: ['https://chatgpt.com/*', 'https://chat.openai.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*', 'https://copilot.microsoft.com/*', 'https://www.perplexity.ai/*', 'https://perplexity.ai/*', 'https://chat.deepseek.com/*', 'https://www.facebook.com/*', 'https://web.facebook.com/*', 'https://m.facebook.com/*', 'https://www.instagram.com/*', 'https://www.messenger.com/*'],
         use_dynamic_url: true,
       },
     ],

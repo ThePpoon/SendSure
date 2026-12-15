@@ -2,11 +2,13 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactN
 import { isLocked, labelOf } from '../core/types';
 import { Logo } from './Logo';
 import { tr } from '../i18n';
+import { loadSettings, saveSettings } from '../storage/settings';
+import { minutesLeft, resumePatch, setSiteOffPatch } from '../storage/pause';
 import { useLang } from './useLang';
 import { canvasMeasure, fromBase64, rectsFor } from '../files/pdf';
 import { padBox, type ManualBox } from '../files/redactPlan';
 import { requestPdfRender, requestPdfSnap, type PdfRenderResponse } from '../messaging/protocol';
-import { ui, type FileDecision, type FileFinding, type FileReviewRequest, type ReviewRequest, type ReviewDecision } from './store';
+import { ui, type UiState, type FileDecision, type FileFinding, type FileReviewRequest, type ReviewRequest, type ReviewDecision } from './store';
 
 /** Design: canvas "ThaiGuard UI — minimal" (monochrome, tight type, black preview). */
 
@@ -73,12 +75,39 @@ export function Overlay() {
         ))}
       </div>
       {state.peek && !state.review && <Peek peek={state.peek} />}
+      {state.paused && <PausedBar paused={state.paused} />}
       {!state.review && !state.fileReview && (state.scanning || state.pending > 0) && (
         <div className={`tg-pill${state.scanning ? ' tg-scanning' : ''}`} role="status">
           <span className="tg-dot" />
           {state.scanning ? tr('กำลังตรวจก่อนส่ง…', 'Checking before sending…') : tr(`พบข้อมูลส่วนตัว ${state.pending} รายการ · จะถามก่อนส่ง`, `${state.pending} item${state.pending === 1 ? '' : 's'} of personal data found · will ask before sending`)}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Always visible while protection is off on this page, with a way back on. */
+function PausedBar({ paused }: { paused: NonNullable<UiState['paused']> }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(id);
+  }, []);
+  const text =
+    paused.why === 'timed'
+      ? tr(`SendSure หยุดชั่วคราว · เหลือ ${minutesLeft(paused.until ?? now, now)} นาที`, `SendSure paused · ${minutesLeft(paused.until ?? now, now)} min left`)
+      : paused.why === 'site'
+        ? tr('SendSure ปิดบนเว็บนี้', 'SendSure is off on this site')
+        : tr('SendSure ปิดอยู่', 'SendSure is off');
+  const resume = async () => {
+    const s = await loadSettings();
+    await saveSettings(paused.why === 'site' ? setSiteOffPatch(s, paused.site, false) : resumePatch());
+  };
+  return (
+    <div className="tg-paused" role="status">
+      <span className="tg-pause-icon" aria-hidden="true">II</span>
+      {text}
+      <button onClick={() => void resume()}>{paused.why === 'timed' ? tr('เปิดต่อ', 'Resume') : tr('เปิด', 'Turn on')}</button>
     </div>
   );
 }

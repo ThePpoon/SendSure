@@ -765,3 +765,79 @@ test('popup: "this week" shows what was hidden by day, type and site, from count
   await expect(week).toContainText('This week');
   await expect(week).toContainText('By site');
 });
+
+const setSettings = (context: BrowserContext, patch: Record<string, unknown>) =>
+  context.serviceWorkers()[0]!.evaluate(async (p) => {
+    const got = await chrome.storage.local.get('settings');
+    // A complete settings object, as the extension itself writes it (a partial one would look like an old install).
+    await chrome.storage.local.set({ settings: { useMl: false, aiOfferSeen: true, version: 3, ...(got.settings as Record<string, unknown> | undefined), ...p } });
+  }, patch);
+
+test('pause: nothing is asked while paused, the page says so all the time, resuming brings protection back', async ({ context, page }) => {
+  await setSettings(context, { pausedUntil: Date.now() + 10 * 60_000 });
+  const bar = page.locator('thaiguard-ui').locator('.tg-paused');
+  await expect(bar).toBeVisible();
+  await expect(bar).toContainText('SendSure หยุดชั่วคราว');
+  await expect(bar).toContainText('นาที');
+
+  await paste(page, `โทร ${PHONE}`);
+  await page.waitForTimeout(400);
+  await expect(panel(page)).toHaveCount(0); // not asked
+  expect(await composerText(page)).toContain(PHONE); // went in as typed: that is what pausing means
+  await page.locator('#prompt-textarea').evaluate((e) => (e.innerHTML = ''));
+
+  const badge = await context.serviceWorkers()[0]!.evaluate(() => chrome.action.getBadgeText({}));
+  expect(badge).toBe('II');
+
+  await bar.getByRole('button', { name: 'เปิดต่อ' }).click();
+  await expect(bar).toHaveCount(0);
+  await paste(page, `โทร ${PHONE}`);
+  await expect(panel(page)).toBeVisible(); // asked again
+  await expect(context.serviceWorkers()[0]!.evaluate(() => chrome.action.getBadgeText({}))).resolves.toBe('');
+});
+
+test('pause: a timed pause ends by itself, with no one touching anything', async ({ context, page }) => {
+  await setSettings(context, { pausedUntil: Date.now() + 2500 });
+  const bar = page.locator('thaiguard-ui').locator('.tg-paused');
+  await expect(bar).toBeVisible();
+  await expect(bar).toHaveCount(0, { timeout: 8000 });
+  await expect(page.locator('thaiguard-ui').getByText('SendSure กลับมาปกป้องแล้ว')).toBeVisible();
+  await paste(page, `โทร ${PHONE}`);
+  await expect(panel(page)).toBeVisible();
+});
+
+test('per-site switch: off on this site means unasked and clearly shown, other sites are not affected', async ({ context, page }) => {
+  const extId = new URL(context.serviceWorkers()[0]!.url()).host;
+  const popup = await context.newPage();
+  await popup.goto(`chrome-extension://${extId}/popup.html`);
+  await popup.locator('details.sites summary').click();
+  const chatgptSwitch = popup.locator('details.sites label.opt', { hasText: 'ChatGPT' }).locator('input');
+  await chatgptSwitch.click();
+  await expect(chatgptSwitch).not.toBeChecked();
+  const bar = page.locator('thaiguard-ui').locator('.tg-paused');
+  await expect(bar).toContainText('SendSure ปิดบนเว็บนี้');
+  await paste(page, `โทร ${PHONE}`);
+  await page.waitForTimeout(400);
+  await expect(panel(page)).toHaveCount(0);
+  await page.locator('#prompt-textarea').evaluate((e) => (e.innerHTML = ''));
+  expect(await popup.evaluate(async () => ((await chrome.storage.local.get('settings')).settings as { siteOff: string[] }).siteOff)).toEqual(['chatgpt']);
+  await chatgptSwitch.click();
+  await expect(chatgptSwitch).toBeChecked();
+  await expect(bar).toHaveCount(0);
+  await paste(page, `โทร ${PHONE}`);
+  await expect(panel(page)).toBeVisible();
+});
+
+test('popup: pause 10 min and resume buttons; the keyboard shortcut is declared in the manifest', async ({ context, page }) => {
+  void page;
+  const sw = context.serviceWorkers()[0]!;
+  const manifest = await sw.evaluate(() => chrome.runtime.getManifest());
+  expect((manifest as { commands?: Record<string, { suggested_key?: { default?: string } }> }).commands?.['toggle-protection']?.suggested_key?.default).toBe('Alt+Shift+S');
+  const popup = await context.newPage();
+  await popup.goto(`chrome-extension://${new URL(sw.url()).host}/popup.html`);
+  await popup.getByRole('button', { name: 'หยุด 10 นาที' }).click();
+  await expect(popup.locator('.quick')).toContainText('หยุดชั่วคราว · เหลือ');
+  await expect(popup.locator('label.on')).toContainText('หยุดชั่วคราว');
+  await popup.getByRole('button', { name: 'เปิดต่อ' }).click();
+  await expect(popup.locator('.quick')).toContainText('ปกป้องอยู่');
+});

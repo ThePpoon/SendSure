@@ -200,3 +200,8 @@
 /* Logo layout (was an inline style) */
 .tg-logo, .tg-wordmark { display: inline-flex; flex: none; }
 .tg-wordmark svg { width: auto; display: block; }
+
+/* protection is paused or off on this page: always visible, with a way back */
+.tg-paused { position: fixed; left: 20px; bottom: 20px; display: flex; align-items: center; gap: 10px; background: #92400e; color: #fff; border-radius: 999px; padding: 8px 8px 8px 14px; font-size: 13px; z-index: 2147483645; box-shadow: 0 6px 24px rgba(0,0,0,.25); }
+.tg-paused .tg-pause-icon { font-weight: 700; letter-spacing: -1px; opacity: .85; }
+.tg-paused button { border: 0; background: #fff; color: #92400e; border-radius: 999px; padding: 5px 12px; font: inherit; font-weight: 600; cursor: pointer; }

@@ -66,7 +66,7 @@ export async function runSelfTest(c: Controller): Promise<SelfTestResult[]> {
   const site = c.siteAdapter;
 
   add(tr('เว็บที่รองรับ', 'Supported site'), true, site.name);
-  add(tr('SendSure เปิดอยู่', 'SendSure is on'), c.currentSettings.active, c.currentSettings.active ? undefined : tr('เปิดสวิตช์ใน popup ก่อน', 'Turn it on in the popup first'));
+  add(tr('SendSure เปิดอยู่', 'SendSure is on'), c.on, c.on ? undefined : tr('เปิดสวิตช์ใน popup ก่อน (หรือเลิกหยุดชั่วคราว)', 'Turn it on in the popup first (or end the pause)'));
   const found = detectLocal(SAMPLE).length;
   add(tr('ตัวตรวจภาษาไทยทำงาน', 'Thai detectors work'), found >= 3, tr(`${found} รายการจากข้อความตัวอย่าง`, `${found} item${found === 1 ? '' : 's'} from the sample text`));
   const m = c.modelStatus;
@@ -78,7 +78,7 @@ export async function runSelfTest(c: Controller): Promise<SelfTestResult[]> {
     return out;
   }
   add(tr('หาช่องพิมพ์เจอ', 'Message box found'), true, describe(composer));
-  if (!c.currentSettings.active) return out;
+  if (!c.on) return out;
   if (getComposerText(composer).trim()) {
     add(tr('ทดสอบการทำงาน', 'Working test'), false, tr('ช่องพิมพ์มีข้อความอยู่ — ลบออกก่อน แล้วกดทดสอบใหม่ (จะไม่แตะข้อความของคุณ)', 'The message box has text: clear it and test again (your text is never touched)'));
     return out;

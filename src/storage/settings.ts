@@ -4,6 +4,10 @@ import type { Lang } from '../i18n';
 export interface Settings {
   /** Master switch. */
   active: boolean;
+  /** Protection is paused until this time (ms since epoch); 0 = not paused. See src/storage/pause.ts. */
+  pausedUntil: number;
+  /** Ids of supported sites (chatgpt, claude...) where SendSure is switched off. */
+  siteOff: string[];
   /** Which kinds of data to look for. */
   enabled: Record<EntityType, boolean>;
   /**
@@ -39,6 +43,8 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   active: true,
+  pausedUntil: 0,
+  siteOff: [],
   enabled: Object.fromEntries(ENTITY_TYPES.map((t) => [t, true])) as Record<EntityType, boolean>,
   useMl: false,
   aiOfferSeen: false,

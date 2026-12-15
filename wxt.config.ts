@@ -39,6 +39,13 @@ export default defineConfig({
     cross_origin_embedder_policy: { value: 'require-corp' },
     cross_origin_opener_policy: { value: 'same-origin' },
     action: { default_title: 'SendSure' },
+    // Pause / resume from the keyboard: 10 minutes, press again to resume. Changeable at chrome://extensions/shortcuts.
+    commands: {
+      'toggle-protection': {
+        suggested_key: { default: 'Alt+Shift+S', mac: 'Alt+Shift+S' },
+        description: 'Pause SendSure for 10 minutes, or resume',
+      },
+    },
     // Organisation rules and the Team licence pushed by Chrome enterprise policy (chrome.storage.managed). See README, "องค์กร".
     storage: { managed_schema: 'managed_schema.json' },
     // UI fonts (Inter Tight + Anuphan) for the overlay, served from the extension instead of the network.

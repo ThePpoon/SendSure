@@ -1,6 +1,8 @@
 import { initPerfDebug, perf, perfEntries } from '../src/perf';
 import { uninstallUrl } from '../src/uninstall';
-import { isAllowedModelHost, loadSettings, migrateOnUpdate, onSettingsChanged } from '../src/storage/settings';
+import { isAllowedModelHost, loadSettings, migrateOnUpdate, onSettingsChanged, saveSettings } from '../src/storage/settings';
+import { isPausedEverywhere, togglePatch } from '../src/storage/pause';
+import { tr } from '../src/i18n';
 import { onTeamChanged, syncTeam, uploadStats } from '../src/team/store';
 import type { BgRequest, MlScanResponse, ModelStatus, OffscreenRequest, PdfRedactResponse, PdfRenderResponse, PdfSnapResponse, PdfTextResponse } from '../src/messaging/protocol';
 
@@ -59,10 +61,25 @@ async function toOffscreen<T>(msg: OffscreenRequest): Promise<T> {
   }
 }
 
+const RESUME_ALARM = 'sendsure-resume';
+
+/**
+ * The toolbar badge: "II" on amber while protection is paused or switched off (so it is never a surprise),
+ * otherwise the model's progress or a "!" if it failed to load.
+ */
 function updateBadge() {
-  const text = status.state === 'loading' ? `${Math.round(status.progress)}%` : status.state === 'error' ? '!' : '';
-  void chrome.action.setBadgeText({ text });
-  void chrome.action.setBadgeBackgroundColor({ color: status.state === 'error' ? '#dc2626' : '#2563eb' });
+  void (async () => {
+    const s = await loadSettings();
+    const now = Date.now();
+    const paused = isPausedEverywhere(s, now);
+    const text = paused ? 'II' : status.state === 'loading' ? `${Math.round(status.progress)}%` : status.state === 'error' ? '!' : '';
+    void chrome.action.setBadgeText({ text });
+    void chrome.action.setBadgeBackgroundColor({ color: paused ? '#92400e' : status.state === 'error' ? '#dc2626' : '#2563eb' });
+    void chrome.action.setTitle({ title: paused ? tr('SendSure: หยุดชั่วคราว', 'SendSure: paused') : 'SendSure' });
+    // A timed pause ends by itself: look again then, so the badge clears without anyone opening the popup.
+    if (s.pausedUntil > now) void chrome.alarms.create(RESUME_ALARM, { when: s.pausedUntil + 100 });
+    else void chrome.alarms.clear(RESUME_ALARM);
+  })();
 }
 
 const hasOffscreen = async () =>
@@ -111,7 +128,16 @@ export default defineBackground(() => {
   chrome.runtime.onStartup.addListener(() => void warmup());
 
   void chrome.alarms.create(TEAM_ALARM, { periodInMinutes: 360, delayInMinutes: 1 });
-  chrome.alarms.onAlarm.addListener((a) => a.name === TEAM_ALARM && void runTeam());
+  chrome.alarms.onAlarm.addListener((a) => {
+    if (a.name === TEAM_ALARM) void runTeam();
+    if (a.name === RESUME_ALARM) updateBadge();
+  });
+  // The keyboard shortcut (chrome://extensions/shortcuts): pause for 10 minutes, press again to resume.
+  chrome.commands.onCommand.addListener((cmd) => {
+    if (cmd === 'toggle-protection') void loadSettings().then((s) => saveSettings(togglePatch(s, Date.now())));
+  });
+  onSettingsChanged(() => updateBadge());
+  updateBadge();
   // A licence pasted, removed or pushed by policy: sync now. (Changes the sync itself makes are skipped.)
   let lastLicence = '';
   onTeamChanged(() => {

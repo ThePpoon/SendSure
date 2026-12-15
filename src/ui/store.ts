@@ -81,9 +81,11 @@ export interface UiState {
   peek: { alias: string; value: string; x: number; y: number } | null;
   /** The pointer is over the tooltip itself: keep it open. */
   peekHold: boolean;
+  /** Protection is off on this page: shown all the time, so nobody believes they are protected when they are not. */
+  paused: { why: 'off' | 'timed' | 'site'; site: string; until?: number } | null;
 }
 
-let state: UiState = { review: null, fileReview: null, toasts: [], pending: 0, scanning: false, modelLabel: '', peek: null, peekHold: false };
+let state: UiState = { review: null, fileReview: null, toasts: [], pending: 0, scanning: false, modelLabel: '', peek: null, peekHold: false, paused: null };
 const listeners = new Set<() => void>();
 let toastId = 0;
 

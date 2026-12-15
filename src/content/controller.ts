@@ -2,6 +2,7 @@ import { digitsOnly } from '../core/normalize';
 import { familyOf, isLocked, labelOf, type EntityType, type Span } from '../core/types';
 import { readFileText, isReadable, unreadReason, type FileText } from '../files/read';
 import { setLang, tr } from '../i18n';
+import { isProtecting, pauseState } from '../storage/pause';
 import { applyChosen, planRedaction, propagate, type ManualBox } from '../files/redactPlan';
 import { maskText, maskValue, SOCIAL_TYPES } from '../pipeline/mask';
 import { canvasMeasure, fromBase64 } from '../files/pdf';
@@ -90,10 +91,12 @@ export class Controller {
     const [settings, org] = await Promise.all([loadSettings(), loadOrg()]);
     this.settings = settings;
     setLang(settings.lang);
+    this.refreshPaused();
     this.org = compileOrg(org);
     onSettingsChanged((s) => {
       this.settings = s;
       setLang(s.lang);
+      this.refreshPaused();
       this.liveText = null; // switched off, or kinds of data changed: recount (or clear) the pill
       this.scheduleLiveCheck();
       this.scheduleReveal();
@@ -153,10 +156,30 @@ export class Controller {
     });
   }
 
+  private resumeTimer = 0;
+
+  /** Shows (or clears) the "protection is paused" indicator, and schedules the end of a timed pause. */
+  private refreshPaused() {
+    clearTimeout(this.resumeTimer);
+    const st = pauseState(this.settings, this.site.id, Date.now());
+    ui.set({ paused: st.on ? null : { why: st.why, site: this.site.id, until: st.why === 'timed' ? st.until : undefined } });
+    if (!st.on && st.why === 'timed' && st.until) {
+      // When the pause ends, look again: the indicator goes away and the live count comes back.
+      this.resumeTimer = window.setTimeout(() => {
+        this.refreshPaused();
+        this.liveText = null;
+        this.scheduleLiveCheck();
+        ui.toast({ tone: 'info', message: tr('SendSure กลับมาปกป้องแล้ว', 'SendSure is protecting again') }, 4000);
+      }, Math.max(0, st.until - Date.now()) + 50);
+    }
+  }
+
   // ---------------------------------------------------------------- hooks for the self-test
 
   get siteAdapter() { return this.site; }
   get currentSettings() { return this.settings; }
+  /** Protection is on for this page right now (master switch, timed pause and per-site switch all considered). */
+  get on() { return isProtecting(this.settings, this.site.id, Date.now()); }
   get modelStatus() { return this.model; }
   get isGating() { return this.gating; }
   snapshotMap(): AliasMap { return structuredClone(this.map); }
@@ -303,7 +326,7 @@ export class Controller {
   // ---------------------------------------------------------------- paste: ask before it enters the page
 
   private onPaste(e: ClipboardEvent) {
-    if (this.resumingFiles || !this.settings.active || isSyntheticPaste() || fromOurUi(e)) return;
+    if (this.resumingFiles || !this.on || isSyntheticPaste() || fromOurUi(e)) return;
     const pasted = [...(e.clipboardData?.files ?? [])];
     if (pasted.length && this.shouldHold(pasted)) {
       e.preventDefault();
@@ -402,7 +425,7 @@ export class Controller {
   private onFileInput(e: Event) {
     const input = e.target;
     if (!(input instanceof HTMLInputElement) || input.type !== 'file' || !input.files?.length) return;
-    if (this.resumingFiles || !this.settings.active) return;
+    if (this.resumingFiles || !this.on) return;
     const files = [...input.files];
     if (e.type === 'input') {
       if (files.some(isReadable) && !files.every((f) => this.decidedFiles.has(f))) e.stopImmediatePropagation();
@@ -414,7 +437,7 @@ export class Controller {
   }
 
   private onDrop(e: DragEvent) {
-    if (this.resumingFiles || !this.settings.active || fromOurUi(e)) return;
+    if (this.resumingFiles || !this.on || fromOurUi(e)) return;
     const files = [...(e.dataTransfer?.files ?? [])];
     if (!files.length || !this.shouldHold(files)) return;
     e.preventDefault();
@@ -613,7 +636,7 @@ export class Controller {
 
   private noteUnread(files: FileText[]) {
     const unread = files.filter((f): f is Extract<FileText, { kind: 'unread' }> => f.kind === 'unread');
-    if (!unread.length || !this.settings.active) return;
+    if (!unread.length || !this.on) return;
     const reasons = [...new Set(unread.map((f) => unreadReason(f.reason)))];
     ui.toast({ tone: 'info', message: tr(`ยังไม่ได้ตรวจ ${unread.map((f) => f.name).join(', ')}`, `Not checked: ${unread.map((f) => f.name).join(', ')}`), detail: `${reasons.join(' · ')} — ${tr('ตรวจเองว่าไม่มีข้อมูลส่วนตัวก่อนส่ง', 'check yourself that it holds no personal data before sending')}` }, 9000);
   }
@@ -622,7 +645,7 @@ export class Controller {
 
   private onKeydown(e: KeyboardEvent) {
     if (e.key !== 'Enter' || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
-    if (!this.settings.active || !this.trusted(e)) return; // our own re-sends are synthetic, so they pass
+    if (!this.on || !this.trusted(e)) return; // our own re-sends are synthetic, so they pass
     if (ui.get().review) {
       // Enter inside our own review panel confirms it (the focused button); anywhere else it must not send.
       if (fromOurUi(e)) return;
@@ -644,7 +667,7 @@ export class Controller {
   }
 
   private onClick(e: MouseEvent) {
-    if (!this.settings.active || !this.trusted(e) || fromOurUi(e)) return;
+    if (!this.on || !this.trusted(e) || fromOurUi(e)) return;
     const target = e.target as Element | null;
     const button = target?.closest?.<HTMLElement>('button, [role="button"], input[type="submit"]');
     if (!button) return;
@@ -804,7 +827,7 @@ export class Controller {
 
   private liveCheck() {
     const composer = findComposer(this.site);
-    const text = composer && this.settings.active ? getComposerText(composer) : '';
+    const text = composer && this.on ? getComposerText(composer) : '';
     if (text === this.liveText) return; // nothing changed (most page mutations are the reply streaming in)
     this.liveText = text;
     if (!composer || !text.trim()) {

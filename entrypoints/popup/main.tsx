@@ -10,6 +10,7 @@ import { ENTITY_TYPES, typeLabel, type EntityType } from '../../src/core/types';
 import { dateLocale, setLang, tr } from '../../src/i18n';
 import { SITES } from '../../src/sites/sites';
 import { weekSummary } from '../../src/storage/summary';
+import { isPausedEverywhere, minutesLeft, pauseForPatch, resumePatch, setSiteOffPatch } from '../../src/storage/pause';
 import { useLang } from '../../src/ui/useLang';
 import { sendToBackground, type ModelStatus } from '../../src/messaging/protocol';
 import { isAllowedModelHost, loadSettings, saveSettings, type Settings } from '../../src/storage/settings';
@@ -155,6 +156,62 @@ function modelText(s: ModelStatus | null): string {
   }
 }
 
+/**
+ * Quick controls: pause for 10 minutes or resume, and SendSure on/off per site (the open tab's site first). The same
+ * state the keyboard shortcut and the on-page "paused" bar change (src/storage/pause.ts).
+ */
+function QuickControls({ settings, update }: { settings: Settings; update: (p: Partial<Settings>) => Promise<void> }) {
+  const [tabSite, setTabSite] = useState<string | null>(null);
+  const [shortcut, setShortcut] = useState('');
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    void chrome.tabs.query({ active: true, currentWindow: true }).then(([t]) => {
+      try {
+        const host = new URL(t?.url ?? '').hostname;
+        setTabSite(SITES.find((s) => s.matches(host))?.id ?? null);
+      } catch {
+        setTabSite(null);
+      }
+    });
+    void chrome.commands.getAll().then((cs) => setShortcut(cs.find((c) => c.name === 'toggle-protection')?.shortcut ?? ''));
+    const id = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(id);
+  }, []);
+  const everywhere = isPausedEverywhere(settings, now);
+  const timed = settings.active && settings.pausedUntil > now;
+  const ordered = [...SITES].sort((a, b) => (a.id === tabSite ? -1 : b.id === tabSite ? 1 : 0));
+  return (
+    <section className="quick">
+      <div className="row">
+        <span className={everywhere ? 'paused-txt' : 'muted'}>
+          {timed
+            ? tr(`หยุดชั่วคราว · เหลือ ${minutesLeft(settings.pausedUntil, now)} นาที`, `Paused · ${minutesLeft(settings.pausedUntil, now)} min left`)
+            : !settings.active
+              ? tr('ปิดอยู่ทุกเว็บ', 'Off on every site')
+              : tr('ปกป้องอยู่', 'Protecting')}
+        </span>
+        {everywhere ? (
+          <button className="test-btn" onClick={() => void update(resumePatch())}>{tr('เปิดต่อ', 'Resume')}</button>
+        ) : (
+          <button className="test-btn" onClick={() => void update(pauseForPatch(Date.now()))}>{tr('หยุด 10 นาที', 'Pause 10 min')}</button>
+        )}
+      </div>
+      <div className="hint">
+        {shortcut ? tr(`ทางลัด ${shortcut}: หยุด 10 นาที กดอีกครั้งเพื่อเปิดต่อ`, `Shortcut ${shortcut}: pause 10 minutes, press again to resume`) : tr('ยังไม่ได้ตั้งทางลัด ตั้งได้ที่ chrome://extensions/shortcuts', 'No shortcut set. You can set one at chrome://extensions/shortcuts')}
+      </div>
+      <details className="sites">
+        <summary>{tabSite ? tr(`เว็บนี้ (${SITES.find((s) => s.id === tabSite)!.name}) และเว็บอื่น`, `This site (${SITES.find((s) => s.id === tabSite)!.name}) and others`) : tr('เปิด/ปิดตามเว็บ', 'On / off by site')}</summary>
+        {ordered.map((s) => (
+          <label key={s.id} className="opt">
+            {s.name}
+            <input className="sw" type="checkbox" checked={!settings.siteOff.includes(s.id)} aria-label={`${s.name}`} onChange={(e) => void update(setSiteOffPatch(settings, s.id, !e.target.checked))} />
+          </label>
+        ))}
+      </details>
+    </section>
+  );
+}
+
 /** "This week": what was hidden, by day, type and site. Counts only, from the local audit log. */
 function WeekCard({ audit }: { audit: AuditEntry[] }) {
   const w = useMemo(() => weekSummary(audit, Date.now()), [audit]);
@@ -276,16 +333,16 @@ function Popup() {
   };
 
   return (
-    <div className={`p${settings.active ? '' : ' off'}`}>
+    <div className={`p${isPausedEverywhere(settings, Date.now()) ? ' off' : ''}`}>
       <header className="hero">
-        <GrainField calm={!settings.active} fallback={<Grain />} />
+        <GrainField calm={isPausedEverywhere(settings, Date.now())} fallback={<Grain />} />
         <div className="hero-in">
           <div className="hero-top">
             <span className="word">
               <Wordmark height={30} light />
             </span>
             <label className="on">
-              {settings.active ? tr('เปิดอยู่', 'On') : tr('ปิดอยู่', 'Off')}
+              {settings.active && settings.pausedUntil > Date.now() ? tr('หยุดชั่วคราว', 'Paused') : settings.active ? tr('เปิดอยู่', 'On') : tr('ปิดอยู่', 'Off')}
               <input
                 className="sw inv"
                 type="checkbox"
@@ -343,6 +400,8 @@ function Popup() {
         )}
         {status?.state !== 'ready' && <div className="hint">{tr('ระหว่างนี้กฎภาษาไทยทำงานเต็มที่แล้ว', 'Meanwhile the rules already work in full')}</div>}
       </section>
+
+      <QuickControls settings={settings} update={update} />
 
       <WeekCard audit={audit} />
 

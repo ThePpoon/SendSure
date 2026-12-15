@@ -515,6 +515,7 @@ function Popup() {
       </details>
 
       <footer>
+        <button onClick={() => void chrome.tabs.create({ url: chrome.runtime.getURL('/welcome.html' as '/') })}>{tr('สนามทดลอง', 'Playground')}</button>
         <button
           onClick={async () => {
             const n = await clearAllAliasMaps();

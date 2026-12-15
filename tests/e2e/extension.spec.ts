@@ -968,3 +968,58 @@ test('right-click check: clean text says so, and a window opened without text sa
   await gone.goto(`chrome-extension://${extId}/check.html#check%3Anope`);
   await expect(gone.locator('main')).toContainText('ไม่พบข้อความที่เลือก');
 });
+
+test('welcome playground: paste, review, placeholders and the real value on hover, all in a pretend chat with made-up data', async ({ context, page }) => {
+  void page;
+  const extId = new URL(context.serviceWorkers()[0]!.url()).host;
+  const w = await context.newPage();
+  const requests: string[] = [];
+  w.on('request', (r) => !r.url().startsWith('chrome-extension://') && !r.url().startsWith('data:') && requests.push(r.url()));
+  await w.goto(`chrome-extension://${extId}/welcome.html`);
+  await expect(w.locator('h1')).toHaveText('ยินดีต้อนรับสู่ SendSure');
+
+  // Paste: asked before it enters the box, exactly like on a real site.
+  await w.getByRole('button', { name: 'ใส่ข้อความตัวอย่าง' }).click();
+  const sample = await w.locator('textarea.composer').inputValue();
+  expect(sample).toContain(THAI_ID);
+  await w.locator('textarea.composer').fill('');
+  await w.locator('textarea.composer').evaluate((el, text) => {
+    const dt = new DataTransfer();
+    dt.setData('text/plain', text);
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+  }, sample);
+  const review = w.locator('.tg-panel');
+  await expect(review).toBeVisible();
+  await expect(review.locator('.tg-title')).toHaveText('พบข้อมูลส่วนตัว 4 รายการ');
+  expect(await w.locator('textarea.composer').inputValue()).toBe(''); // nothing entered the box yet
+  await review.getByRole('button', { name: /^แทนที่ 4 รายการแล้ววาง/ }).click();
+  await expect(w.locator('textarea.composer')).toHaveValue(/\[THAI_ID_1\]/);
+  expect(await w.locator('textarea.composer').inputValue()).not.toMatch(/สมชาย|1037|0142/);
+
+  // Send: the pretend chat shows placeholders, and pointing at one shows the real value.
+  await w.getByRole('button', { name: 'ส่ง', exact: true }).click();
+  await expect(w.locator('.bubble.user')).toContainText('[PERSON_1]');
+  await expect(w.locator('.bubble.ai')).toContainText('[PHONE_1]');
+  const ph = w.locator('.bubble.ai .ph', { hasText: '[PERSON_1]' }).first();
+  await expect(ph).toHaveAttribute('data-real', 'สมชาย ใจดี');
+  await expect(w.locator('.steps li.on')).toHaveCount(3);
+
+  // Nothing left the page: only the extension's own files were requested.
+  expect(requests).toEqual([]);
+
+  // English and the realistic style work here too.
+  await w.locator('select.lang').selectOption('en');
+  await expect(w.locator('h1')).toHaveText('Welcome to SendSure');
+});
+
+test('welcome playground: Enter on a message with data asks first, and cancelling sends nothing', async ({ context, page }) => {
+  void page;
+  const w = await context.newPage();
+  await w.goto(`chrome-extension://${new URL(context.serviceWorkers()[0]!.url()).host}/welcome.html`);
+  await w.getByRole('button', { name: 'ใส่ข้อความตัวอย่าง' }).click();
+  await w.locator('textarea.composer').press('Enter');
+  await expect(w.locator('.tg-panel')).toBeVisible();
+  await w.locator('.tg-panel').getByRole('button', { name: 'ยกเลิก' }).click();
+  await expect(w.locator('.bubble')).toHaveCount(0);
+  await expect(w.locator('textarea.composer')).not.toHaveValue('');
+});

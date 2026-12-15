@@ -3,6 +3,7 @@ import { uninstallUrl } from '../src/uninstall';
 import { isAllowedModelHost, loadSettings, migrateOnUpdate, onSettingsChanged, saveSettings } from '../src/storage/settings';
 import { isPausedEverywhere, togglePatch } from '../src/storage/pause';
 import { setLang, tr } from '../src/i18n';
+import { shouldOpenWelcome, WELCOME_PAGE } from '../src/welcome';
 import { onTeamChanged, syncTeam, uploadStats } from '../src/team/store';
 import type { BgRequest, MlScanResponse, ModelStatus, OffscreenRequest, PdfRedactResponse, PdfRenderResponse, PdfSnapResponse, PdfTextResponse } from '../src/messaging/protocol';
 
@@ -141,7 +142,11 @@ export default defineBackground(() => {
   } catch {
     // not available: nothing to do
   }
-  chrome.runtime.onInstalled.addListener((d) => void migrateOnUpdate(d.reason, d.previousVersion).catch(() => {}).then(warmup));
+  chrome.runtime.onInstalled.addListener((d) => {
+    void migrateOnUpdate(d.reason, d.previousVersion).catch(() => {}).then(warmup);
+    // First install: a short welcome with a safe playground (made-up data). Not in the browser-test build, whose tabs it would disturb.
+    if (shouldOpenWelcome(d.reason) && import.meta.env.MODE !== 'e2e') void chrome.tabs.create({ url: chrome.runtime.getURL(WELCOME_PAGE) });
+  });
   chrome.runtime.onStartup.addListener(() => void warmup());
 
   void chrome.alarms.create(TEAM_ALARM, { periodInMinutes: 360, delayInMinutes: 1 });

@@ -107,3 +107,13 @@ select.lang { font: inherit; padding: 2px 8px; border: 1px solid #cfd4dc; border
 .offer-yes { background: #111; color: #fff; border: 0; border-radius: 999px; padding: 7px 14px; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
 .offer-no { background: transparent; color: #3b4456; border: 1px solid #cfd4dc; border-radius: 999px; padding: 7px 14px; font: inherit; font-size: 12.5px; cursor: pointer; }
 .offer .hint { margin-top: 8px; }
+
+/* this week */
+.week { padding-top: 4px; }
+.week-days { display: flex; align-items: flex-end; gap: 6px; height: 64px; margin: 6px 0 10px; }
+.wd { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 3px; font-size: 10.5px; color: #8a93a4; }
+.wd-bar { width: 100%; background: #111; border-radius: 4px 4px 2px 2px; min-height: 3px; }
+.week-list { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 4px; font-size: 12.5px; }
+.week-list li { display: flex; align-items: baseline; gap: 8px; }
+.week-list b { font-variant-numeric: tabular-nums; }
+.h.h2 { margin-top: 10px; }

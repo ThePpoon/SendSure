@@ -734,3 +734,34 @@ test('new install: the AI model is off, nothing downloads, and the popup offers 
   await expect(popup.locator('section.offer')).toHaveCount(0);
   await expect.poll(() => popup.evaluate(async () => ((await chrome.storage.local.get('settings')).settings as { useMl: boolean }).useMl)).toBe(true);
 });
+
+test('popup: "this week" shows what was hidden by day, type and site, from counts alone', async ({ context, page }) => {
+  void page;
+  const sw = context.serviceWorkers()[0]!;
+  const extId = new URL(sw.url()).host;
+  const popup = await context.newPage();
+  await popup.goto(`chrome-extension://${extId}/popup.html`);
+  await expect(popup.locator('section.week')).toHaveCount(0); // nothing yet: no empty card
+  const now = Date.now();
+  await popup.evaluate(async (t) => {
+    const e = (ago: number, site: string, counts: Record<string, number>, action = 'redacted') => ({ ts: t - ago * 86_400_000 + 1000 - 60_000, site, trigger: 'send', action, counts, usedMl: false });
+    await chrome.storage.local.set({
+      audit: [e(0, 'chatgpt', { PHONE: 2, EMAIL: 1 }), e(1, 'claude', { THAI_ID: 1 }), e(2, 'chatgpt', { PHONE: 1 }), e(0, 'chatgpt', { PERSON: 4 }, 'sent_original'), e(20, 'chatgpt', { PHONE: 50 })],
+    });
+  }, now);
+  await popup.reload();
+  const week = popup.locator('section.week');
+  await expect(week).toBeVisible();
+  await expect(week.locator('.wd')).toHaveCount(7);
+  await expect(week.locator('.week-list li', { hasText: 'เบอร์โทรศัพท์' })).toContainText('3');
+  await expect(week.locator('.week-list li', { hasText: 'ChatGPT' })).toContainText('4'); // 3 phone + 1 email, the 20-day-old entry excluded
+  await expect(week.locator('.week-list li', { hasText: 'Claude' })).toContainText('1');
+  await expect(week).toContainText('ส่งตามจริงโดยเลือกเอง 4 รายการ');
+  await expect(week).toContainText('นับเท่านั้น ไม่เก็บเนื้อหา');
+  expect(await week.innerText()).not.toMatch(/\d{3}-\d{3}-\d{4}|@/); // no values, ever
+
+  // Switch to English: the same card follows the language.
+  await popup.locator('select.lang').selectOption('en');
+  await expect(week).toContainText('This week');
+  await expect(week).toContainText('By site');
+});

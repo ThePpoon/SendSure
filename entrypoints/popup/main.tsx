@@ -7,7 +7,9 @@ import '@fontsource/anuphan/thai-400.css';
 import '@fontsource/anuphan/thai-500.css';
 import '@fontsource/anuphan/thai-600.css';
 import { ENTITY_TYPES, typeLabel, type EntityType } from '../../src/core/types';
-import { setLang, tr } from '../../src/i18n';
+import { dateLocale, setLang, tr } from '../../src/i18n';
+import { SITES } from '../../src/sites/sites';
+import { weekSummary } from '../../src/storage/summary';
 import { useLang } from '../../src/ui/useLang';
 import { sendToBackground, type ModelStatus } from '../../src/messaging/protocol';
 import { isAllowedModelHost, loadSettings, saveSettings, type Settings } from '../../src/storage/settings';
@@ -153,6 +155,54 @@ function modelText(s: ModelStatus | null): string {
   }
 }
 
+/** "This week": what was hidden, by day, type and site. Counts only, from the local audit log. */
+function WeekCard({ audit }: { audit: AuditEntry[] }) {
+  const w = useMemo(() => weekSummary(audit, Date.now()), [audit]);
+  const siteName = (id: string) => SITES.find((s) => s.id === id)?.name ?? id;
+  if (w.events === 0 && w.keptAsIs === 0) return null;
+  const max = Math.max(1, ...w.days.map((d) => d.items));
+  const dayName = (ts: number) => new Date(ts).toLocaleDateString(dateLocale(), { weekday: 'narrow' });
+  return (
+    <section className="week" aria-label={tr('สรุปสัปดาห์นี้', 'This week')}>
+      <div className="h">{tr('สัปดาห์นี้', 'This week')}</div>
+      <div className="week-days" role="img" aria-label={w.days.map((d) => d.items).join(', ')}>
+        {w.days.map((d) => (
+          <div key={d.start} className="wd" title={`${new Date(d.start).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short' })}: ${d.items}`}>
+            <div className="wd-bar" style={{ height: `${Math.max(d.items ? 12 : 3, (d.items / max) * 100)}%` }} />
+            <span>{dayName(d.start)}</span>
+          </div>
+        ))}
+      </div>
+      {w.byType.length > 0 && (
+        <ul className="week-list">
+          {w.byType.slice(0, 5).map((t) => (
+            <li key={t.type}>
+              <span className="grow">{typeLabel(t.type)}</span>
+              <b>{t.items}</b>
+            </li>
+          ))}
+        </ul>
+      )}
+      {w.bySite.length > 0 && (
+        <>
+          <div className="h h2">{tr('ตามเว็บไซต์', 'By site')}</div>
+          <ul className="week-list">
+            {w.bySite.slice(0, 5).map((s) => (
+              <li key={s.site}>
+                <span className="grow">{siteName(s.site)}</span>
+                <span className="muted">{tr(`${s.events} ครั้ง`, `${s.events} time${s.events === 1 ? '' : 's'}`)}</span>
+                <b>{s.items}</b>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {w.keptAsIs > 0 && <div className="hint">{tr(`ส่งตามจริงโดยเลือกเอง ${w.keptAsIs} รายการ`, `${w.keptAsIs} item${w.keptAsIs === 1 ? '' : 's'} you chose to send as they were`)}</div>}
+      <div className="hint">{tr('นับเท่านั้น ไม่เก็บเนื้อหา เก็บในเครื่องนี้', 'Counts only, no content, stored on this device')}</div>
+    </section>
+  );
+}
+
 /** Static fallback for GrainField when WebGL is unavailable. Never animate a filtered element. */
 function Grain() {
   return (
@@ -293,6 +343,8 @@ function Popup() {
         )}
         {status?.state !== 'ready' && <div className="hint">{tr('ระหว่างนี้กฎภาษาไทยทำงานเต็มที่แล้ว', 'Meanwhile the rules already work in full')}</div>}
       </section>
+
+      <WeekCard audit={audit} />
 
       <SelfTest />
 

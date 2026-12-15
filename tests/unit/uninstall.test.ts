@@ -14,7 +14,7 @@ describe('uninstall feedback', () => {
   let w: ReturnType<typeof fakeWorld>;
   beforeEach(() => (w = fakeWorld()));
   const post = async (b: Record<string, unknown>, tokenAgeMs = 10_000) =>
-    handle(req('POST', '/api/feedback', { body: { token: await formToken(w.env.SUPABASE_SERVICE_ROLE_KEY, w.clock.now - tokenAgeMs), ...b } }), w.deps);
+    handle(req('POST', '/api/feedback', { body: { token: await formToken(w.env.CONTACT_FORM_SECRET, w.clock.now - tokenAgeMs), ...b } }), w.deps);
 
   it('stores a reason and a short comment, and nothing else', async () => {
     const r = await post({ reason: 'slow', comment: 'ช้าไปหน่อย', extra: 'ignored', ip: '1.2.3.4' });

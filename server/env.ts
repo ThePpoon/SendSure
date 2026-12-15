@@ -9,6 +9,8 @@ export interface Env {
   SUPABASE_URL: string;
   SUPABASE_ANON_KEY: string;
   SUPABASE_SERVICE_ROLE_KEY: string;
+  /** HMAC key for contact-form tokens. Its own random value, not shared with any other secret. */
+  CONTACT_FORM_SECRET: string;
 
   /** Must be a test key (sk_test_…) unless ALLOW_LIVE_PAYMENTS is "true". */
   STRIPE_SECRET_KEY: string;

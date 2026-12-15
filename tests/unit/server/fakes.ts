@@ -295,6 +295,7 @@ export function fakeWorld(now = Date.parse('2026-12-14T03:00:00Z')) {
     SUPABASE_URL: 'https://db.example',
     SUPABASE_ANON_KEY: 'anon',
     SUPABASE_SERVICE_ROLE_KEY: 'service',
+    CONTACT_FORM_SECRET: 'form-secret',
     STRIPE_SECRET_KEY: 'sk_test_fake',
     STRIPE_WEBHOOK_SECRET: 'whsec_test',
     STRIPE_PRICE_TEAM_MONTHLY: 'price_month',

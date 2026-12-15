@@ -107,8 +107,8 @@ function checkOrigin(req: Request, d: Deps) {
 
 // ------------------------------------------------------------------ website
 
-/** Signs contact-form tokens. Derived from a server secret so there's nothing extra to configure. */
-const formSecret = (d: Deps) => d.env.SUPABASE_SERVICE_ROLE_KEY;
+/** Signs contact-form tokens with its own secret (CONTACT_FORM_SECRET). */
+const formSecret = (d: Deps) => d.env.CONTACT_FORM_SECRET;
 
 async function contact(d: Deps, req: Request): Promise<Response> {
   const b = await readJson(req);

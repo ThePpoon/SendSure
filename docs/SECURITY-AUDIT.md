@@ -31,12 +31,12 @@ setting must be switched on by the owner (listed in `docs/LAUNCH.md`). **Accepte
 | S-10 | Medium | A07 · V2.1, V3.7 | **A stolen session could read the licence key**, change buyer details, open the billing portal or (now) delete the organisation, with no further check. | Fixed | Those actions need a second-factor check from the last 5 minutes (`reauth_required`; the console asks for a fresh code) (item 8) |
 | S-11 | Low | A04 · V8.3 | There was no way to delete an organisation, and a naive delete would have cascaded to **issued receipts and tax invoices**, which Thai tax rules require us to keep. | Fixed | `DELETE /api/orgs/:id`: owner only, fresh MFA check, typed name, refused while the subscription still charges; invoices survive with `org_id = null` (items 7, 8) |
 | S-12 | Low | A04 · V11.1 | `acceptInvite` could be called without limit (tokens are 256-bit and stored as hashes, so guessing is infeasible, but it is cheap to bound). | Fixed | 20 per hour per user |
-| S-13 | Low | A06 · V14.2 | **No automated dependency or code scanning.** | Fixed (needs the repo to stay public for CodeQL) | Dependabot (weekly, grouped; vite and wxt ignored on purpose) and a CodeQL workflow, ready in `docs/ci/codeql.yml` (item 10) |
+| S-13 | Low | A06 · V14.2 | **No automated dependency or code scanning.** | Fixed | Dependabot (weekly, grouped; vite and wxt ignored on purpose) and the CodeQL workflow `.github/workflows/codeql.yml` (item 10). CodeQL is free while the repository stays public |
 | S-14 | Low | A05 · — | `security.txt` expired more than a year out (RFC 9116 asks for at most one year); no vulnerability-disclosure policy beyond one paragraph. | Fixed | `Expires` 2027-11-30, `SECURITY.md`, full policy on `/security/#report` (item 10) |
 | S-15 | Low | A06 · V14.2 | `npm audit`: **0 vulnerabilities in production dependencies; 13 in dev tooling** (5 critical, 3 high). All sit under `wxt`/`web-ext-run` (Firefox launcher), `vitest` or the Hugging Face eval tools, which run only on developer machines and CI, never in the shipped extension or the site. The fixes need `wxt` 0.21 or `vitest` 5 (major upgrades). | **Accepted** | Rule 4 forbids upgrading wxt/vite. Dependabot proposes vitest and other non-pinned updates; review the wxt advisories monthly (`docs/LAUNCH.md` §16) |
 | S-16 | Info | A02, A08 · V3.2 | The console's sign-in token is kept in `localStorage` (Supabase default), so an XSS bug would expose it. | **Accepted** | There is no `innerHTML` of user data (React escapes; the only `dangerouslySetInnerHTML` is our own static logo SVG), and the strict CSP (S-04) now blocks injected script. A cookie-based session would add CSRF handling and a server; disclosed in the Privacy Policy |
-| S-17 | Info | A08 · V10.3 | GitHub Actions are referenced by tag (`@v4`), not pinned to a commit SHA. | **Accepted** | Dependabot's `github-actions` ecosystem keeps them current; pin to SHAs if the team wants a stricter supply-chain stance |
-| S-18 | Info | A05 · V14.1 | The contact-form token reuses a server secret (the Supabase service-role key) as HMAC key material. | **Accepted** | It is domain-separated (`contact-form:` prefix) and HMAC does not reveal its key; a separate `FORM_SECRET` is not worth another secret to manage |
+| S-17 | Info | A08 · V10.3 | GitHub Actions were referenced by tag (`@v4`), not pinned to a commit SHA. | Fixed | Every action is pinned to a full commit SHA with its version as a comment; Dependabot's `github-actions` ecosystem (weekly) proposes updates to the SHAs |
+| S-18 | Info | A05 · V14.1 | The contact-form token reused a server secret (the Supabase service-role key) as HMAC key material. | Fixed | Own secret `CONTACT_FORM_SECRET` (required by the API at start-up, in `.env.example`, generate with `openssl rand -hex 32`); tokens signed with the old key stop validating, which only makes an open form fetch a new one |
 
 ## Controls verified as sound (no change needed)
 
@@ -71,7 +71,7 @@ setting must be switched on by the owner (listed in `docs/LAUNCH.md`). **Accepte
 | V7 Logging | Pass after S-08 | Audit log of sensitive actions; no content logged anywhere |
 | V8 Data protection | Pass | Minimal data, 13-month stats retention, 24-month audit retention, 5-year invoices, deletion path (S-11) |
 | V9 Communications | Pass | HTTPS only, HSTS (API and site), TLS by Cloudflare/Supabase |
-| V10 Malicious code | Partial | CodeQL and Dependabot added; Actions not SHA-pinned (S-17) |
+| V10 Malicious code | Partial | CodeQL and Dependabot added; Actions pinned to commit SHAs (S-13, S-17) |
 | V11 Business logic | Pass after S-07, S-12 | Seat, plan and licence rules enforced server-side; idempotent webhooks and stats batches |
 | V12 Files | N/A | The server accepts no uploads |
 | V13 API | Pass after S-05, S-06 | JSON content type enforced, CORS allowlist, method checks, no verbose errors |
@@ -85,3 +85,4 @@ setting must be switched on by the owner (listed in `docs/LAUNCH.md`). **Accepte
 4. Generate the production licence key and add it to `PRODUCTION_KEYS`; until then a store build accepts no licences.
 5. Enable GitHub's private vulnerability reporting; keep the repository public (or buy Advanced Security) for CodeQL.
 6. Rehearse a restore on a hosted Supabase project and note the date (`docs/LAUNCH.md` §15).
+7. Set `CONTACT_FORM_SECRET` (a new random value) in Cloudflare Pages and in `.env`.

@@ -51,7 +51,7 @@ Check nothing is left: `git grep -n "sendsure\.example" -- ':!tests'`.
 3. Supabase → Authentication → SMTP: set a custom SMTP server (Resend, see §6). Supabase's built-in mailer
    sends only a few emails an hour, which isn't enough for sign-in links.
 4. **Cloudflare Pages:** build command `npm run site:build`, output `site/dist`. The API is
-   `functions/api/[[path]].ts`. Set every variable from `.env.example` (secrets as *Secret*), plus
+   `functions/api/[[path]].ts`. Set every variable from `.env.example` (secrets as *Secret*; generate `CONTACT_FORM_SECRET` with `openssl rand -hex 32`), plus
    `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` for the build. Set **`EXTENSION_ORIGINS`** to
    `chrome-extension://<extension id>` (the ID Chrome Web Store gives you; separate several with commas, e.g.
    a staging build). With it empty, the extension's sync and stats calls are refused by browsers (CORS).

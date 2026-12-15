@@ -38,7 +38,7 @@ describe('API', () => {
     const good: Record<string, string> = { topic: 'demo', name: 'สมชาย ตัวอย่าง', email: 'Somchai@Example.com', company: 'ตัวอย่าง จำกัด', size: '51-200', message: 'ขอเดโม' };
     // The form fetched its token 10 s before posting.
     beforeEach(async () => {
-      good.token = await formToken(w.env.SUPABASE_SERVICE_ROLE_KEY, w.clock.now - 10_000);
+      good.token = await formToken(w.env.CONTACT_FORM_SECRET, w.clock.now - 10_000);
     });
     const post = (body: Record<string, unknown>) => handle(req('POST', '/api/contact', { body }), w.deps);
 
@@ -65,14 +65,14 @@ describe('API', () => {
       expect(t.headers.get('set-cookie')).toBeNull();
       expect(t.headers.get('cache-control')).toBe('no-store');
       const { token } = (await t.json()) as { token: string };
-      expect(await checkFormToken(w.env.SUPABASE_SERVICE_ROLE_KEY, token, w.clock.now + 5000)).toBe('ok');
+      expect(await checkFormToken(w.env.CONTACT_FORM_SECRET, token, w.clock.now + 5000)).toBe('ok');
 
-      for (const bad of [undefined, 'nope', `${w.clock.now - 10_000}.${'0'.repeat(64)}`, await formToken('other-secret', w.clock.now - 10_000), await formToken(w.env.SUPABASE_SERVICE_ROLE_KEY, w.clock.now - 25 * 3_600_000)]) {
+      for (const bad of [undefined, 'nope', `${w.clock.now - 10_000}.${'0'.repeat(64)}`, await formToken('other-secret', w.clock.now - 10_000), await formToken(w.env.CONTACT_FORM_SECRET, w.clock.now - 25 * 3_600_000)]) {
         const r = await post({ ...good, token: bad });
         expect(r.status).toBe(400);
         expect(await r.json()).toEqual({ error: 'form_expired' });
       }
-      expect((await post({ ...good, token: await formToken(w.env.SUPABASE_SERVICE_ROLE_KEY, w.clock.now - 1000) })).status).toBe(200);
+      expect((await post({ ...good, token: await formToken(w.env.CONTACT_FORM_SECRET, w.clock.now - 1000) })).status).toBe(200);
       expect(w.db.demo).toHaveLength(0);
       expect(w.emails).toHaveLength(0);
     });
@@ -86,7 +86,7 @@ describe('API', () => {
       await post({ ...good, message: 'สี่' }); // 4th in a day
       expect(w.db.demo.map((x) => x.message)).toEqual(['ขอเดโม', 'สอง', 'สาม']);
       w.clock.now += 25 * 3_600_000; // a day later it's fine again
-      good.token = await formToken(w.env.SUPABASE_SERVICE_ROLE_KEY, w.clock.now - 10_000);
+      good.token = await formToken(w.env.CONTACT_FORM_SECRET, w.clock.now - 10_000);
       await post({ ...good, message: 'สี่' });
       expect(w.db.demo).toHaveLength(4);
 

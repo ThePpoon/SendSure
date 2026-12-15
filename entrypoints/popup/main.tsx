@@ -252,6 +252,27 @@ function Popup() {
         </div>
       </header>
 
+      {!settings.useMl && !settings.aiOfferSeen && (
+        <section className="offer" aria-labelledby="offer-title">
+          <b id="offer-title">{tr('ให้ AI ช่วยตรวจเพิ่ม?', 'Let AI help check?')}</b>
+          <p>
+            {tr(
+              'โมเดล AI ในเครื่องช่วยจับชื่อภาษาอังกฤษและข้อมูลที่กฎไม่รู้จัก การเปิดจะดาวน์โหลดไฟล์โมเดลประมาณ 0.9 GB ครั้งเดียว จาก Hugging Face (คำขอไม่มีข้อความของคุณ) ถ้าไม่เปิด กฎภาษาไทยยังทำงานเต็มที่',
+              'An on-device AI model helps catch English names and things the rules don’t know. Turning it on downloads about 0.9 GB once, from Hugging Face (the request carries none of your text). If you leave it off, the Thai and built-in rules still work in full.',
+            )}
+          </p>
+          <div className="offer-btns">
+            <button className="offer-yes" onClick={() => void update({ useMl: true, aiOfferSeen: true })}>
+              {tr('เปิดโมเดล AI (~0.9 GB)', 'Turn on the AI model (~0.9 GB)')}
+            </button>
+            <button className="offer-no" onClick={() => void update({ aiOfferSeen: true })}>
+              {tr('ไว้ทีหลัง', 'Not now')}
+            </button>
+          </div>
+          <div className="hint">{tr('เปลี่ยนใจได้ทุกเมื่อที่ “ใช้โมเดล AI ช่วยตรวจ” ด้านล่าง', 'You can change this any time under “Use the AI model to help check” below')}</div>
+        </section>
+      )}
+
       <section className="model">
         <div className="row">
           <span className="muted">{tr('โมเดล AI', 'AI model')}</span>

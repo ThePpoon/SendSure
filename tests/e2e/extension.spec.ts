@@ -700,3 +700,37 @@ test('English interface: the review window, its buttons and the popup follow the
   await popup.locator('select.lang').selectOption('th');
   await expect(popup.getByText('ประเภทข้อมูล')).toBeVisible();
 });
+
+test('new install: the AI model is off, nothing downloads, and the popup offers it once (about 0.9 GB)', async ({ context, page }) => {
+  void page;
+  const sw = context.serviceWorkers()[0]!;
+  const extId = new URL(sw.url()).host;
+  const popup = await context.newPage();
+  const hf: string[] = [];
+  context.on('request', (r) => /huggingface|hf\.co/.test(r.url()) && hf.push(r.url()));
+  await popup.goto(`chrome-extension://${extId}/popup.html`);
+  const card = popup.locator('section.offer');
+  await expect(card).toBeVisible();
+  await expect(card).toContainText('0.9 GB');
+  await expect(card).toContainText('ครั้งเดียว');
+  await expect(popup.locator('.status')).toHaveText('ยังไม่โหลด'); // the model has not started
+  expect(await popup.locator('label.opt', { hasText: 'ใช้โมเดล AI ช่วยตรวจ' }).locator('input').isChecked()).toBe(false);
+  expect(hf).toEqual([]);
+
+  await card.getByRole('button', { name: 'ไว้ทีหลัง' }).click();
+  await expect(card).toHaveCount(0);
+  await popup.reload();
+  await expect(popup.locator('section.offer')).toHaveCount(0); // one-time: it does not come back
+  expect(await popup.locator('label.opt', { hasText: 'ใช้โมเดล AI ช่วยตรวจ' }).locator('input').isChecked()).toBe(false);
+  expect(hf).toEqual([]);
+
+  // Turning it on from the offer card: reset the flag as a new install would have it, then accept.
+  await popup.evaluate(async () => {
+    const got = await chrome.storage.local.get('settings');
+    await chrome.storage.local.set({ settings: { ...(got.settings as Record<string, unknown>), aiOfferSeen: false, useMl: false } });
+  });
+  await popup.reload();
+  await popup.locator('section.offer').getByRole('button', { name: /^เปิดโมเดล AI/ }).click();
+  await expect(popup.locator('section.offer')).toHaveCount(0);
+  await expect.poll(() => popup.evaluate(async () => ((await chrome.storage.local.get('settings')).settings as { useMl: boolean }).useMl)).toBe(true);
+});

@@ -42,7 +42,7 @@ const popup = await context.newPage();
 await popup.goto(`chrome-extension://${extId}/popup.html`);
 await popup.evaluate(async () => {
   const got = await chrome.storage.local.get('settings');
-  await chrome.storage.local.set({ perfDebug: true, settings: { ...(got.settings ?? {}), useMl: true, modelHost: 'http://127.0.0.1:8799/' } });
+  await chrome.storage.local.set({ perfDebug: true, settings: { ...(got.settings ?? {}), useMl: true, aiOfferSeen: true, modelHost: 'http://127.0.0.1:8799/' } });
 });
 await popup.reload();
 const t0 = Date.now();

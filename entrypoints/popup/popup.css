@@ -99,3 +99,11 @@ footer button:hover { color: var(--ink); }
 
 /* language picker */
 select.lang { font: inherit; padding: 2px 8px; border: 1px solid #cfd4dc; border-radius: 8px; background: #fff; color: inherit; }
+
+/* one-time offer to turn the AI model on */
+.offer { background: #f4f6fb; border: 1px solid #dfe4f1; border-radius: 12px; padding: 12px 14px; margin: 0 14px 10px; }
+.offer p { margin: 6px 0 10px; font-size: 12.5px; line-height: 1.5; color: #3b4456; }
+.offer-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.offer-yes { background: #111; color: #fff; border: 0; border-radius: 999px; padding: 7px 14px; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.offer-no { background: transparent; color: #3b4456; border: 1px solid #cfd4dc; border-radius: 999px; padding: 7px 14px; font: inherit; font-size: 12.5px; cursor: pointer; }
+.offer .hint { margin-top: 8px; }

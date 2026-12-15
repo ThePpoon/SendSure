@@ -50,7 +50,7 @@ let mirror;
 if (process.env.STORE_ML === '0') {
   await sw.evaluate(async () => {
     const got = await chrome.storage.local.get('settings');
-    await chrome.storage.local.set({ settings: { ...(got.settings ?? {}), useMl: false } });
+    await chrome.storage.local.set({ settings: { ...(got.settings ?? {}), useMl: false, aiOfferSeen: true } });
   });
 } else {
   // Local model mirror, exactly as tests/e2e/ml.spec.ts does it; Hugging Face itself is resolved to nowhere above.
@@ -60,7 +60,7 @@ if (process.env.STORE_ML === '0') {
   await p.goto(`chrome-extension://${extId}/popup.html`);
   await p.evaluate(async (host) => {
     const got = await chrome.storage.local.get('settings');
-    await chrome.storage.local.set({ settings: { ...(got.settings ?? {}), modelHost: host } });
+    await chrome.storage.local.set({ settings: { ...(got.settings ?? {}), useMl: true, aiOfferSeen: true, modelHost: host } });
   }, 'http://127.0.0.1:8799/');
   await p.reload();
   await p.waitForFunction(() => /^พร้อม/.test(document.querySelector('.status')?.textContent ?? ''), null, { timeout: 9 * 60_000 });

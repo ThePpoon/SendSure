@@ -43,7 +43,7 @@ test('ML layer catches an English name the rules cannot', async () => {
     await popup.goto(`chrome-extension://${extId}/popup.html`);
     await popup.evaluate(async (host) => {
       const got = await chrome.storage.local.get('settings');
-      await chrome.storage.local.set({ settings: { ...(got.settings ?? {}), modelHost: host } });
+      await chrome.storage.local.set({ settings: { ...(got.settings ?? {}), useMl: true, aiOfferSeen: true, modelHost: host } });
     }, `http://127.0.0.1:${PORT}/`);
     await popup.reload();
 

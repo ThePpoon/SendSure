@@ -1,6 +1,6 @@
 import { initPerfDebug, perf, perfEntries } from '../src/perf';
 import { uninstallUrl } from '../src/uninstall';
-import { isAllowedModelHost, loadSettings, onSettingsChanged } from '../src/storage/settings';
+import { isAllowedModelHost, loadSettings, migrateOnUpdate, onSettingsChanged } from '../src/storage/settings';
 import { onTeamChanged, syncTeam, uploadStats } from '../src/team/store';
 import type { BgRequest, MlScanResponse, ModelStatus, OffscreenRequest, PdfRedactResponse, PdfRenderResponse, PdfSnapResponse, PdfTextResponse } from '../src/messaging/protocol';
 
@@ -91,7 +91,7 @@ export default defineBackground(() => {
   } catch {
     // not available: nothing to do
   }
-  chrome.runtime.onInstalled.addListener(() => void warmup());
+  chrome.runtime.onInstalled.addListener((d) => void migrateOnUpdate(d.reason, d.previousVersion).catch(() => {}).then(warmup));
   chrome.runtime.onStartup.addListener(() => void warmup());
 
   void chrome.alarms.create(TEAM_ALARM, { periodInMinutes: 360, delayInMinutes: 1 });

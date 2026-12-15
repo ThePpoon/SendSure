@@ -7,6 +7,9 @@
   "scripts": {
     "dev": "wxt",
     "build": "wxt build",
+    "build:edge": "wxt build -b edge",
+    "zip:edge": "wxt zip -b edge",
+    "test:e2e:edge": "node scripts/test-e2e-edge.mjs",
     "zip": "wxt zip",
     "postinstall": "wxt prepare && node scripts/copy-ort.mjs && node scripts/copy-fonts.mjs && node scripts/copy-pdfjs.mjs && node scripts/copy-ocr.mjs && node scripts/make-pdf-fonts.mjs",
     "test": "vitest run",

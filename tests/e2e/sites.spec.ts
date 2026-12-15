@@ -11,7 +11,8 @@ import { join, resolve } from 'node:path';
  * leak here. Selectors match those in src/sites/sites.ts; the live sites can still drift, so the popup's
  * self-test remains the check on the real page.
  */
-const EXT = resolve('.output/chrome-mv3-e2e');
+// SENDSURE_EXT points the suite at another build (npm run test:e2e:edge uses the Edge one).
+const EXT = resolve(process.env.SENDSURE_EXT ?? '.output/chrome-mv3-e2e');
 
 // Fabricated test data: the ID passes the checksum but belongs to no one.
 const THAI_ID = '1-1037-02071-81-1';
@@ -117,7 +118,7 @@ for (const site of SITES) {
   const test = base.extend<{ context: BrowserContext; page: Page }>({
     context: async ({}, use) => {
       const context = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'tg-e2e-')), {
-        channel: 'chromium',
+        channel: (process.env.SENDSURE_CHANNEL ?? 'chromium') as 'chromium',
         headless: true,
         args: [
           `--disable-extensions-except=${EXT}`,
@@ -264,7 +265,7 @@ for (const site of SOCIAL) {
   const test = base.extend<{ context: BrowserContext; page: Page }>({
     context: async ({}, use) => {
       const context = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'tg-e2e-')), {
-        channel: 'chromium',
+        channel: (process.env.SENDSURE_CHANNEL ?? 'chromium') as 'chromium',
         headless: true,
         args: [
           `--disable-extensions-except=${EXT}`,

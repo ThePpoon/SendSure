@@ -329,3 +329,22 @@ Order in the dashboard: 1, 2, 3, 4, 5 (the first is the one shown most prominent
 - [ ] Support email and website set in the dashboard (the real ones, not `@sendsure.example`)
 - [ ] Re-run the screenshots from the exact build you submit
 - [ ] After approval: extension ID → `site/config.ts`, `EXTENSION_ORIGINS`, admin guide policy examples
+
+---
+
+## 9. Microsoft Edge Add-ons
+
+Edge is Chromium: `npm run build:edge` and `npm run zip:edge` give the same Manifest V3 package as Chrome (the two `manifest.json` files are identical), so
+everything above applies unchanged: the descriptions (section 2), the single purpose (3), every permission and host permission (4), the data-usage answers
+(5), the screenshots (7). Differences in the Partner Center form:
+
+- **Account:** a Microsoft Partner Center developer account (free). Upload `.output/sendsure-<version>-edge.zip`.
+- **Fields to check there** (from memory of the form, not verified here): a 300×300 logo (not produced yet), the screenshots (1280×800 works), category, search terms,
+  support contact, the privacy policy URL (same as section 5), and "notes for certification": reuse section 6, and say the interface is in Thai.
+- **Extension ID:** Edge gives its own. Add `chrome-extension://<edge id>` to `EXTENSION_ORIGINS` next to the Chrome one (comma-separated), and put it in the
+  policy examples in the admin guide.
+- **Enterprise policy:** Edge reads managed storage (licence, rules, `apiBase`) from its own policy locations, see the README's Edge section. Not verified against a real Edge here.
+- **Minimum version:** Edge 137 or later, like Chrome (licence signatures use the browser's Ed25519).
+
+What was and was not tested for Edge: the whole browser test suite runs against the Edge build (`npm run test:e2e:edge`), but in Playwright's Chromium, which is Edge's engine,
+not Microsoft Edge itself. Not tested: Edge itself, the WebGPU model path, Enhanced Security Mode, and the real Add-ons review.

@@ -13,7 +13,8 @@ import { join, resolve } from 'node:path';
  * chatgpt.com page. Hugging Face is resolved to nowhere so the ML model never downloads here: these tests
  * check the rule layers and the page integration, which must work without the model.
  */
-const EXT = resolve('.output/chrome-mv3-e2e');
+// SENDSURE_EXT points the suite at another build (npm run test:e2e:edge uses the Edge one).
+const EXT = resolve(process.env.SENDSURE_EXT ?? '.output/chrome-mv3-e2e');
 const MOCK = readFileSync(resolve('tests/e2e/mock-chatgpt.html'), 'utf8');
 
 // Fabricated test data: the ID passes the checksum but belongs to no one.
@@ -24,7 +25,7 @@ const NAME = 'นายสมชาย ใจดี';
 const test = base.extend<{ context: BrowserContext; page: Page }>({
   context: async ({}, use) => {
     const context = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'tg-e2e-')), {
-      channel: 'chromium',
+      channel: (process.env.SENDSURE_CHANNEL ?? 'chromium') as 'chromium',
       headless: true,
       args: [
         `--disable-extensions-except=${EXT}`,

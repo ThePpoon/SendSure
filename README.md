@@ -351,3 +351,21 @@ Needs Docker, `cloudflared` (`~/.local/bin`), the Stripe CLI (logged in, test mo
   `{"3rdparty":{"extensions":{"<ID>":{"apiBase":"https://<name>.trycloudflare.com","license":"SS1.…"}}}}`, then `chrome://policy` → Reload policies.
 - **Limits:** the URL changes on every start; the server is down while the computer sleeps; Supabase's ports are bound to 127.0.0.1 only (`scripts/supabase-start.sh`, used by `npm run db:start` and by these scripts), so nothing
   but the tunnel's one port is reachable from outside this machine.
+
+## Microsoft Edge
+
+Edge ใช้ Chromium เหมือน Chrome และ WXT สร้างแพ็กเกจ Manifest V3 ตัวเดียวกัน (`manifest.json` ของ Edge กับ Chrome **เหมือนกันทุกไบต์**) ส่วนที่ต่างคือการแพ็ก การส่งขึ้นสโตร์ และนโยบายองค์กร
+
+| | |
+|---|---|
+| สร้าง / แพ็ก | `npm run build:edge` → `.output/edge-mv3` · `npm run zip:edge` → `.output/sendsure-<version>-edge.zip` |
+| ลองใน Edge | `edge://extensions` → เปิด Developer mode → Load unpacked → `.output/edge-mv3` |
+| เวอร์ชันขั้นต่ำ | Edge 137 ขึ้นไป (เหมือน Chrome: ตรวจลายเซ็นใบอนุญาตด้วย Ed25519 ของเบราว์เซอร์) |
+| ทดสอบ | `npm run test:e2e:edge` สร้างบิลด์ Edge แล้วรันชุดทดสอบเบราว์เซอร์ทั้งชุดกับมัน **ในเครื่องมือ Chromium ของ Playwright ซึ่งเป็นเอนจินเดียวกับ Edge แต่ไม่ใช่ Microsoft Edge ตัวจริง** ตั้ง `SENDSURE_CHANNEL=msedge` เพื่อรันใน Edge บนเครื่องที่ติดตั้งไว้ (ยังไม่เคยรันแบบนั้น) |
+| ID ของส่วนขยาย | ต่างจากบน Chrome ใส่ทั้งสอง origin ใน `EXTENSION_ORIGINS` คั่นด้วยจุลภาค: `chrome-extension://<chrome id>,chrome-extension://<edge id>` |
+
+**ส่งขึ้น Microsoft Edge Add-ons:** สมัครบัญชีนักพัฒนาที่ Partner Center (ฟรี) อัปโหลดไฟล์ zip จาก `npm run zip:edge` ใช้ข้อความและคำอธิบายสิทธิ์ชุดเดียวกับ `docs/STORE.md` (ดูหัวข้อ Microsoft Edge ที่นั่น)
+
+**นโยบายองค์กรบน Edge** (กฎและใบอนุญาตผ่าน `chrome.storage.managed`): Edge อ่านจากเส้นทางของตัวเอง ไม่ใช่ของ Chrome ตามเอกสารของ Microsoft Windows: `HKLM\SOFTWARE\Policies\Microsoft\Edge\3rdparty\extensions\<id>\policy` · Linux: `/etc/opt/edge/policies/managed/*.json` (คีย์ `3rdparty.extensions.<id>`) · บังคับติดตั้งด้วย `ExtensionInstallForcelist` (`<id>;https://edge.microsoft.com/extensionwebstorebase/v1/crx`) **ยังไม่ได้ตรวจเส้นทางเหล่านี้กับ Edge จริงในเครื่องนี้** ตรวจกับเอกสารปัจจุบันของ Microsoft ก่อนแจก
+
+**ยังไม่ได้ตรวจ:** เส้นทาง WebGPU ของโมเดล AI บน Edge, โหมด Enhanced Security ของ Edge (อาจจำกัด WebAssembly บางเว็บ ซึ่งโมเดล AI และ OCR ต้องใช้), การติดตั้งผ่านสโตร์จริง

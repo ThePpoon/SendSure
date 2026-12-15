@@ -85,8 +85,9 @@ export default function Pricing() {
 
   const rows: Array<[string, Cell, Cell, Cell] | [string]> = [
     [t('การตรวจ', 'Detection')],
-    [t('ข้อความ ไฟล์ PDF และไฟล์ข้อความ', 'Text, PDFs and text files'), true, true, true],
-    [t('ChatGPT, Claude, Gemini, Facebook, Instagram, Messenger', 'ChatGPT, Claude, Gemini, Facebook, Instagram, Messenger'), true, true, true],
+    [t('ข้อความ ไฟล์ PDF Word Excel และไฟล์ข้อความ', 'Text, PDFs, Word, Excel and text files'), true, true, true],
+    [t('รูปภาพและ PDF สแกน (OCR ในเครื่อง ปิดอยู่ตอนติดตั้ง)', 'Pictures and scanned PDFs (on-device OCR, off by default)'), true, true, true],
+    [t('ChatGPT, Claude, Gemini, Copilot, Perplexity, DeepSeek, Facebook, Instagram, Messenger', 'ChatGPT, Claude, Gemini, Copilot, Perplexity, DeepSeek, Facebook, Instagram, Messenger'), true, true, true],
     [t('ภาษาไทยเชิงลึก + โมเดล AI ในเครื่อง', 'Thai depth + on-device AI model'), true, true, true],
     [t('ทำงานออฟไลน์', 'Works offline'), true, true, true],
     [t('กฎขององค์กร', 'Organisation rules')],

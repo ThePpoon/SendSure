@@ -20,7 +20,7 @@ export const HOME_FAQ: FaqItem[] = [
   },
   {
     q: { th: 'ใช้ได้กับเว็บไหนบ้าง?', en: 'Which sites does it work on?' },
-    a: { th: 'ChatGPT, Claude และ Gemini บน Google Chrome และตรวจก่อนโพสต์บน Facebook, Instagram และ Messenger บนเว็บ ถ้าเว็บเปลี่ยนหน้าตา ปุ่ม “ทดสอบ” ในส่วนขยายจะบอกได้ว่า SendSure ยังทำงานอยู่ไหม', en: 'ChatGPT, Claude and Gemini in Google Chrome, and posts on Facebook, Instagram and Messenger on the web. If a site changes its layout, the Test button in the extension tells you whether SendSure still works there.' },
+    a: { th: 'ChatGPT, Claude, Gemini, Microsoft Copilot, Perplexity และ DeepSeek บน Google Chrome และ Microsoft Edge และตรวจก่อนโพสต์บน Facebook, Instagram และ Messenger บนเว็บ สามเว็บหลังสุด (Copilot, Perplexity, DeepSeek) ทดสอบบนหน้าจำลองเท่านั้น ดูสถานะจริงที่หน้า “เว็บที่รองรับ” ถ้าเว็บเปลี่ยนหน้าตา ปุ่ม “ทดสอบ” ในส่วนขยายจะบอกได้ว่า SendSure ยังทำงานอยู่ไหม', en: 'ChatGPT, Claude, Gemini, Microsoft Copilot, Perplexity and DeepSeek in Google Chrome and Microsoft Edge, and posts on Facebook, Instagram and Messenger on the web. The last three AI sites (Copilot, Perplexity, DeepSeek) were tested on mock pages only: see the Supported sites page for the real status. If a site changes its layout, the Test button in the extension tells you whether SendSure still works there.' },
   },
   {
     q: { th: 'ข้อมูลของฉันไปไหน?', en: 'Where does my data go?' },
@@ -28,7 +28,11 @@ export const HOME_FAQ: FaqItem[] = [
   },
   {
     q: { th: 'รูปภาพและ PDF สแกนล่ะ?', en: 'What about images and scanned PDFs?' },
-    a: { th: 'ยังอ่านข้อความในรูปไม่ได้ SendSure จะบอกว่าไฟล์นั้นยังไม่ได้ตรวจ OCR ภาษาไทยคือสิ่งที่จะทำต่อไป', en: 'Text inside images can’t be read yet; SendSure tells you the file wasn’t checked. Thai OCR is next on the roadmap.' },
+    a: { th: 'อ่านได้ถ้าคุณเปิด “อ่านข้อความในรูปภาพ (OCR)” ใน popup (ปิดอยู่ตอนติดตั้ง) ใช้ OCR ภาษาไทยและอังกฤษที่อยู่ในส่วนขยายและทำงานในเครื่อง ไม่ส่งรูปไปไหน ข้อมูลขนาดประมาณ 8 MB ไม่ต้องดาวน์โหลด ได้ไฟล์ที่เผาแถบดำลงไปแล้ว อ่านลายมือและรูปถ่ายเอียงมากไม่ได้ ถ้าปิดอยู่ SendSure จะบอกว่าไฟล์ยังไม่ได้ตรวจ', en: 'Yes, if you turn on “Read text in pictures (OCR)” in the popup (it is off after install). It uses Thai and English OCR that ships inside the extension and runs on your device; pictures go nowhere. The data is about 8 MB and nothing is downloaded. You get a file with black boxes burned in. It can’t read handwriting or very tilted photos. While it is off, SendSure tells you the file wasn’t checked.' },
+  },
+  {
+    q: { th: 'Word และ Excel ล่ะ?', en: 'What about Word and Excel?' },
+    a: { th: 'ตรวจ .docx และ .xlsx ได้ (เนื้อหา ส่วนหัว/ท้ายกระดาษ ข้อความที่ลบด้วย track changes ทุกเซลล์) แล้วแนบไฟล์ชนิดเดิมที่ปิดข้อมูลแล้ว ตรวจซ้ำก่อนแนบ รูปภาพ แผนภูมิ และลิงก์ในไฟล์ยังไม่ถูกตรวจ และไฟล์เก่า .doc/.xls ยังไม่รองรับ', en: 'Yes for .docx and .xlsx (body, headers and footers, text deleted with tracked changes, every cell). SendSure attaches a redacted file of the same type, checked again first. Pictures, charts and link targets inside the file are not checked, and old .doc / .xls files are not supported.' },
   },
 ];
 

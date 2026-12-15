@@ -3,6 +3,7 @@
 // host is resolved to nowhere and the pages are served from docs/store/mock-pages through request interception.
 //
 //   npx wxt build --mode e2e && node scripts/store-screenshots.mjs        -> docs/store/screenshots/*.png
+//   STORE_LANG=en node scripts/store-screenshots.mjs                      -> docs/store/screenshots/en/*.png (English interface)
 //
 // The AI model: by default the shots show it loaded ("AI พร้อม"), served from eval/.cache by scripts/serve-model.mjs
 // (run `npm run eval:ml` once to fill the cache). That needs a build that includes the CPU/ONNX Runtime fix.
@@ -16,10 +17,13 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const EXT = resolve(process.env.EXT_DIR ?? '.output/chrome-mv3-e2e');
-const OUT = resolve('docs/store/screenshots');
+const LANG = process.env.STORE_LANG === 'en' ? 'en' : 'th';
+const OUT = resolve(LANG === 'en' ? 'docs/store/screenshots/en' : 'docs/store/screenshots');
 const CHAT = readFileSync(resolve('docs/store/mock-pages/ai-chat.html'), 'utf8');
 const SOCIAL = readFileSync(resolve('docs/store/mock-pages/social.html'), 'utf8');
 const PDF = resolve('tests/fixtures/patient-th.pdf'); // fabricated (tests/fixtures/make-pdfs.mjs)
+const DOCX = resolve('tests/fixtures/referral.docx'); // fabricated (tests/fixtures/office.ts)
+const SCAN = resolve('tests/fixtures/scan-th.png'); // a generated picture of fabricated data
 mkdirSync(OUT, { recursive: true });
 
 // Fabricated: the ID passes the checksum but belongs to no one; 555 numbers and example.com are fictional.
@@ -46,6 +50,13 @@ await context.route('https://www.facebook.com/**', (r) => r.fulfill({ status: 20
 if (!context.serviceWorkers().length) await context.waitForEvent('serviceworker');
 const sw = context.serviceWorkers()[0];
 const extId = new URL(sw.url()).host;
+const setSetting = (patch) =>
+  sw.evaluate(async (p) => {
+    const got = await chrome.storage.local.get('settings');
+    await chrome.storage.local.set({ settings: { ...(got.settings ?? {}), ...p } });
+  }, patch);
+await setSetting({ lang: LANG, useOcr: true, aiOfferSeen: true });
+
 let mirror;
 if (process.env.STORE_ML === '0') {
   await sw.evaluate(async () => {
@@ -63,7 +74,7 @@ if (process.env.STORE_ML === '0') {
     await chrome.storage.local.set({ settings: { ...(got.settings ?? {}), useMl: true, aiOfferSeen: true, modelHost: host } });
   }, 'http://127.0.0.1:8799/');
   await p.reload();
-  await p.waitForFunction(() => /^พร้อม/.test(document.querySelector('.status')?.textContent ?? ''), null, { timeout: 9 * 60_000 });
+  await p.waitForFunction(() => /^(พร้อม|Ready)/.test(document.querySelector('.status')?.textContent ?? ''), null, { timeout: 9 * 60_000 });
   console.log('model:', await p.locator('.status').innerText());
   await p.close();
 }
@@ -91,14 +102,14 @@ await panel(chat).waitFor();
 await shot(chat, '01-review');
 
 // 2. After confirming: the chat only ever saw placeholders; pointing at one shows the real value, on our box only.
-await panel(chat).getByRole('button', { name: /^ยกเลิก/ }).click();
+await panel(chat).getByRole('button', { name: /^(ยกเลิก|Cancel)/ }).click();
 await chat.close();
 const chat2 = await open('https://chatgpt.com/c/demo-2');
 await chat2.locator('#prompt-textarea').click();
 await chat2.keyboard.type(`ช่วยร่างข้อความติดต่อกลับถึงผู้ป่วย ${PERSON} เลขบัตรประชาชน ${THAI_ID} โทร ${PHONE} อีเมล ${EMAIL} เรื่องผลตรวจเลือด`);
 await chat2.keyboard.press('Enter');
 await panel(chat2).waitFor();
-await panel(chat2).getByRole('button', { name: /^ยืนยัน/ }).click();
+await panel(chat2).getByRole('button', { name: /^(ยืนยัน|Confirm)/ }).click();
 await chat2.waitForFunction(() => document.querySelectorAll('[data-message-author-role="assistant"]').length >= 1);
 await chat2.waitForFunction(() => CSS.highlights.get('thaiguard-rehydrated')?.size > 0);
 const at = await chat2.evaluate(() => {
@@ -130,6 +141,28 @@ await social.keyboard.type(`ของยังเหลืออยู่นะ�
 await social.getByRole('button', { name: 'โพสต์' }).click();
 await panel(social).waitFor();
 await shot(social, '04-social');
+
+// 6. A Word file held back: a text preview with a chip over every finding (extra, beyond the five the store shows).
+const word = await open('https://chatgpt.com/c/demo-word?seed=1');
+await word.locator('#attach').setInputFiles(DOCX);
+await panel(word).waitFor({ timeout: 30000 });
+await shot(word, '06-word');
+
+// 7. A picture read by OCR: boxes burned over the findings (extra).
+const pic = await open('https://chatgpt.com/c/demo-ocr?seed=1');
+await pic.locator('#attach').setInputFiles(SCAN);
+await panel(pic).waitFor({ timeout: 120000 });
+await pic.waitForTimeout(2500);
+await shot(pic, '07-ocr');
+
+// 8. The welcome page and its playground, with the review window open on a made-up message (extra).
+const welcome = await context.newPage();
+await welcome.goto(`chrome-extension://${extId}/welcome.html`);
+await welcome.getByRole('button', { name: LANG === 'en' ? 'Fill in a sample message' : 'ใส่ข้อความตัวอย่าง' }).click();
+await welcome.locator('textarea.composer').press('Enter');
+await welcome.locator('.tg-panel').waitFor();
+await shot(welcome, '08-welcome');
+await welcome.close();
 
 // 5. The popup (what was hidden, the optional AI model, data types), as a user sees it: 380x600, top and scrolled.
 // Taken last so the counters have numbers (from the runs above, fabricated data).

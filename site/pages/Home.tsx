@@ -121,6 +121,38 @@ function Hero() {
   );
 }
 
+// ------------------------------------------------------------------ more files, more control
+
+function More() {
+  const t = useT();
+  const items: Array<[string, string, string, string, string]> = [
+    ['Word และ Excel', 'Word and Excel', 'ตรวจเนื้อหา ส่วนหัว/ท้ายกระดาษ ข้อความที่ลบด้วย track changes และทุกเซลล์ แล้วแนบไฟล์ .docx/.xlsx ชนิดเดิมที่ปิดข้อมูลแล้ว ตรวจซ้ำก่อนแนบ', 'Checks the body, headers and footers, text deleted with tracked changes and every cell, then attaches a redacted .docx or .xlsx of the same type, checked again first. Pictures inside the file are not read.', ''],
+    ['รูปภาพและ PDF สแกน (OCR)', 'Pictures and scanned PDFs (OCR)', 'เปิดได้ใน popup อ่านข้อความไทย+อังกฤษในเครื่อง ไม่ส่งรูปไปไหน ได้ไฟล์ที่เผาแถบดำลงไปจริง ปิดอยู่ตอนติดตั้ง และอ่านลายมือไม่ได้', 'Optional, in the popup. Reads Thai and English on your device; pictures go nowhere. You get a file with black boxes burned in. Off until you turn it on, and it can’t read handwriting.', ''],
+    ['ค่าปลอมที่ดูสมจริง (ตัวเลือก)', 'Realistic replacements (option)', 'แทนด้วยชื่อ เบอร์ และเลขบัตรปลอมที่หน้าตาเหมือนจริง แทน [PERSON_1] เมื่อต้องการให้คำตอบของ AI อ่านลื่นขึ้น', 'Replace with a made-up name, phone number and ID that look real, instead of [PERSON_1], when you want the AI’s answer to read naturally.', ''],
+    ['หยุดชั่วคราว', 'Pause when you need to', 'หยุด 10 นาทีด้วย Alt+Shift+S ปิดเป็นรายเว็บได้ และมีแถบสีส้มบอกตลอดเวลาที่ไม่ได้ปกป้องอยู่', 'Pause for 10 minutes with Alt+Shift+S, switch single sites off, and an amber bar tells you the whole time you are not protected.', ''],
+    ['คลิกขวาที่ข้อความ', 'Right-click any text', 'เลือกข้อความบนหน้าไหนก็ได้ ดูว่า SendSure จะเจออะไร แล้วคัดลอกฉบับที่ปิดข้อมูลแล้ว', 'Select text on any page, see what SendSure would find, and copy a redacted version.', ''],
+    ['ภาษาไทยหรืออังกฤษ', 'Thai or English', 'หน้าจอของส่วนขยายสลับเป็นภาษาอังกฤษได้ ภาษาไทยยังเป็นค่าเริ่มต้น', 'The extension’s screens switch to English. Thai stays the default.', ''],
+    ['สรุปของสัปดาห์นี้', 'Your week at a glance', 'ปกป้องอะไรไปบ้างตามประเภทและเว็บ นับอย่างเดียว ไม่เก็บเนื้อหา เก็บในเครื่อง', 'What was protected, by type and site. Counts only, no content, stored on your device.', ''],
+    ['Chrome และ Edge, เว็บ AI เพิ่ม', 'Chrome and Edge, more AI sites', 'เพิ่ม Microsoft Copilot, Perplexity และ DeepSeek (ทดสอบบนหน้าจำลองเท่านั้น ดูหน้าเว็บที่รองรับ) และมีบิลด์สำหรับ Microsoft Edge', 'Adds Microsoft Copilot, Perplexity and DeepSeek (tested on mock pages only, see Supported sites) and a build for Microsoft Edge.', ''],
+  ];
+  return (
+    <Section id="more">
+      <div className="wrap">
+        <p className="eyebrow">{t('เวอร์ชัน 0.2', 'Version 0.2')}</p>
+        <h2>{t('ทำได้มากขึ้น โดยยังไม่ส่งอะไรออกจากเครื่อง', 'More you can do, still nothing leaves your device')}</h2>
+        <ul className="ticks more-grid">
+          {items.map(([th, en, thd, end]) => (
+            <li key={en}>
+              <b>{t(th, en)}</b>
+              <span>{t(thd, end)}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </Section>
+  );
+}
+
 // ------------------------------------------------------------------ proof strip + problem
 
 function Strip() {
@@ -800,6 +832,7 @@ export default function Home() {
         <How />
         <Demo />
         <PdfCompare />
+        <More />
         <ThaiDepth />
         <Teams />
         <Privacy />

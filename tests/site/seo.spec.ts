@@ -47,7 +47,7 @@ test('home: product data and an FAQPage that matches the visible questions, in b
     const faq = ld.find((x) => x['@type'] === 'FAQPage');
     const visible = await page.locator('section.faq summary').allTextContents();
     expect(faq.mainEntity.map((q: { name: string }) => q.name)).toEqual(visible);
-    expect(faq.mainEntity).toHaveLength(5);
+    expect(faq.mainEntity).toHaveLength(6); // 0.2.0 added "Word and Excel?"
     for (const q of faq.mainEntity) expect(q.acceptedAnswer.text.length).toBeGreaterThan(20);
   }
 });

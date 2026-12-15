@@ -81,10 +81,10 @@ Chrome extension (MV3) ที่ปิดบังข้อมูลส่วน
 | M3 โค้ดหน้าเว็บสั่ง/อ่านหน้ารีวิวได้ | แก้ | closed shadow root (production) + รับเฉพาะ event จากผู้ใช้จริง (`isTrusted`) · E2E prod + synthetic Enter |
 | M4 ช่วง 0.3 วิ ไม่ตรวจ | แก้ | ลบ bypass ทิ้ง: การส่งซ้ำของเราเป็น synthetic event จึงผ่านเอง |
 | M5 "ไม่ต้องถามอีก" แก้ไม่ได้ | แก้ | popup แสดง (ปิดบางส่วน) + ลบทีละรายการ |
-| ต่ำ: โหลดโมเดล 809 MB เองตอนติดตั้ง | แก้ | โหลดเฉพาะเมื่อเปิด "ใช้โมเดล AI" · ปิด = unload |
+| ต่ำ: โหลดโมเดล 809 MB เองตอนติดตั้ง | แก้ | **ปิดอยู่ตอนติดตั้ง** (ตั้งแต่ 0.2.0) popup เสนอให้เปิดครั้งเดียว · โหลดเฉพาะเมื่อเปิด "ใช้โมเดล AI" · ปิด = unload · ผู้ใช้เดิมคงค่าเดิม |
 | ต่ำ: ONNX Runtime เป็น dev build | **ยังไม่แก้** | ผูกกับ Transformers.js 4.3.2 — อัปเกรดพร้อมกันเมื่อมีรุ่นเสถียร |
 | ต่ำ: รหัสบอกประเภทข้อมูลให้ AI รู้ (`[THAI_ID_1]`) | ธรรมชาติของวิธีนี้ | — |
-| ไม่ครอบคลุม | — | Canvas (sync อัตโนมัติ), เสียง, ข้อความในรูปภาพ/PDF สแกน (ต้อง OCR), Word/Excel, Claude/Gemini ทดสอบกับ editor จริงบนหน้าจำลอง ยังไม่ทดสอบเว็บจริง |
+| ไม่ครอบคลุม | — | Canvas (sync อัตโนมัติ), เสียง, ลายมือและรูปถ่ายเอียงมาก (OCR อ่านไม่ได้), รูปที่ฝังในไฟล์ Word/Excel, ไฟล์ .doc/.xls รุ่นเก่า · ทุกเว็บที่รองรับทดสอบกับ editor จริงบนหน้าจำลอง ยังไม่ได้ตรวจบนเว็บจริงหลังแก้เวลาตรวจ |
 
 Build: `npm run build` = production (closed shadow root — ใช้กับ Chrome) · `wxt build --mode e2e` → `.output/chrome-mv3-e2e` (shadow root เปิด ให้ Playwright/สคริปต์ demo เข้าถึง)
 
@@ -257,7 +257,7 @@ stripe listen --forward-to localhost:8788/api/stripe/webhook   # Stripe CLI: ไ
 
 ## โมเดลและโหมดออฟไลน์ (สำคัญสำหรับวันเดโม)
 
-ครั้งแรก extension โหลดโมเดลจาก Hugging Face (809 MB ถ้ามี GPU) — ระหว่างนั้น**กฎไทยทำงานเต็มที่แล้ว** (ไม่ fail-closed)
+เมื่อเปิดโมเดล AI extension โหลดโมเดลจาก Hugging Face (809 MB ถ้ามี GPU, 917 MB บน CPU) ครั้งเดียว — ระหว่างนั้น**กฎไทยทำงานเต็มที่แล้ว** (ไม่ fail-closed) ตอนติดตั้งใหม่โมเดลปิดอยู่
 Wi-Fi งานไม่น่าไว้ใจ → เตรียม mirror ในเครื่อง:
 
 ```bash
@@ -319,7 +319,7 @@ SHA-256 ที่ตรวจแล้ว: q4 data `f30998e2…4dbb496`, q4f16 d
 |---|---|---|
 | A — Extension/Sites | แก้ selector ChatGPT จาก smoke test, Claude adapter (`src/sites/sites.ts`) | Gemini adapter, ปุ่ม Copy ให้ค่าจริง (main-world clipboard — ระวังเปิดค่าจริงให้ JS ของเว็บ) |
 | B — Detection ไทย | ขยายรายชื่อ/ชื่อเล่น/นามสกุลจากข้อมูลจริง (ชุดภาษาไทยเชิงลึกทำแล้ว), เขียนประโยคทดสอบใหม่ที่ไม่ใช้จูน | allowlist "ไม่ใช่ข้อมูลส่วนตัว" ต่อ span, ลด FP เลขคำสั่งซื้อ |
-| C — ML/OCR | วัด latency WebGPU บนเครื่องเดโม, ปรับ threshold ด้วย `eval:ml --threshold` | OCR ไทย (AksonOCR-Lite `rec.onnx`) สำหรับภาพหน้าจอ — stretch |
+| C — ML/OCR | วัด latency WebGPU บนเครื่องเดโม, ปรับ threshold ด้วย `eval:ml --threshold` | ~~OCR ไทย~~ ทำแล้วด้วย tesseract.js (ดู `docs/OCR.md`) · PaddleOCR ยังเป็นทางเลือก |
 | D — Eval/Pitch | ข้อมูลทดสอบที่**คนเขียน** 50 ตัวอย่าง (ไม่ใช่ template) → ตัวเลขที่เชื่อได้กว่า | สไลด์ + สคริปต์เดโม 3 นาที + ซ้อม 3 รอบ |
 
 ## ข้อจำกัดที่รู้แล้ว
@@ -327,7 +327,7 @@ SHA-256 ที่ตรวจแล้ว: q4 data `f30998e2…4dbb496`, q4f16 d
 - Claude/Gemini: ทดสอบกับ editor library ตัวจริง (ProseMirror/Quill) บนหน้าจำลองแล้ว แต่ selector ของเว็บจริงอาจต่างไป → กด "ทดสอบ" ใน popup บนเว็บจริงก่อนเดโม
 - ชื่ออังกฤษ/โรมันที่ไม่มีคำนำหน้า พึ่ง ML — ถ้าโมเดลยังโหลดไม่เสร็จจะหลุด (หน้ารีวิวบอกสถานะ)
 - ข้อมูลใน alias map อยู่ใน `chrome.storage.session` (หน่วยความจำ, หายเมื่อปิด browser) → rehydrate ข้ามวันไม่ได้
-- ไฟล์แนบ: อ่าน PDF ที่มีข้อความ และไฟล์ข้อความได้ · PDF ที่ Chrome/Word สร้าง บางครั้งวรรณยุกต์ไทยหลุดตอนดึงข้อความ (ตัวเลข อีเมล ชื่อยังจับได้ แต่ป้ายคำอย่าง "ชื่อ" อาจเพี้ยน) · รูปภาพ, Word/Excel, PDF สแกน ยังไม่ตรวจ (แจ้งผู้ใช้) · การกักไฟล์ทดสอบบนหน้าจำลองแล้ว ยังไม่ได้ทดสอบกับปุ่มแนบของเว็บจริง → ลองแนบ PDF ปลอมบน ChatGPT ก่อนเดโม
+- ไฟล์แนบ: อ่าน PDF ที่มีข้อความ, ไฟล์ข้อความ, Word (.docx) และ Excel (.xlsx) ได้ · รูปภาพและ PDF สแกนอ่านได้เมื่อเปิด OCR (ปิดอยู่ตอนติดตั้ง) · PDF ที่ Chrome/Word สร้าง บางครั้งวรรณยุกต์ไทยหลุดตอนดึงข้อความ (ตัวเลข อีเมล ชื่อยังจับได้ แต่ป้ายคำอย่าง "ชื่อ" อาจเพี้ยน) · ไฟล์ที่อ่านไม่ได้ (.doc/.xls เก่า มีรหัสผ่าน) แจ้งผู้ใช้ว่ายังไม่ได้ตรวจ · การกักไฟล์ทดสอบบนหน้าจำลองแล้ว ยังไม่ได้ทดสอบกับปุ่มแนบของเว็บจริง → ลองแนบ PDF ปลอมบน ChatGPT ก่อนเดโม
 - ชื่อไทยไม่มีคำนำหน้า: จับได้เมื่อชื่ออยู่ในรายชื่อ หรือมีคำบอก (ให้/ถึง/พี่/น้อง…) + นามสกุลรูปชัด · นามสกุลที่เป็นคำทั่วไป (`ทองคำ`) และชื่อเล่นที่เป็นคำทั่วไป (ฝน ฟ้า ต้น) ตั้งใจไม่จับ · รายการคำที่ตามหลังชื่อได้ (`ครับ`, `ฝาก`, `เล่น`…) ไม่มีวันครบ
 - ค่าจริงในคำตอบแสดงเฉพาะตอนชี้เมาส์ ในกล่องของ SendSure (closed shadow root) — ไม่เขียนลงหน้าเว็บ แต่ปุ่ม Copy ของเว็บจะได้ข้อความที่มีรหัส ไม่ใช่ค่าจริง
 
@@ -369,3 +369,21 @@ Edge ใช้ Chromium เหมือน Chrome และ WXT สร้าง�
 **นโยบายองค์กรบน Edge** (กฎและใบอนุญาตผ่าน `chrome.storage.managed`): Edge อ่านจากเส้นทางของตัวเอง ไม่ใช่ของ Chrome ตามเอกสารของ Microsoft Windows: `HKLM\SOFTWARE\Policies\Microsoft\Edge\3rdparty\extensions\<id>\policy` · Linux: `/etc/opt/edge/policies/managed/*.json` (คีย์ `3rdparty.extensions.<id>`) · บังคับติดตั้งด้วย `ExtensionInstallForcelist` (`<id>;https://edge.microsoft.com/extensionwebstorebase/v1/crx`) **ยังไม่ได้ตรวจเส้นทางเหล่านี้กับ Edge จริงในเครื่องนี้** ตรวจกับเอกสารปัจจุบันของ Microsoft ก่อนแจก
 
 **ยังไม่ได้ตรวจ:** เส้นทาง WebGPU ของโมเดล AI บน Edge, โหมด Enhanced Security ของ Edge (อาจจำกัด WebAssembly บางเว็บ ซึ่งโมเดล AI และ OCR ต้องใช้), การติดตั้งผ่านสโตร์จริง
+
+## เวอร์ชัน 0.2.0: สิ่งที่เพิ่มและวิธีลอง
+
+| อะไร | อยู่ที่ไหน / ลองอย่างไร |
+|---|---|
+| แก้ “AI ตรวจไม่ทัน” (หลายเธรด ตรวจล่วงหน้า ยกเลิกงานค้าง) | `docs/perf/README.md` มีตัวเลขก่อน/หลัง · `node scripts/perf-ml.mjs <ชื่อ>` วัดเอง (ต้อง `npm run eval:ml` ก่อน) · ตั้ง `chrome.storage.local.perfDebug = true` เพื่อดูเวลา (ตัวเลขล้วน ไม่มีเนื้อหา) |
+| โมเดล AI ปิดอยู่สำหรับผู้ติดตั้งใหม่ | `src/storage/settings.ts` (`useMl`, `migrateOnUpdate`) · popup แสดงการ์ดเสนอครั้งเดียว |
+| หน้าต้อนรับ + สนามทดลอง | `entrypoints/welcome/` เปิดอัตโนมัติตอนติดตั้งครั้งแรก เปิดซ้ำได้จากปุ่ม “สนามทดลอง” ใน popup |
+| ค่าปลอมที่ดูสมจริง (ตัวเลือก) | `src/pipeline/fake.ts` · popup > รูปแบบการแทนที่ |
+| หยุดชั่วคราว / ปิดรายเว็บ / ปุ่มลัด | `src/storage/pause.ts` · Alt+Shift+S (เปลี่ยนที่ `chrome://extensions/shortcuts`) |
+| คลิกขวา “ตรวจข้อความที่เลือก” | `entrypoints/check/` · สิทธิ์ใหม่ `contextMenus` |
+| เว็บ AI เพิ่ม (Copilot, Perplexity, DeepSeek) | `src/sites/sites.ts` · ทดสอบบนหน้าจำลองเท่านั้น (`site/supported-sites.json`) |
+| Word (.docx) และ Excel (.xlsx) | `src/files/office.ts` · แสดงตัวอย่างข้อความพร้อมกรอบ และแนบไฟล์ชนิดเดิมที่ปิดข้อมูลแล้ว |
+| OCR ไทย+อังกฤษ (รูปภาพ, PDF สแกน) | `docs/OCR.md` · ปิดอยู่ตอนติดตั้ง · `scripts/copy-ocr.mjs` คัดลอกข้อมูล ~8 MB ตอน `npm install` |
+| ภาษาอังกฤษ | `src/i18n.ts` (`tr('ไทย', 'English')`) · popup > ภาษา |
+| สรุปสัปดาห์นี้ | `src/storage/summary.ts` · ตัวนับล้วน จากสถิติในเครื่อง |
+| Microsoft Edge | หัวข้อ “Microsoft Edge” ด้านบน |
+| รูปสโตร์ | `docs/STORE.md` · `node scripts/store-screenshots.mjs` |

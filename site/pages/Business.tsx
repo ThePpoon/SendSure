@@ -193,8 +193,8 @@ export default function Business() {
           </div>
           <p className="note">
             {t(
-              'ข้อจำกัดที่ควรรู้: ใช้ได้บน Google Chrome บนคอมพิวเตอร์ ยังไม่รองรับแอปบนมือถือ ข้อความในรูปภาพและ PDF สแกน และไฟล์ Word/Excel SendSure ช่วยลดความเสี่ยง แต่ไม่ได้แทนนโยบายและการอบรมขององค์กร',
-              'Good to know: SendSure works in Google Chrome on desktop. It doesn’t cover mobile apps, text in images or scanned PDFs, or Word/Excel files yet. It reduces risk; it doesn’t replace your policies and training.',
+              'ข้อจำกัดที่ควรรู้: ใช้ได้บน Google Chrome และ Microsoft Edge บนคอมพิวเตอร์ ยังไม่รองรับแอปบนมือถือ OCR (ปิดอยู่ตอนติดตั้ง) อ่านลายมือไม่ได้ และรูปภาพที่ฝังอยู่ในไฟล์ Word/Excel ยังไม่ถูกตรวจ SendSure ช่วยลดความเสี่ยง แต่ไม่ได้แทนนโยบายและการอบรมขององค์กร',
+              'Good to know: SendSure works in Google Chrome and Microsoft Edge on desktop. It doesn’t cover mobile apps; OCR (off after install) can’t read handwriting; and pictures embedded in Word/Excel files are not checked. It reduces risk; it doesn’t replace your policies and training.',
             )}
           </p>
         </div>

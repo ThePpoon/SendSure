@@ -225,8 +225,8 @@ export default function Security() {
 
         <h2 id="limits">{t('สิ่งที่ยังไม่ครอบคลุม', 'Not covered yet')}</h2>
         <ul>
-          <li>{t('ข้อความในรูปภาพและ PDF สแกน (ต้องใช้ OCR ภาษาไทย ซึ่งอยู่ในแผน)', 'Text in images and scanned PDFs (needs Thai OCR, which is planned)')}</li>
-          <li>{t('ไฟล์ Word และ Excel, Canvas ของ ChatGPT และการพิมพ์ด้วยเสียง', 'Word and Excel files, ChatGPT Canvas, and voice input')}</li>
+          <li>{t('ลายมือ และรูปถ่ายข้อความที่เอียงหรือเบลอมาก (OCR ที่เปิดเองใน popup อ่านรูปทั่วไปและ PDF สแกนได้ แต่ไม่ใช่ทุกกรณี)', 'Handwriting and badly tilted or blurred photos of text (the optional OCR in the popup reads ordinary pictures and scanned PDFs, but not everything)')}</li>
+          <li>{t('รูปภาพ แผนภูมิ และลิงก์ที่ฝังอยู่ในไฟล์ Word/Excel, ไฟล์ .doc/.xls รุ่นเก่า, Canvas ของ ChatGPT และการพิมพ์ด้วยเสียง', 'Pictures, charts and links embedded inside Word/Excel files, old .doc / .xls files, ChatGPT Canvas, and voice input')}</li>
           <li>{t('แอปบนมือถือ เพราะ Chrome บนมือถือไม่รองรับส่วนขยาย', 'Mobile apps: Chrome on mobile doesn’t support extensions')}</li>
           <li>
             {t(

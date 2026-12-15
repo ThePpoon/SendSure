@@ -8,7 +8,7 @@ Every answer below was checked against the code (`wxt.config.ts`, `entrypoints/`
 | Field | Value |
 |---|---|
 | Name | SendSure — AI Privacy Shield (28 characters, from `wxt.config.ts`) |
-| Version | 0.1.0 (`package.json`) |
+| Version | 0.2.0 (`package.json`) |
 | Default language | Thai (`th`); also provide English (`en`) |
 | Category | Productivity (the dashboard's list changes; "Tools" or "Workflow & Planning" if offered are equally fine) |
 | Price | Free (Team and Enterprise plans are sold on the website, not through the store) |
@@ -18,29 +18,24 @@ Every answer below was checked against the code (`wxt.config.ts`, `entrypoints/`
 
 ## Fix before submitting
 
-Found while writing this file. The first four can get the listing rejected or make it untrue.
+Found while writing this file; updated for 0.2.0. Items 2–4 can get the listing rejected or make it untrue.
 
-1. **The AI model downloads by default, but the policy and README say it only does when turned on.**
-   `DEFAULT_SETTINGS.useMl` is `true` (`src/storage/settings.ts`), and `onInstalled` and `onStartup` call `warmup()`
-   (`entrypoints/background.ts`), so a fresh install starts downloading about 0.8–0.9 GB from Hugging Face at once. The Privacy
-   Policy says "If you turn on the AI model, the extension downloads…", and `docs/SendSure.md` and the README say it
-   loads only when turned on. Pick one: make `useMl` default to `false` (then the policy is right), or reword the policy
-   to "the AI model is on by default and downloads once". This file describes the code as it is today
-   (default on) and is safe either way, but the policy must match before review.
+1. ~~**The AI model downloaded by default, but the policy said it only does when turned on.**~~ **Resolved in 0.2.0:** `useMl` now defaults to `false`
+   for new installs, nothing is downloaded until the user agrees, and the popup offers it once (about 0.9 GB, stated on the card). Existing users keep their setting.
+   The Privacy Policy wording ("If you turn on the AI model…") is now true as written. The listing below says the model is optional and off by default.
 2. **The production licence key is not set.** `PRODUCTION_KEYS` in `src/license/key.ts` is empty, so a store build
    trusts no licence and Team features cannot work. See `docs/LAUNCH.md` §1.
 3. **Placeholders are still in the code and policy.** `DEFAULT_API_BASE = 'https://sendsure.example'` (`src/team/store.ts`),
    `SITE.url`, the four `@sendsure.example` addresses, the seller's legal name, address and tax ID (`site/config.ts`), and
    the policy itself is marked DRAFT for lawyer review. The Privacy policy URL below only works once the real domain is live.
-4. **No site is verified on its real page since the timing fix.** All six are `mock_tested` in `site/supported-sites.json`: ChatGPT was checked
-   by hand on an earlier build, and Claude, Gemini, Facebook and Instagram only on mock pages built on the sites' real editors (ProseMirror, Quill, Lexical);
-   Messenger has no browser test at all (it shares Facebook's adapter; only the masking has a unit test). The listing names all six. Run the popup's "ทดสอบ" self-test on each real site first,
-   and cut any site that fails from the listing (and from `host_permissions`).
-5. **The CPU fix must be in the build you submit.** Without PR #4 (`ton-fix-ort-cpu`), the AI model cannot load on a machine without
-   a real GPU (`GatherBlockQuantized` error), so the "AI พร้อม · CPU" state in the screenshots would not be what those users get.
-   The screenshots were generated from this branch plus that commit.
-6. **The interface is Thai only** (the review panel and popup have no English strings), so the English listing uses the same
-   Thai-interface screenshots. Say so in the English description (it does, under "Good to know").
+4. **No site is verified on its real page since the timing fix.** All nine are `mock_tested` in `site/supported-sites.json`: ChatGPT was checked
+   by hand on an earlier build; Claude, Gemini, Facebook and Instagram only on mock pages built on the sites' real editors; and Microsoft Copilot, Perplexity
+   and DeepSeek (new in 0.2.0) only on mock pages written from what those sites are known to render. Messenger has no browser test at all (it shares Facebook's
+   adapter; only the masking has a unit test). Run the popup's "ทดสอบ" self-test on each real site first, and cut any site that fails from the listing and from `host_permissions`.
+5. **The CPU fix must be in the build you submit.** Without PR #4 (`ton-fix-ort-cpu`) the AI model cannot load on a machine without a real GPU
+   (`GatherBlockQuantized` error). The 0.2.0 branch contains that fix; make sure it, or PR #4, is merged before you build the package.
+6. **Screenshots:** the interface is Thai by default with an English option (0.2.0). `STORE_LANG=en node scripts/store-screenshots.mjs` writes an English set to
+   `docs/store/screenshots/en/` for the English listing.
 7. After the store gives you the extension ID: set `SITE.extensionId` and `chromeWebStoreUrl` (`site/config.ts`), and
    `EXTENSION_ORIGINS=chrome-extension://<id>` on the API (`docs/LAUNCH.md` §3), or Team sync fails from real browsers.
 
@@ -82,7 +77,7 @@ SendSure จับอะไรได้บ้าง
 • เลขบัตรประชาชน 13 หลัก (ตรวจเลขตรวจสอบ) เบอร์โทรศัพท์ไทย อีเมล เลขบัญชีธนาคาร บัตรเครดิต หนังสือเดินทาง
 • ชื่อที่มีคำนำหน้า (นาย นาง นางสาว ยศ) ที่อยู่แบบไทย ทะเบียนรถ เลข HN/AN ของโรงพยาบาล LINE ID
 • รหัสผ่านและ API key (ส่งต้นฉบับไม่ได้)
-• โมเดล AI ในเครื่อง (ไม่บังคับ) ช่วยจับชื่อภาษาอังกฤษและรูปแบบที่กฎไม่รู้จัก
+• โมเดล AI ในเครื่อง (ไม่บังคับ ปิดอยู่ตอนติดตั้ง) ช่วยจับชื่อภาษาอังกฤษและรูปแบบที่กฎไม่รู้จัก
 
 ทำงานอย่างไร
 1. ตรวจก่อนส่ง: ทุกครั้งที่วาง พิมพ์แล้วกด Enter หรือแนบไฟล์ SendSure ตรวจในเครื่องก่อนที่เว็บจะได้รับ
@@ -92,10 +87,15 @@ SendSure จับอะไรได้บ้าง
 5. ตรวจซ้ำหลังส่ง: ถ้ามีค่าจริงหลุดไปแสดงบนหน้าเว็บ จะเตือนทันที
 
 ไฟล์แนบ
-SendSure กักไฟล์ PDF และไฟล์ข้อความ (txt, csv, md, json) ไว้ก่อนเว็บจะได้รับ แล้วแสดงหน้า PDF จริงพร้อมแถบดำทับทุกจุดที่จะปิด เลือก "ปิดข้อมูลแล้วแนบ" เพื่อแนบไฟล์ชนิดเดิมที่ปิดข้อมูลแล้ว หน้าที่มีข้อมูลถูกวาดใหม่เป็นภาพ ค่าจริงจึงหายจากไฟล์จริง ไม่ใช่แค่วาดแถบทับข้อความที่ยังดึงออกมาได้ จากนั้นตรวจไฟล์ใหม่อีกรอบก่อนแนบ ยังไม่รองรับรูปภาพ Word/Excel และ PDF สแกน ซึ่งจะแจ้งว่ายังไม่ได้ตรวจ
+SendSure กักไฟล์ PDF, Word (.docx), Excel (.xlsx) และไฟล์ข้อความ (txt, csv, md, json) ไว้ก่อนเว็บจะได้รับ แล้วแสดงตัวอย่างพร้อมแถบดำหรือกรอบทับทุกจุดที่จะปิด เลือก "ปิดข้อมูลแล้วแนบ" เพื่อแนบไฟล์ชนิดเดิมที่ปิดข้อมูลแล้ว ใน PDF หน้าที่มีข้อมูลถูกวาดใหม่เป็นภาพ ค่าจริงจึงหายจากไฟล์จริง ไม่ใช่แค่วาดแถบทับข้อความที่ยังดึงออกมาได้ ใน Word/Excel ข้อความถูกแทนที่ในไฟล์จริง รวมถึงข้อความที่ลบด้วย track changes และเซลล์ที่ซ่อน จากนั้นตรวจไฟล์ใหม่อีกรอบก่อนแนบ
+
+รูปภาพและ PDF สแกน: เปิด "อ่านข้อความในรูปภาพ (OCR)" ใน popup (ปิดอยู่ตอนติดตั้ง) เพื่ออ่านข้อความไทยและอังกฤษในรูปด้วย OCR ในเครื่อง ข้อมูลประมาณ 8 MB มากับส่วนขยาย ไม่ต้องดาวน์โหลด อ่านลายมือไม่ได้ รูปภาพที่ฝังในไฟล์ Word/Excel และไฟล์ .doc/.xls รุ่นเก่ายังไม่ถูกตรวจ ซึ่งจะแจ้งให้ทราบ
 
 บน Facebook, Instagram และ Messenger (เว็บ)
 คนอ่านโพสต์ ไม่ใช่ AI SendSure จึงปิดบางส่วน เช่น xxx-xxx-0142 หรือ s***@example.com และเตือนเฉพาะข้อมูลร้ายแรง ไม่ถามเรื่องชื่อเพื่อนที่แท็ก หรือชื่อร้าน
+
+ควบคุมได้ตามต้องการ
+หยุดชั่วคราว 10 นาทีด้วย Alt+Shift+S ปิดเป็นรายเว็บ คลิกขวาที่ข้อความที่เลือกเพื่อตรวจบนหน้าไหนก็ได้ เลือกแทนด้วยค่าปลอมที่ดูสมจริงแทนรหัส [TAG] ดูสรุปของสัปดาห์ (นับอย่างเดียว เก็บในเครื่อง) และสลับหน้าจอเป็นภาษาอังกฤษได้
 
 สำหรับทีมและองค์กร (ไม่บังคับ แผนชำระเงิน)
 เพิ่มกฎที่องค์กรเท่านั้นรู้ว่าสำคัญ เช่น ชื่อโครงการลับ รูปแบบเลขพนักงาน หรือ regex แล้วแจกให้ทุกเครื่องผ่านคอนโซลหรือ Chrome enterprise policy การใช้ส่วนขยายเองไม่ต้องมีบัญชีและไม่เสียค่าใช้จ่าย
@@ -104,18 +104,18 @@ SendSure กักไฟล์ PDF และไฟล์ข้อความ (t
 • ข้อความ ไฟล์ และข้อมูลที่ตรวจพบถูกประมวลผลในเบราว์เซอร์ของคุณเท่านั้น เราไม่ได้รับและไม่เห็นข้อมูลเหล่านี้
 • ไม่มีบัญชี ไม่มีระบบวิเคราะห์ ไม่มีโฆษณา ไม่ขายข้อมูล
 • ตารางจับคู่รหัสกับค่าจริงอยู่ในหน่วยความจำของเบราว์เซอร์และหายเมื่อปิดเบราว์เซอร์
-• การเชื่อมต่อเครือข่ายมีเพียงสองอย่าง: ดาวน์โหลดไฟล์โมเดล AI ครั้งเดียวจาก Hugging Face (ประมาณ 0.8–0.9 GB ปิดได้ใน popup) โดยไม่ส่งข้อความหรือข้อมูลของคุณ และ (เฉพาะแผน Team ที่ใส่คีย์ใบอนุญาต) การรับกฎขององค์กร ถ้าไม่มีคีย์ใบอนุญาต ส่วนขยายจะไม่ติดต่อเราเลย
+• การเชื่อมต่อเครือข่ายมีเพียงสองอย่าง: ดาวน์โหลดไฟล์โมเดล AI ครั้งเดียวจาก Hugging Face ก็ต่อเมื่อคุณเปิดโมเดล AI เอง (ประมาณ 0.8–0.9 GB) โดยไม่ส่งข้อความหรือข้อมูลของคุณ และ (เฉพาะแผน Team ที่ใส่คีย์ใบอนุญาต) การรับกฎขององค์กร ถ้าไม่มีคีย์ใบอนุญาต ส่วนขยายจะไม่ติดต่อเราเลย
 • นโยบายความเป็นส่วนตัวฉบับเต็ม: ดูลิงก์ในหน้านี้
 
 เว็บที่รองรับ
-ChatGPT, Claude, Gemini, Facebook, Instagram และ Messenger (บนเว็บในคอมพิวเตอร์ ใช้ในแอปมือถือไม่ได้ เพราะ Chrome บนมือถือไม่รองรับส่วนขยาย)
+ChatGPT, Claude, Gemini, Microsoft Copilot, Perplexity, DeepSeek, Facebook, Instagram และ Messenger (บนเว็บในคอมพิวเตอร์ ใช้ในแอปมือถือไม่ได้ เพราะ Chrome บนมือถือไม่รองรับส่วนขยาย) ทำงานบน Google Chrome และ Microsoft Edge
 
 ควรรู้
 • ไม่มีระบบตรวจจับใดแม่นยำ 100% ดูหน้าสรุปทุกครั้งก่อนยืนยัน และติ๊กออกรายการที่จับผิดได้
-• ยังอ่านข้อความในรูปภาพไม่ได้
+• OCR อ่านลายมือและรูปถ่ายที่เอียงหรือเบลอมากไม่ได้
 • ชื่อภาษาไทยที่ไม่มีคำนำหน้าอาจจับไม่ได้หากไม่มีบริบท
 • เว็บเหล่านี้เปลี่ยนหน้าตาบ่อย ปุ่ม "ทดสอบ" ใน popup ตรวจว่า SendSure ยังทำงานบนหน้าเว็บนั้นได้ โดยใช้ข้อมูลปลอมและไม่ส่งอะไรออกไป
-• ปัจจุบันหน้าจอของส่วนขยายเป็นภาษาไทย
+• หน้าจอของส่วนขยายเป็นภาษาไทย สลับเป็นภาษาอังกฤษได้ใน popup
 • SendSure ไม่เกี่ยวข้องกับ OpenAI, Anthropic, Google หรือ Meta ชื่อบริการเป็นของเจ้าของแต่ละราย
 ```
 
@@ -131,7 +131,7 @@ What it catches
 • Thai national ID numbers (13 digits, checksum verified), Thai mobile numbers, emails, bank account numbers, credit cards, passport numbers
 • Names with titles (นาย, นาง, นางสาว, ranks), Thai addresses, licence plates, hospital HN/AN numbers, LINE IDs
 • Passwords and API keys (these cannot be sent as they are)
-• An optional on-device AI model that helps with English names and patterns the rules do not know
+• An optional on-device AI model (off after install) that helps with English names and patterns the rules do not know
 
 How it works
 1. Check before sending: every time you paste, press Enter or attach a file, SendSure checks it on your device before the website gets it.
@@ -141,10 +141,15 @@ How it works
 5. Check again after sending: if a real value shows up on the page, you are warned straight away.
 
 Attachments
-SendSure holds back PDF and text files (txt, csv, md, json) before the website receives them and shows the actual PDF pages with black bars over everything it will hide. Choose "Hide and attach" to attach a file of the same type with the data removed. Pages that contain data are redrawn as images, so the real values are gone from the file itself, not just covered by a box over text that can still be copied out. The new file is then checked again before it is attached. Images, Word/Excel files and scanned PDFs are not checked yet; SendSure tells you so.
+SendSure holds back PDF, Word (.docx), Excel (.xlsx) and text files (txt, csv, md, json) before the website receives them and shows a preview with black bars or boxes over everything it will hide. Choose "Hide and attach" to attach a file of the same type with the data removed. In a PDF, pages that contain data are redrawn as images, so the real values are gone from the file itself, not just covered by a box over text that can still be copied out. In Word and Excel the text is replaced inside the file, including text deleted with tracked changes and hidden cells. The new file is then checked again before it is attached.
+
+Pictures and scanned PDFs: turn on "Read text in pictures (OCR)" in the popup (off after install) to read Thai and English text in pictures with on-device OCR. The data (about 8 MB) ships inside the extension, so nothing is downloaded. It cannot read handwriting. Pictures embedded inside Word/Excel files and old .doc / .xls files are not checked yet, and SendSure tells you so.
 
 On Facebook, Instagram and Messenger (web)
 People read your post, not an AI, so SendSure masks part of a value (xxx-xxx-0142, s***@example.com) and warns only about serious data. It does not ask about tagged friends' names or shop names.
+
+In your control
+Pause for 10 minutes with Alt+Shift+S, switch single sites off, right-click selected text to check it on any page, replace with realistic made-up values instead of [TAG]s, see a weekly summary (counts only, stored on your device), and switch the screens to English.
 
 For teams and organisations (optional, paid plans)
 Add rules only your organisation knows matter, such as secret project names, employee ID formats or regular expressions, and deliver them to every device from the console or by Chrome enterprise policy. Using the extension on your own needs no account and costs nothing.
@@ -153,18 +158,18 @@ Privacy
 • The text, files and detected data are processed in your browser only. We never receive or see them.
 • No account, no analytics, no ads, no selling of data.
 • The placeholder-to-value table lives in browser memory and is cleared when the browser closes.
-• Only two kinds of network connection: a one-time download of the AI model files from Hugging Face (about 0.8–0.9 GB, can be turned off in the popup), which carries none of your text or data; and, only on a Team plan with a licence key, fetching your organisation's rules. Without a licence key the extension never contacts us.
+• Only two kinds of network connection: a one-time download of the AI model files from Hugging Face, only if you turn the AI model on yourself (about 0.8–0.9 GB), which carries none of your text or data; and, only on a Team plan with a licence key, fetching your organisation's rules. Without a licence key the extension never contacts us.
 • Full privacy policy: see the link on this page.
 
 Supported sites
-ChatGPT, Claude, Gemini, Facebook, Instagram and Messenger (desktop web only; Chrome on phones does not support extensions).
+ChatGPT, Claude, Gemini, Microsoft Copilot, Perplexity, DeepSeek, Facebook, Instagram and Messenger (desktop web only; Chrome on phones does not support extensions). Works in Google Chrome and Microsoft Edge.
 
 Good to know
 • No detection is 100% accurate. Always read the summary before you confirm, and untick anything it got wrong.
-• It cannot read text inside images yet.
+• OCR cannot read handwriting or very tilted or blurred photos.
 • Thai names without a title can be missed when there is no context.
 • These websites change often. The popup's "Test" button checks that SendSure still works on the page you are on, using made-up data and sending nothing.
-• The extension's own screens are in Thai for now.
+• The extension's screens are in Thai by default; switch to English in the popup.
 • SendSure is not affiliated with OpenAI, Anthropic, Google or Meta. Product names belong to their owners.
 ```
 
@@ -184,9 +189,11 @@ Thai (if the dashboard asks per locale):
 
 ## 4. Permission justifications ("Privacy practices" tab)
 
-Manifest as built (`.output/chrome-mv3/manifest.json`): `permissions: ["storage", "offscreen", "alarms"]`, twelve `host_permissions`,
-one content script (same nine site patterns, `document_idle`), CSP `script-src 'self' 'wasm-unsafe-eval'; object-src 'self'`,
-`storage.managed_schema`.
+Manifest as built (`.output/chrome-mv3/manifest.json`, 0.2.0): `permissions: ["storage", "offscreen", "alarms", "contextMenus"]`, sixteen `host_permissions`,
+one content script (the same thirteen site patterns, `document_idle`), CSP `script-src 'self' 'wasm-unsafe-eval'; object-src 'self'`,
+`storage.managed_schema`, one keyboard command (`toggle-protection`, Alt+Shift+S, no permission needed), cross-origin isolation for the extension's own pages
+(`cross_origin_embedder_policy` / `cross_origin_opener_policy`, so the on-device model can use several threads; it does not affect websites or the content script).
+The Edge build has the identical manifest.
 
 ### Permissions
 
@@ -194,7 +201,10 @@ one content script (same nine site patterns, `document_idle`), CSP `script-src '
 > Stores the user's settings, the organisation rules and Team licence (`chrome.storage.local`), a local list of the last 500 "what was hidden" counters (types and counts, no content), and the placeholder-to-value table in `chrome.storage.session`, which Chrome clears when the browser closes. It also reads rules and the licence that an administrator pushes by Chrome enterprise policy (`chrome.storage.managed`). Nothing in storage is sent to us.
 
 **`offscreen`** (reason `WORKERS`)
-> The service worker cannot run the on-device detection model (ONNX Runtime, WebAssembly/WebGPU, needs Workers) or read and render PDF attachments (pdf.js and canvas need a DOM). An offscreen document does both, so that the user's text and files are processed inside the browser and never sent to a server. It is created only when needed and closed when the AI model is turned off.
+> The service worker cannot run the on-device detection model (ONNX Runtime, WebAssembly/WebGPU, needs Workers) or read and render PDF attachments and run the optional on-device OCR (pdf.js, canvas and WebAssembly workers need a DOM). An offscreen document does these, so that the user's text and files are processed inside the browser and never sent to a server. It is created only when needed and closed when the AI model is turned off.
+
+**`contextMenus`** (new in 0.2.0)
+> Adds one item, "Check selected text with SendSure", to the right-click menu when text is selected. Choosing it opens a small SendSure window that shows what SendSure would find in that text and lets the user copy a redacted version. The text is passed to the window through `chrome.storage.session` under a random key, read once and removed; it is never put in a URL and never leaves the device. This permission shows no warning at install.
 
 **`alarms`**
 > One repeating alarm (every 6 hours) used only by Team plans: when the user or their administrator has set a licence key, it refreshes the organisation's rules. Without a licence key it does nothing and the extension makes no network call.
@@ -208,6 +218,9 @@ The content script on these sites is what does the product's single purpose: it 
 | `https://chatgpt.com/*`, `https://chat.openai.com/*` | Supported AI chat site (ChatGPT). Reads the message box, pasted text and attachments to check them before they are sent, and reads displayed messages to show real values for placeholders and to warn if a real value was sent. |
 | `https://claude.ai/*` | Same, for Claude. |
 | `https://gemini.google.com/*` | Same, for Gemini. |
+| `https://copilot.microsoft.com/*` | Same, for Microsoft Copilot (new in 0.2.0). |
+| `https://www.perplexity.ai/*`, `https://perplexity.ai/*` | Same, for Perplexity (new in 0.2.0). |
+| `https://chat.deepseek.com/*` | Same, for DeepSeek (new in 0.2.0). |
 | `https://www.facebook.com/*`, `https://web.facebook.com/*`, `https://m.facebook.com/*` | Supported social site, "social mode": checks what the user is about to post, comment or send, and masks part of serious data (ID numbers, phone numbers, addresses, card numbers) before posting. |
 | `https://www.instagram.com/*` | Same, for Instagram posts, comments and messages. |
 | `https://www.messenger.com/*` | Same, for Messenger. |
@@ -289,7 +302,7 @@ stays consistent with it. The recommendation above follows Chrome's definition o
 
 ## 7. Screenshots (1280×800, `docs/store/screenshots/`)
 
-Five 24-bit PNGs without alpha, exactly 1280×800. They are the real extension (the e2e build, which is the production build with an open
+Eight 24-bit PNGs without alpha, exactly 1280×800, in two sets: Thai interface (`docs/store/screenshots/`) and English interface (`docs/store/screenshots/en/`, for the English listing). The store shows at most five: use 01 to 05; 06 to 08 are alternates. They are the real extension (the e2e build, which is the production build with an open
 shadow root so the browser test driver can reach it), running on two **generic mock pages** in `docs/store/mock-pages/`. The pages carry
 no site logos or branding and say "หน้าตัวอย่างสำหรับภาพหน้าจอ" ("demo page for screenshots") in the corner.
 They only answer on the real hostnames because the extension's content script matches those hosts; nothing was loaded from the real sites.
@@ -300,14 +313,17 @@ They only answer on the real hostnames because the extension's content script ma
 | 2 | `02-placeholders.png` | The chat after confirming: the AI answered using only placeholders; pointing at `[PERSON_1]` shows the real name in SendSure's own box, with a copy button. | AI เห็นแค่รหัส คุณดูค่าจริงได้บนจอตัวเอง | The AI only sees placeholders. You see the real values on your own screen |
 | 3 | `03-pdf.png` | A PDF attachment held back before the page gets it: six items, the real page with black bars, "Hide 6 items and attach". | ปิดข้อมูลใน PDF ก่อนแนบ ค่าจริงหายจากไฟล์ | Hide data in PDFs before attaching. The real values leave the file |
 | 4 | `04-social.png` | Social mode: a post with a phone number and email; masked as `xxx-xxx-0142` and `s***@example.com`. | ปิดบางส่วนก่อนโพสต์บนโซเชียล | Mask part of it before you post on social media |
-| 5 | `05-popup.png` | The popup, top and scrolled: counters, "AI ready · CPU", the self-test button, the data types, the toggles. | ตั้งค่าได้ละเอียด และไม่ต้องมีบัญชี | Fully adjustable, and no account needed |
+| 5 | `05-popup.png` | The popup, top and scrolled: counters, the pause and per-site controls, "this week", "AI ready · CPU", the self-test button, the data types, the toggles. | ควบคุมได้เอง หยุดได้ และไม่ต้องมีบัญชี | In your control: pause any time, no account needed |
+| 6 | `06-word.png` | A Word file held back: a text preview with a chip over every finding, and where each one is (paragraph, header). Alternate. | ตรวจไฟล์ Word และ Excel ด้วย | Word and Excel files are checked too |
+| 7 | `07-ocr.png` | A picture read by on-device OCR, with black boxes over the findings. Alternate. | อ่านข้อความในรูปภาพในเครื่อง (ตัวเลือก) | Reads text in pictures on your device (optional) |
+| 8 | `08-welcome.png` | The first-run welcome page: the real review window on a made-up message, in a pretend chat. Alternate. | ลองก่อนใช้จริง ด้วยข้อมูลปลอม | Try it first, with made-up data |
 
 **All data in the images is fabricated.** The only personal-looking values are: the name นายสมชาย ใจดี, the Thai ID `1-1037-02071-81-1`
 (passes the checksum, belongs to no one; the same fixture as `tests/fixtures/make-pdfs.mjs`), the phone `081-555-0142` (a 555-style number),
 the email `somchai.j@example.com` (reserved example domain), and the fixture PDF `tests/fixtures/patient-th.pdf`. The popup's counter ("4 items") comes from
 the same runs. Nothing is taken from a real account, site or person.
 
-Regenerate (needs `npm run eval:ml` once so the model is cached; needs a build that includes PR #4):
+Regenerate (needs `npm run eval:ml` once so the model is cached; needs a build that includes the CPU fix, which this branch does):
 
 ```bash
 npx wxt build --mode e2e
@@ -316,7 +332,7 @@ STORE_ML=0 node scripts/store-screenshots.mjs   # same, with the AI model off (n
 EXT_DIR=/path/to/chrome-mv3-e2e node scripts/store-screenshots.mjs   # screenshot another build
 ```
 
-Order in the dashboard: 1, 2, 3, 4, 5 (the first is the one shown most prominently).
+Order in the dashboard: 1, 2, 3, 4, 5 (the first is the one shown most prominently). English set: `STORE_LANG=en node scripts/store-screenshots.mjs`.
 
 ---
 

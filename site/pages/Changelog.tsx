@@ -1,10 +1,46 @@
 import { useT } from '../i18n';
 import { Page } from '../ui';
 
-/** Newest first, by date (from git history); the extension is still at v0.1.0 (package.json). */
+/** Newest first, by date (from git history). The extension is at v0.2.0 in package.json; the release is not published yet. */
 export default function Changelog() {
   const t = useT();
   const releases: Array<{ version: string; date: string; dateTh: string; groups: Array<[string, string[]]> }> = [
+    {
+      version: t('0.2.0 (ยังไม่ออก)', '0.2.0 (not released yet)'),
+      date: '',
+      dateTh: '',
+      groups: [
+        [
+          t('แก้ไข', 'Fixed'),
+          [
+            t('“AI ตรวจไม่ทัน” บนข้อความยาว: โมเดลทำงานหลายเธรด (เร็วขึ้นประมาณ 2.7 เท่า) ตรวจล่วงหน้าตอนหยุดพิมพ์ จึงตอบทันทีเมื่อกด Enter ประมาณเวลารอตามความยาวข้อความ และยกเลิกงานที่ไม่มีใครรอแล้ว', '“AI check did not finish” on long text: the model now runs on several threads (about 2.7× faster), checks while you pause typing so Enter answers at once, waits as long as the text needs, and cancels work nobody waits for'),
+            t('โมเดล AI ทำงานบน CPU ที่ไม่มี GPU ได้ (build ONNX Runtime ที่ถูกต้อง)', 'The AI model runs on a CPU without a GPU (the right ONNX Runtime build)'),
+            t('ไฟล์แรกที่แนบอ่านไม่ได้เมื่อหน้า offscreen ต้องถูกสร้างตอนนั้น', 'The first attachment could fail to read when the offscreen page had to be created on demand'),
+          ],
+        ],
+        [
+          t('ใหม่', 'New'),
+          [
+            t('ไฟล์ Word (.docx) และ Excel (.xlsx): ตรวจ แสดงตัวอย่าง และแนบไฟล์ชนิดเดิมที่ปิดข้อมูลแล้ว', 'Word (.docx) and Excel (.xlsx) files: check, preview, and attach a redacted file of the same type'),
+            t('OCR ภาษาไทย+อังกฤษในเครื่องสำหรับรูปภาพและ PDF สแกน (ปิดอยู่ตอนติดตั้ง)', 'On-device Thai + English OCR for pictures and scanned PDFs (off by default)'),
+            t('ตัวเลือกแทนด้วยค่าปลอมที่ดูสมจริง แทนรหัส [PERSON_1]', 'Option to replace with realistic made-up values instead of [PERSON_1] tags'),
+            t('หยุด 10 นาที ปิดรายเว็บ และปุ่มลัด Alt+Shift+S พร้อมแถบบอกสถานะตลอดเวลาที่ไม่ได้ปกป้อง', 'Pause 10 minutes, switch single sites off, and an Alt+Shift+S shortcut, with a bar that shows whenever protection is off'),
+            t('คลิกขวา “ตรวจข้อความที่เลือกด้วย SendSure” บนหน้าไหนก็ได้', 'Right-click “Check selected text with SendSure” on any page'),
+            t('หน้าต้อนรับพร้อมสนามทดลองข้อมูลปลอมตอนติดตั้งครั้งแรก', 'A welcome page with a made-up-data playground on first install'),
+            t('ตัวเลือกภาษาอังกฤษสำหรับ popup หน้าต่างรีวิว และการตั้งค่า (ภาษาไทยยังเป็นค่าเริ่มต้น)', 'English option for the popup, review window and settings (Thai stays the default)'),
+            t('สรุปของสัปดาห์นี้ใน popup ตามประเภทและเว็บ (นับอย่างเดียว เก็บในเครื่อง)', '“This week” summary in the popup by type and site (counts only, stored locally)'),
+            t('เว็บ AI เพิ่ม: Microsoft Copilot, Perplexity, DeepSeek (ทดสอบบนหน้าจำลองเท่านั้น) และบิลด์สำหรับ Microsoft Edge', 'More AI sites: Microsoft Copilot, Perplexity, DeepSeek (mock-page tested only) and a Microsoft Edge build'),
+          ],
+        ],
+        [
+          t('เปลี่ยนแปลง', 'Changed'),
+          [
+            t('โมเดล AI ปิดอยู่สำหรับผู้ติดตั้งใหม่ (ดาวน์โหลดประมาณ 0.9 GB) popup เสนอให้เปิดครั้งเดียว ผู้ใช้เดิมคงค่าเดิม', 'The AI model is off for new installs (a ~0.9 GB download); the popup offers it once. Existing users keep their setting'),
+            t('สิทธิ์ใหม่: contextMenus สำหรับเมนูคลิกขวา (ไม่มีคำเตือนตอนติดตั้ง)', 'New permission: contextMenus for the right-click item (no install warning)'),
+          ],
+        ],
+      ],
+    },
     {
       version: t('ยังไม่ออก', 'Unreleased'),
       date: '',

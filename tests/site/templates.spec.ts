@@ -52,7 +52,8 @@ test('the monthly report downloads as a PDF in the chosen language, from stats o
 
 test('the supported-sites page lists every site with an honest status, in both languages', async ({ page }) => {
   await page.goto(`${h.url}/sites/`);
-  await expect(page.locator('tbody tr')).toHaveCount(6);
+  await expect(page.locator('tbody tr')).toHaveCount(9); // six originally, plus Copilot, Perplexity and DeepSeek in 0.2.0
+  await expect(page.locator('#copilot').getByText('Tested on a mock page').or(page.locator('#copilot').getByText('ผ่านการทดสอบบนหน้าจำลอง'))).toBeVisible(); // new sites are never listed as live-checked
   await expect(page.locator('#chatgpt').getByText('ผ่านการทดสอบบนหน้าจำลอง')).toBeVisible();
   await expect(page.locator('#chatgpt').getByText('ยังไม่ได้ตรวจ')).toBeVisible();
   await page.goto(`${h.url}/en/sites/`);

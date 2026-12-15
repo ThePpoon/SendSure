@@ -95,7 +95,7 @@ export default function PrivacyPolicy() {
               <td>{t('หน่วยความจำของเบราว์เซอร์ (chrome.storage.session) หายเมื่อปิดเบราว์เซอร์', 'Browser memory (chrome.storage.session), cleared when the browser closes')}</td>
             </tr>
             <tr>
-              <td>{t('การตั้งค่า และกฎขององค์กรที่คุณหรือผู้ดูแลกำหนด', 'Settings, and organisation rules set by you or your admin')}</td>
+              <td>{t('การตั้งค่า (รวมถึงการหยุดชั่วคราวและการปิดรายเว็บ) และกฎขององค์กรที่คุณหรือผู้ดูแลกำหนด', 'Settings (including pauses and per-site switches), and organisation rules set by you or your admin')}</td>
               <td>{t('chrome.storage.local จนกว่าคุณจะลบหรือถอนการติดตั้ง', 'chrome.storage.local, until you delete them or uninstall')}</td>
             </tr>
             <tr>
@@ -110,6 +110,28 @@ export default function PrivacyPolicy() {
           </tbody>
         </table>
         <p>{t('ข้อมูลเหล่านี้ไม่ถูกส่งมาที่เรา', 'None of this is sent to us.')}</p>
+        <h3>{t('สิ่งอื่นที่ส่วนขยายทำในเครื่องของคุณ', 'Other things the extension does on your device')}</h3>
+        <ul>
+          <li>
+            {t(
+              'ไฟล์ Word, Excel, PDF และรูปภาพที่คุณแนบ (รวมถึงข้อความในรูปที่อ่านด้วย OCR ถ้าคุณเปิดไว้) ถูกอ่านและตรวจในเบราว์เซอร์ OCR และโมเดลภาษาของมัน (ประมาณ 8 MB) มากับส่วนขยาย ไม่มีการดาวน์โหลดและไม่ส่งรูปไปที่ใด',
+              'Word, Excel, PDF and picture files you attach (and the text in pictures read by OCR, if you turned it on) are read and checked in the browser. The OCR engine and its language data (about 8 MB) ship inside the extension: nothing is downloaded and no picture is sent anywhere.',
+            )}
+          </li>
+          <li>
+            {t(
+              'เมนูคลิกขวา “ตรวจข้อความที่เลือก” ส่งข้อความที่คุณเลือกไปยังหน้าต่างของ SendSure ผ่านหน่วยความจำของเบราว์เซอร์ (chrome.storage.session) ใช้ครั้งเดียวแล้วลบ ไม่ผ่าน URL และไม่ออกจากเครื่อง',
+              'The right-click “Check selected text” item hands the text you selected to a SendSure window through browser memory (chrome.storage.session), read once and removed. It is not put in a web address and it does not leave your device.',
+            )}
+          </li>
+          <li>
+            {t(
+              'โมเดล AI ปิดอยู่หลังติดตั้ง ป๊อปอัปเสนอให้เปิดครั้งเดียว และจะดาวน์โหลดไฟล์โมเดลก็ต่อเมื่อคุณเปิดเท่านั้น',
+              'The AI model is off after install. The popup offers it once, and the model files are downloaded only if you turn it on.',
+            )}
+          </li>
+          <li>{t('หน้าต้อนรับและ “สรุปสัปดาห์นี้” อยู่ในเครื่องทั้งหมด สรุปคำนวณจากสถิติที่เป็นตัวนับในเครื่อง', 'The welcome page and the “this week” summary are fully local; the summary is worked out from the local counters.')}</li>
+        </ul>
         <h3>{t('การเชื่อมต่อเครือข่าย', 'Network connections')}</h3>
         <p>
           {t(

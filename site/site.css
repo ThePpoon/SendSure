@@ -705,3 +705,6 @@ main:focus { outline: none; }
 .prose-article p, .prose-article li { max-width: 68ch; }
 .empty-state { border: 1px dashed var(--edge); border-radius: 14px; padding: 24px; margin: 16px 0; background: var(--soft); }
 .empty-state p { max-width: 60ch; }
+
+/* "more you can do" */
+.more-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 28px 44px; margin-top: 28px; }

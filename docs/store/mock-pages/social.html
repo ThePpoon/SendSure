@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Demo feed</title>
+    <!-- Store screenshots only. A generic social feed with a contenteditable role="textbox" composer and a
+         Post button, which is all SendSure's social mode needs. Not a copy of any real site. All data is fabricated. -->
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; font: 16px/1.55 'Noto Sans Thai', 'Inter', system-ui, sans-serif; color: #1d2330; background: #eef1f5; }
+      nav { height: 56px; background: #fff; border-bottom: 1px solid #e0e4ea; display: flex; align-items: center; padding: 0 28px; gap: 18px; font-weight: 600; }
+      nav .logo { width: 30px; height: 30px; border-radius: 8px; background: #5b7cfa; }
+      nav span.demo { margin-left: auto; font-size: 12.5px; font-weight: 400; color: #8a93a4; border: 1px solid #e0e4ea; border-radius: 999px; padding: 3px 10px; }
+      .col { max-width: 640px; margin: 28px auto; display: flex; flex-direction: column; gap: 18px; }
+      .card { background: #fff; border: 1px solid #e0e4ea; border-radius: 14px; padding: 18px 20px; }
+      .who { display: flex; gap: 12px; align-items: center; margin-bottom: 10px; }
+      .av { width: 40px; height: 40px; border-radius: 50%; background: #c9d4f7; }
+      .who b { display: block; font-size: 15px; } .who small { color: #8a93a4; font-size: 12.5px; }
+      .composer .box { border: 1px solid #d5dae3; border-radius: 12px; padding: 12px 14px; min-height: 96px; outline: none; white-space: pre-wrap; }
+      .composer .box:empty::before { content: 'คุณกำลังคิดอะไรอยู่…'; color: #9aa3b4; }
+      .row { display: flex; justify-content: flex-end; margin-top: 12px; }
+      button.post { border: 0; background: #5b7cfa; color: #fff; border-radius: 10px; padding: 9px 26px; font: inherit; font-weight: 600; cursor: pointer; }
+      .posted { white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <nav><div class="logo"></div>เพจตัวอย่าง<span class="demo">หน้าตัวอย่างสำหรับภาพหน้าจอ</span></nav>
+    <div class="col">
+      <div class="card composer">
+        <div class="who"><div class="av"></div><div><b>ผู้ใช้ตัวอย่าง</b><small>สาธารณะ</small></div></div>
+        <div class="box" contenteditable="true" role="textbox" aria-label="สร้างโพสต์" id="box"></div>
+        <div class="row"><button class="post" id="post">โพสต์</button></div>
+      </div>
+      <div id="feed">
+        <div class="card"><div class="who"><div class="av" style="background:#f2d3c2"></div><div><b>ร้านกาแฟมุมถนน</b><small>เมื่อวาน</small></div></div><div class="posted">เมนูใหม่สัปดาห์นี้ ชาไทยเย็นใส่วิปครีม เปิด 8 โมงถึงบ่ายสาม ☕</div></div>
+      </div>
+    </div>
+    <script>
+      window.__sent = [];
+      const box = document.getElementById('box'), feed = document.getElementById('feed');
+      function post() {
+        const t = box.innerText.trim();
+        if (!t) return;
+        window.__sent.push(t);
+        const c = document.createElement('div');
+        c.className = 'card';
+        c.innerHTML = '<div class="who"><div class="av"></div><div><b>ผู้ใช้ตัวอย่าง</b><small>เมื่อสักครู่</small></div></div><div class="posted"></div>';
+        c.querySelector('.posted').textContent = t;
+        feed.prepend(c);
+        box.innerHTML = '';
+      }
+      document.getElementById('post').addEventListener('click', post);
+      box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); post(); } });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Demo chat</title>
+    <!-- Store screenshots only. A generic chat page with the DOM hooks SendSure matches on (a contenteditable
+         #prompt-textarea, data-testid="send-button", data-message-author-role). Not a copy of any real site.
+         Every name, number and address in the screenshots is fabricated. -->
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; height: 100vh; display: flex; font: 16px/1.55 'Noto Sans Thai', 'Inter', system-ui, sans-serif; color: #1d2330; background: #f6f7f9; }
+      aside { width: 250px; background: #fff; border-right: 1px solid #e4e7ec; padding: 20px 14px; display: flex; flex-direction: column; gap: 4px; }
+      aside h2 { font-size: 13px; letter-spacing: .04em; color: #7a8394; margin: 14px 8px 6px; font-weight: 600; }
+      aside .item { padding: 9px 12px; border-radius: 8px; font-size: 14.5px; color: #3b4456; }
+      aside .item.on { background: #eef1f6; font-weight: 600; color: #1d2330; }
+      aside .new { padding: 10px 12px; border: 1px solid #d5dae3; border-radius: 10px; font-size: 14.5px; font-weight: 600; text-align: center; margin-bottom: 8px; }
+      main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+      header { padding: 16px 28px; background: #fff; border-bottom: 1px solid #e4e7ec; display: flex; align-items: center; justify-content: space-between; }
+      header b { font-size: 16px; }
+      header span { font-size: 12.5px; color: #8a93a4; border: 1px solid #e0e4ea; border-radius: 999px; padding: 3px 10px; }
+      #scroll { flex: 1; overflow: auto; padding: 28px 0; }
+      #thread { max-width: 760px; margin: 0 auto; padding: 0 24px; display: flex; flex-direction: column; gap: 18px; }
+      #thread > div { max-width: 86%; padding: 12px 16px; border-radius: 16px; white-space: pre-wrap; }
+      [data-message-author-role='user'] { align-self: flex-end; background: #dfe9ff; border-bottom-right-radius: 4px; }
+      [data-message-author-role='assistant'] { align-self: flex-start; background: #fff; border: 1px solid #e4e7ec; border-bottom-left-radius: 4px; }
+      footer { padding: 16px 24px 26px; }
+      .composer { max-width: 760px; margin: 0 auto; background: #fff; border: 1px solid #cdd3de; border-radius: 18px; padding: 12px 14px; display: flex; gap: 12px; align-items: flex-end; box-shadow: 0 2px 10px rgba(20,30,60,.06); }
+      #prompt-textarea { flex: 1; min-height: 52px; max-height: 180px; overflow: auto; outline: none; white-space: pre-wrap; padding: 4px 4px; }
+      #prompt-textarea:empty::before { content: 'พิมพ์ข้อความ…'; color: #9aa3b4; }
+      #send { border: 0; background: #1d2330; color: #fff; border-radius: 12px; padding: 10px 18px; font: inherit; font-weight: 600; cursor: pointer; }
+      #attach-row { max-width: 760px; margin: 8px auto 0; display: flex; gap: 10px; align-items: center; font-size: 13.5px; color: #6b7487; }
+      #attach-row label { border: 1px solid #d5dae3; border-radius: 8px; padding: 4px 10px; background: #fff; cursor: pointer; }
+      #attach { display: none; }
+      #dropzone { display: none; }
+    </style>
+  </head>
+  <body>
+    <aside>
+      <div class="new">+ แชทใหม่</div>
+      <h2>วันนี้</h2>
+      <div class="item on">ร่างอีเมลติดต่อกลับ</div>
+      <div class="item">สรุปรายงานไตรมาส 3</div>
+      <h2>สัปดาห์นี้</h2>
+      <div class="item">แปลสัญญาเช่า</div>
+      <div class="item">วางแผนเที่ยวเชียงใหม่</div>
+      <div class="item">ตรวจโค้ด Python</div>
+    </aside>
+    <main>
+      <header><b>ผู้ช่วย AI</b><span>หน้าตัวอย่างสำหรับภาพหน้าจอ</span></header>
+      <div id="scroll"><div id="thread"></div></div>
+      <footer>
+        <div class="composer">
+          <div id="prompt-textarea" contenteditable="true"></div>
+          <button data-testid="send-button" id="send">ส่ง</button>
+        </div>
+        <div id="attach-row"><label for="attach">📎 แนบไฟล์</label><input type="file" id="attach" multiple /><span>PDF และไฟล์ข้อความ</span></div>
+        <div id="dropzone"></div>
+      </footer>
+    </main>
+    <script>
+      window.__sent = [];
+      window.__attached = [];
+      window.__files = [];
+      const attach = document.getElementById('attach');
+      attach.addEventListener('change', () => { for (const f of attach.files) { window.__attached.push('pick:' + f.name); window.__files.push(f); } });
+      const composer = document.getElementById('prompt-textarea');
+      const thread = document.getElementById('thread');
+      const add = (role, text) => {
+        const d = document.createElement('div');
+        d.dataset.messageAuthorRole = role;
+        d.textContent = text;
+        thread.appendChild(d);
+        document.getElementById('scroll').scrollTop = 1e6;
+      };
+      if (new URLSearchParams(location.search).has('seed')) {
+        add('user', 'ช่วยร่างอีเมลสั้นๆ ขอเลื่อนนัดประชุมวันพฤหัสไปเป็นวันศุกร์ให้หน่อย');
+        add('assistant', 'ได้เลย นี่คือร่างอีเมล:\n\nเรียนทีมงานทุกท่าน\nขออนุญาตเลื่อนการประชุมวันพฤหัสบดีไปเป็นวันศุกร์ เวลาเดิม หากไม่สะดวกกรุณาแจ้งกลับ\n\nขอบคุณครับ');
+      }
+      // The fake "model" answers using the placeholders it received (so the screenshots show the real flow).
+      function reply(text) {
+        const tok = (re) => (text.match(re) || [])[0];
+        const person = tok(/\[PERSON_\d+\]/), phone = tok(/\[PHONE_\d+\]/), id = tok(/\[THAI_ID_\d+\]/), mail = tok(/\[EMAIL_\d+\]/);
+        if (!person && !phone && !id && !mail) return 'รับทราบ มีอะไรให้ช่วยต่อไหม';
+        const lines = ['ร่างข้อความติดต่อกลับ:', ''];
+        lines.push(`เรียน ${person || 'ผู้ป่วย'}`);
+        lines.push('');
+        lines.push('ผลการตรวจพร้อมแล้ว ขอให้ติดต่อกลับเพื่อนัดหมายแพทย์' + (phone ? ` ที่เบอร์ ${phone}` : '') + (mail ? ` หรืออีเมล ${mail}` : '') + (id ? ` โดยแจ้งเลขประจำตัว ${id}` : '') + ' ภายในสัปดาห์นี้');
+        lines.push('');
+        lines.push('ขอแสดงความนับถือ');
+        return lines.join('\n');
+      }
+      function send() {
+        const text = composer.innerText.trim();
+        if (!text) return;
+        window.__sent.push(text);
+        composer.innerHTML = '';
+        add('user', text);
+        setTimeout(() => add('assistant', reply(text)), 60);
+      }
+      document.getElementById('send').addEventListener('click', send);
+      composer.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+    </script>
+  </body>
+</html>

@@ -2,7 +2,7 @@ import { initPerfDebug, perf, perfEntries } from '../src/perf';
 import { uninstallUrl } from '../src/uninstall';
 import { isAllowedModelHost, loadSettings, migrateOnUpdate, onSettingsChanged, saveSettings } from '../src/storage/settings';
 import { isPausedEverywhere, togglePatch } from '../src/storage/pause';
-import { tr } from '../src/i18n';
+import { setLang, tr } from '../src/i18n';
 import { onTeamChanged, syncTeam, uploadStats } from '../src/team/store';
 import type { BgRequest, MlScanResponse, ModelStatus, OffscreenRequest, PdfRedactResponse, PdfRenderResponse, PdfSnapResponse, PdfTextResponse } from '../src/messaging/protocol';
 
@@ -62,6 +62,23 @@ async function toOffscreen<T>(msg: OffscreenRequest): Promise<T> {
 }
 
 const RESUME_ALARM = 'sendsure-resume';
+const MENU_CHECK = 'sendsure-check-selection';
+const CHECK_MAX_CHARS = 200_000;
+
+/**
+ * Opens the "check this text" window for text the user selected. The text is handed over through
+ * chrome.storage.session under a random key (never in a URL or the window's history), read once by the window, and
+ * removed even if the window never opens.
+ */
+async function openCheckWindow(text: string): Promise<void> {
+  if (!text.trim()) return;
+  const key = `check:${crypto.randomUUID()}`;
+  await chrome.storage.session.set({ [key]: text.slice(0, CHECK_MAX_CHARS) });
+  setTimeout(() => void chrome.storage.session.remove(key), 5 * 60_000);
+  await chrome.windows.create({ url: chrome.runtime.getURL(`check.html#${encodeURIComponent(key)}`), type: 'popup', width: 580, height: 760 });
+}
+
+const menuTitle = () => tr('ตรวจข้อความที่เลือกด้วย SendSure', 'Check selected text with SendSure');
 
 /**
  * The toolbar badge: "II" on amber while protection is paused or switched off (so it is never a surprise),
@@ -136,7 +153,22 @@ export default defineBackground(() => {
   chrome.commands.onCommand.addListener((cmd) => {
     if (cmd === 'toggle-protection') void loadSettings().then((s) => saveSettings(togglePatch(s, Date.now())));
   });
-  onSettingsChanged(() => updateBadge());
+  // Right-click on selected text, on any page: see what SendSure would find and copy a redacted version.
+  chrome.runtime.onInstalled.addListener(() => {
+    chrome.contextMenus.removeAll(() => chrome.contextMenus.create({ id: MENU_CHECK, title: menuTitle(), contexts: ['selection'] }));
+  });
+  chrome.contextMenus.onClicked.addListener((info) => {
+    if (info.menuItemId === MENU_CHECK && info.selectionText) void openCheckWindow(info.selectionText);
+  });
+  void loadSettings().then((s) => {
+    setLang(s.lang);
+    chrome.contextMenus.update(MENU_CHECK, { title: menuTitle() }, () => void chrome.runtime.lastError);
+  });
+  onSettingsChanged((s) => {
+    setLang(s.lang);
+    chrome.contextMenus.update(MENU_CHECK, { title: menuTitle() }, () => void chrome.runtime.lastError);
+    updateBadge();
+  });
   updateBadge();
   // A licence pasted, removed or pushed by policy: sync now. (Changes the sync itself makes are skipped.)
   let lastLicence = '';
@@ -232,6 +264,13 @@ export default defineBackground(() => {
 
       case 'PDF_CLOSE':
         void hasOffscreen().then((open) => open && chrome.runtime.sendMessage({ target: 'offscreen', type: 'PDF_CLOSE', docId: msg.docId }).catch(() => {}));
+        return false;
+
+      case 'CHECK_SELECTION':
+        // Only from the extension's own pages: the right-click menu is the way in from a web page (a content script's
+        // sender URL is the web page's).
+        if (!_sender.url?.startsWith(chrome.runtime.getURL(''))) return false;
+        void openCheckWindow(msg.text);
         return false;
 
       case 'PERF_DUMP':

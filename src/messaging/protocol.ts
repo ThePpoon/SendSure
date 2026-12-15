@@ -18,6 +18,8 @@ export type BgRequest =
   | { type: 'ML_SCAN'; text: string; threshold: number; scanId?: number }
   /** The caller stopped waiting: the offscreen page stops after the current chunk. */
   | { type: 'ML_CANCEL'; scanId: number }
+  /** Open the "check this text" window for text selected on a page (right-click menu). From extension pages only. */
+  | { type: 'CHECK_SELECTION'; text: string }
   /** Number-only timing entries of the background and the offscreen page (src/perf.ts). Never any content. */
   | { type: 'PERF_DUMP' }
   | { type: 'MODEL_STATUS' }

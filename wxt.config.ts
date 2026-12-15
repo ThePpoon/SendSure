@@ -12,7 +12,8 @@ export default defineConfig({
     description:
       'ปิดบังข้อมูลส่วนตัว (ไทย/อังกฤษ) ก่อนส่งเข้า ChatGPT, Claude, Gemini และก่อนโพสต์บน Facebook, Instagram — ทำงานในเครื่องทั้งหมด',
     // alarms: the Team plan's periodic rule sync (src/team). No permission warning.
-    permissions: ['storage', 'offscreen', 'alarms'],
+    // contextMenus: the right-click "check selected text" item. No install warning.
+    permissions: ['storage', 'offscreen', 'alarms', 'contextMenus'],
     host_permissions: [
       'https://chatgpt.com/*',
       'https://chat.openai.com/*',

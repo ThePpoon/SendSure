@@ -902,3 +902,69 @@ test('settings: the replacement style is explained, and tags are the default', a
   await expect(popup.locator('.opts')).toContainText('ค่าปลอมที่หน้าตาเหมือนจริง');
   await expect(popup.locator('.opts')).toContainText('ไฟล์ยังใช้ [TAG]');
 });
+
+test('right-click "check selected text": a window shows what would be found, with a redacted copy; the text is never put in a URL and is read once', async ({ context, page }) => {
+  void page;
+  const sw = context.serviceWorkers()[0]!;
+  const extId = new URL(sw.url()).host;
+  expect(((await sw.evaluate(() => chrome.runtime.getManifest())) as { permissions: string[] }).permissions).toContain('contextMenus');
+
+  const popup = await context.newPage();
+  await popup.goto(`chrome-extension://${extId}/popup.html`);
+  const opened = context.waitForEvent('page');
+  await popup.evaluate((t) => chrome.runtime.sendMessage({ type: 'CHECK_SELECTION', text: t }), `ผู้ป่วย ${NAME} เลขบัตร ${THAI_ID} โทร ${PHONE} อีเมล somchai.j@example.com`);
+  const check = await opened;
+  await check.waitForURL(/check\.html/);
+  await check.waitForLoadState();
+  expect(check.url()).not.toMatch(/สมชาย|1037|5678|%E0%B8/); // nothing of the text in the address
+  expect(check.url()).toMatch(/check\.html#check%3A/);
+
+  await expect(check.locator('h1')).toHaveText('พบข้อมูลส่วนตัว 4 รายการ');
+  await expect(check.locator('.found li')).toHaveCount(4);
+  await expect(check.locator('.found li', { hasText: 'เลขบัตรประชาชน' })).toContainText(THAI_ID);
+  const result = check.locator('#result');
+  await expect(result).toHaveValue(/\[THAI_ID_1\]/);
+  expect(await result.inputValue()).not.toMatch(/สมชาย|1037|5678|somchai/);
+
+  // The window read it once: the key is gone from session storage.
+  expect(await check.evaluate(async () => Object.keys(await chrome.storage.session.get(null)).filter((k) => k.startsWith('check:')))).toEqual([]);
+
+  // Untick one finding: that value stays in the copy. Partial masks and realistic values are available too.
+  await check.locator('.found li', { hasText: 'อีเมล' }).locator('input').uncheck();
+  await expect(result).toHaveValue(/somchai\.j@example\.com/);
+  await check.locator('#mode').selectOption('mask');
+  await expect(result).toHaveValue(/xxx-xxx-5678/);
+  await check.locator('#mode').selectOption('realistic');
+  await expect(result).toHaveValue(/08\d-555-01\d\d/);
+  await check.locator('#mode').selectOption('tag');
+
+  // Capture what is handed to the clipboard (reading the clipboard back needs a permission an extension page cannot be granted here).
+  await check.evaluate(() => {
+    const orig = navigator.clipboard.writeText.bind(navigator.clipboard);
+    (window as unknown as { __copied: string | null }).__copied = null;
+    navigator.clipboard.writeText = async (t: string) => {
+      (window as unknown as { __copied: string }).__copied = t;
+      await orig(t).catch(() => {});
+    };
+  });
+  await check.getByRole('button', { name: 'คัดลอกข้อความที่ปิดข้อมูลแล้ว' }).click();
+  await expect(check.getByRole('button', { name: 'คัดลอกแล้ว' })).toBeVisible();
+  expect(await check.evaluate(() => (window as unknown as { __copied: string }).__copied)).toBe(await result.inputValue());
+});
+
+test('right-click check: clean text says so, and a window opened without text says it is gone', async ({ context, page }) => {
+  void page;
+  const extId = new URL(context.serviceWorkers()[0]!.url()).host;
+  const popup = await context.newPage();
+  await popup.goto(`chrome-extension://${extId}/popup.html`);
+  const opened = context.waitForEvent('page');
+  await popup.evaluate(() => chrome.runtime.sendMessage({ type: 'CHECK_SELECTION', text: 'รายงานยอดขายไตรมาส 3 เพิ่มขึ้น 8 เปอร์เซ็นต์' }));
+  const clean = await opened;
+  await clean.waitForURL(/check\.html/);
+  await expect(clean.locator('h1')).toHaveText('ไม่พบข้อมูลส่วนตัว');
+  await expect(clean.locator('#result')).toHaveCount(0);
+
+  const gone = await context.newPage();
+  await gone.goto(`chrome-extension://${extId}/check.html#check%3Anope`);
+  await expect(gone.locator('main')).toContainText('ไม่พบข้อความที่เลือก');
+});

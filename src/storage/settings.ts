@@ -1,4 +1,5 @@
 import { ENTITY_TYPES, type EntityType } from '../core/types';
+import type { Lang } from '../i18n';
 
 export interface Settings {
   /** Master switch. */
@@ -25,6 +26,8 @@ export interface Settings {
    * for offline demos and tests. Empty = huggingface.co.
    */
   modelHost: string;
+  /** Interface language of the extension (the popup, the review window, messages). Thai is the default. */
+  lang: Lang;
   /** Settings schema version, for one-off migrations of saved settings. */
   version: number;
 }
@@ -38,6 +41,7 @@ export const DEFAULT_SETTINGS: Settings = {
   askOnPaste: true,
   rehydrate: true,
   modelHost: '',
+  lang: 'th',
   version: 2,
 };
 

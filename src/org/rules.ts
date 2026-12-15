@@ -1,5 +1,6 @@
 import type { Span } from '../core/types';
 import type { RawMatch } from '../detectors/util';
+import { tr } from '../i18n';
 
 /**
  * Organisation rules: data that only the organisation knows is sensitive (project code names, client
@@ -82,19 +83,19 @@ export function patternSource(template: string): string {
 export function termError(kind: RuleKind, term: string): string | null {
   const t = term.trim();
   if (!t) return null;
-  if (kind === 'words' && t.length < 2) return 'สั้นเกินไป (อย่างน้อย 2 ตัวอักษร)';
+  if (kind === 'words' && t.length < 2) return tr('สั้นเกินไป (อย่างน้อย 2 ตัวอักษร)', 'Too short (at least 2 characters)');
   if (kind === 'pattern') {
-    if (!/[#@*]/.test(t)) return 'รูปแบบต้องมี # (ตัวเลข) @ (ตัวอักษร) หรือ * อย่างน้อยหนึ่งตัว — ถ้าเป็นคำตายตัว ให้ใช้แบบ "คำ"';
-    if (t.replace(/[^#@*]/g, '').length < 3) return 'กว้างเกินไป: ต้องมีตัวแปรอย่างน้อย 3 ตัว';
+    if (!/[#@*]/.test(t)) return tr('รูปแบบต้องมี # (ตัวเลข) @ (ตัวอักษร) หรือ * อย่างน้อยหนึ่งตัว — ถ้าเป็นคำตายตัว ให้ใช้แบบ "คำ"', 'A pattern needs at least one # (digit), @ (letter) or *. For a fixed word use the "Words" type');
+    if (t.replace(/[^#@*]/g, '').length < 3) return tr('กว้างเกินไป: ต้องมีตัวแปรอย่างน้อย 3 ตัว', 'Too broad: it needs at least 3 variable characters');
   }
   if (kind === 'regex') {
     let re: RegExp;
     try {
       re = new RegExp(t, 'giu');
     } catch (e) {
-      return `regex ไม่ถูกต้อง: ${(e as Error).message}`;
+      return tr(`regex ไม่ถูกต้อง: ${(e as Error).message}`, `Invalid regex: ${(e as Error).message}`);
     }
-    if (re.test('')) return 'regex นี้จับข้อความว่างได้ — จะจับทุกอย่าง';
+    if (re.test('')) return tr('regex นี้จับข้อความว่างได้ — จะจับทุกอย่าง', 'This regex matches empty text, so it would match everything');
   }
   return null;
 }
@@ -135,7 +136,7 @@ export function detectCustom(text: string, org: CompiledOrg): RawMatch[] {
         type: 'CUSTOM',
         score: 1,
         detector: `custom:${rule.id}`,
-        label: rule.name || 'ข้อมูลขององค์กร',
+        label: rule.name || tr('ข้อมูลขององค์กร', 'Organisation data'),
         tag: sanitizeTag(rule.tag),
         action: rule.block ? 'block' : 'redact',
       });

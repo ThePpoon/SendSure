@@ -1,5 +1,6 @@
 import { sendToBackground, type PdfTextResponse } from '../messaging/protocol';
 import { toBase64, type PdfItem } from './pdf';
+import { tr } from '../i18n';
 
 /**
  * Reads the text of an attachment so it can be checked before the site gets the file.
@@ -62,10 +63,18 @@ export async function readFileText(f: File): Promise<FileText> {
   }
 }
 
-export const UNREAD_REASON_TH: Record<Extract<FileText, { kind: 'unread' }>['reason'], string> = {
-  type: 'ยังตรวจไฟล์ชนิดนี้ไม่ได้ (เช่น รูปภาพ, Word, Excel)',
-  size: 'ไฟล์ใหญ่เกินกว่าจะตรวจในเครื่อง',
-  password: 'PDF มีรหัสผ่าน อ่านข้อความไม่ได้',
-  scanned: 'PDF เป็นภาพสแกน ยังไม่มีข้อความให้ตรวจ (ต้องใช้ OCR)',
-  error: 'อ่านไฟล์ไม่สำเร็จ',
-};
+/** Why a file could not be checked, in the interface language. */
+export function unreadReason(reason: Extract<FileText, { kind: 'unread' }>['reason']): string {
+  switch (reason) {
+    case 'type':
+      return tr('ยังตรวจไฟล์ชนิดนี้ไม่ได้ (เช่น รูปภาพ, Word, Excel)', 'This type of file cannot be checked yet (for example images, Word, Excel)');
+    case 'size':
+      return tr('ไฟล์ใหญ่เกินกว่าจะตรวจในเครื่อง', 'The file is too large to check on this device');
+    case 'password':
+      return tr('PDF มีรหัสผ่าน อ่านข้อความไม่ได้', 'The PDF is password-protected, so its text cannot be read');
+    case 'scanned':
+      return tr('PDF เป็นภาพสแกน ยังไม่มีข้อความให้ตรวจ (ต้องใช้ OCR)', 'The PDF is a scanned image with no text to check (it needs OCR)');
+    case 'error':
+      return tr('อ่านไฟล์ไม่สำเร็จ', 'The file could not be read');
+  }
+}

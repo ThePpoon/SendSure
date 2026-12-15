@@ -96,3 +96,6 @@ footer button:hover { color: var(--ink); }
 /* Logo layout (was an inline style) */
 .tg-logo, .tg-wordmark { display: inline-flex; flex: none; }
 .tg-wordmark svg { width: auto; display: block; }
+
+/* language picker */
+select.lang { font: inherit; padding: 2px 8px; border: 1px solid #cfd4dc; border-radius: 8px; background: #fff; color: inherit; }

@@ -7,7 +7,7 @@
 // Needs the model in eval/.cache (npm run eval:ml once). All text is fabricated.
 import { chromium } from '@playwright/test';
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -27,7 +27,8 @@ const text = (n) => {
 
 const mirror = spawn(process.execPath, ['scripts/serve-model.mjs'], { env: { ...process.env, PORT: '8799' }, stdio: 'ignore' });
 await new Promise((r) => setTimeout(r, 600));
-const context = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'perf-ml-')), {
+const PROFILE = mkdtempSync(join(tmpdir(), 'perf-ml-')); // removed at the end: these are 50-100 MB each, in a RAM-backed /tmp
+const context = await chromium.launchPersistentContext(PROFILE, {
   channel: 'chromium',
   headless: true,
   viewport: { width: 1280, height: 800 },
@@ -187,3 +188,4 @@ writeFileSync(`docs/perf/${label}.json`, JSON.stringify(results, null, 2));
 console.log(`model load ${loadSeconds.toFixed(0)} s, ${results.cores} cores. wrote docs/perf/${label}.json`);
 await context.close();
 mirror.kill();
+rmSync(PROFILE, { recursive: true, force: true });

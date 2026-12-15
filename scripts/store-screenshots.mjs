@@ -11,7 +11,7 @@
 // The mock pages answer on the real hostnames only because the extension's content script matches those hosts.
 import { chromium } from '@playwright/test';
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -28,7 +28,8 @@ const THAI_ID = '1-1037-02071-81-1';
 const PHONE = '081-555-0142';
 const EMAIL = 'somchai.j@example.com';
 
-const context = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'ss-store-')), {
+const PROFILE = mkdtempSync(join(tmpdir(), 'ss-store-')); // removed at the end: these are 50-100 MB each, in a RAM-backed /tmp
+const context = await chromium.launchPersistentContext(PROFILE, {
   channel: 'chromium',
   headless: true,
   viewport: { width: 1280, height: 800 },
@@ -149,3 +150,4 @@ await shot(staged, '05-popup');
 
 await context.close();
 mirror?.kill();
+rmSync(PROFILE, { recursive: true, force: true });

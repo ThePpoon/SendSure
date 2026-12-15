@@ -672,3 +672,31 @@ test('organisation rules: added on the options page, applied in the chat at once
   expect(msg).not.toMatch(/falcon/i);
   expect(msg).toContain('02-123-4567');
 });
+
+test('English interface: the review window, its buttons and the popup follow the language setting; placeholders do not change', async ({ context, page }) => {
+  const sw = context.serviceWorkers()[0]!;
+  await sw.evaluate(async () => {
+    const got = await chrome.storage.local.get('settings');
+    await chrome.storage.local.set({ settings: { ...(got.settings ?? {}), lang: 'en' } });
+  });
+  await page.waitForTimeout(500);
+  await paste(page, `Patient ${NAME} ID ${THAI_ID} phone ${PHONE}`);
+  await expect(panel(page)).toBeVisible();
+  await expect(panel(page).locator('.tg-title')).toHaveText('3 items of personal data found');
+  await expect(panel(page).getByText('Select all')).toBeVisible();
+  await expect(panel(page).getByText('What will be pasted')).toBeVisible();
+  const row = panel(page).locator('.tg-row, li').filter({ hasText: THAI_ID }).first();
+  await expect(row).toContainText('Thai ID number');
+  await expect(panel(page).getByRole('button', { name: 'Replace 3 and paste' })).toBeVisible();
+  await panel(page).getByRole('button', { name: 'Replace 3 and paste' }).click();
+  await expect.poll(() => composerText(page)).toContain('[THAI_ID_1]'); // placeholders are product output, not interface text
+  expect(await composerText(page)).not.toContain('5678');
+
+  const extId = new URL(sw.url()).host;
+  const popup = await context.newPage();
+  await popup.goto(`chrome-extension://${extId}/popup.html`);
+  await expect(popup.getByText('Data types')).toBeVisible();
+  await expect(popup.locator('select.lang')).toHaveValue('en');
+  await popup.locator('select.lang').selectOption('th');
+  await expect(popup.getByText('ประเภทข้อมูล')).toBeVisible();
+});

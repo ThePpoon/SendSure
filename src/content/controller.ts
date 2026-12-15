@@ -1,6 +1,7 @@
 import { digitsOnly } from '../core/normalize';
 import { familyOf, isLocked, labelOf, type EntityType, type Span } from '../core/types';
-import { readFileText, isReadable, UNREAD_REASON_TH, type FileText } from '../files/read';
+import { readFileText, isReadable, unreadReason, type FileText } from '../files/read';
+import { setLang, tr } from '../i18n';
 import { applyChosen, planRedaction, propagate, type ManualBox } from '../files/redactPlan';
 import { maskText, maskValue, SOCIAL_TYPES } from '../pipeline/mask';
 import { canvasMeasure, fromBase64 } from '../files/pdf';
@@ -88,9 +89,11 @@ export class Controller {
     // in which a fast Enter would go out unchecked.
     const [settings, org] = await Promise.all([loadSettings(), loadOrg()]);
     this.settings = settings;
+    setLang(settings.lang);
     this.org = compileOrg(org);
     onSettingsChanged((s) => {
       this.settings = s;
+      setLang(s.lang);
       this.liveText = null; // switched off, or kinds of data changed: recount (or clear) the pill
       this.scheduleLiveCheck();
       this.scheduleReveal();
@@ -144,7 +147,7 @@ export class Controller {
     chrome.runtime.onMessage.addListener((msg: { type?: string }, _sender, sendResponse) => {
       if (msg?.type !== 'TG_SELFTEST') return false;
       void runSelfTest(this).then(sendResponse, (e: unknown) =>
-        sendResponse([{ name: 'การทดสอบ', ok: false, detail: String((e as Error)?.message ?? e) }] satisfies SelfTestResult[]),
+        sendResponse([{ name: tr('การทดสอบ', 'Self-test'), ok: false, detail: String((e as Error)?.message ?? e) }] satisfies SelfTestResult[]),
       );
       return true;
     });
@@ -234,7 +237,7 @@ export class Controller {
 
   private async scanMl(text: string): Promise<{ spans: Span[]; note?: string; incomplete?: boolean }> {
     if (!this.settings.useMl) return { spans: [] };
-    if (this.model.state !== 'ready') return { spans: [], note: `โมเดล AI ยังไม่พร้อม (${modelLabel(this.model)}) — ใช้กฎภาษาไทยอย่างเดียว` };
+    if (this.model.state !== 'ready') return { spans: [], note: tr(`โมเดล AI ยังไม่พร้อม (${modelLabel(this.model)}) — ใช้กฎภาษาไทยอย่างเดียว`, `The AI model is not ready (${modelLabel(this.model)}). Using the rules only`) };
     // A long text takes a while on-device: say so (the "checking…" pill) instead of looking frozen.
     const slow = this.ml.isSlow(text.length);
     if (slow) ui.set({ scanning: true });
@@ -246,8 +249,8 @@ export class Controller {
     }
     if (!res.ok) {
       const secs = Math.round(this.ml.timeoutMs(text.length) / 1000);
-      const why = res.error === 'timeout' ? `ตรวจไม่ทันใน ${secs} วินาที` : 'ตรวจไม่สำเร็จ';
-      return { spans: [], note: `โมเดล AI ${why} — ผลด้านล่างมาจากกฎภาษาไทยอย่างเดียว`, incomplete: true };
+      const why = res.error === 'timeout' ? tr(`ตรวจไม่ทันใน ${secs} วินาที`, `did not finish in ${secs} seconds`) : tr('ตรวจไม่สำเร็จ', 'failed');
+      return { spans: [], note: tr(`โมเดล AI ${why} — ผลด้านล่างมาจากกฎภาษาไทยอย่างเดียว`, `The AI model ${why}. The results below come from the rules only`), incomplete: true };
     }
     return { spans: res.spans };
   }
@@ -359,7 +362,7 @@ export class Controller {
       insert(r.text);
     } catch (err) {
       console.warn('[SendSure] paste check failed:', (err as Error)?.message ?? err); // no content
-      ui.toast({ tone: 'warn', message: 'SendSure ตรวจข้อความที่วางไม่สำเร็จ ยังไม่ได้วาง ลองวางอีกครั้ง' }, 6000);
+      ui.toast({ tone: 'warn', message: tr('SendSure ตรวจข้อความที่วางไม่สำเร็จ ยังไม่ได้วาง ลองวางอีกครั้ง', 'SendSure could not check the pasted text. Nothing was pasted. Try pasting again') }, 6000);
     } finally {
       this.gating = false;
     }
@@ -372,7 +375,7 @@ export class Controller {
     await writeComposer(editor, r.text, 'insert');
     await this.persistMap();
     void this.audit({ ts: Date.now(), site: this.site.id, trigger: 'paste', action: 'redacted', counts: countTypes(spans), usedMl });
-    ui.toast({ tone: 'success', message: `แทนที่ข้อมูลส่วนตัว ${r.replacements.length} รายการก่อนวาง`, detail: r.replacements.map((x) => x.alias).join(' · ') });
+    ui.toast({ tone: 'success', message: tr(`แทนที่ข้อมูลส่วนตัว ${r.replacements.length} รายการก่อนวาง`, `Replaced ${r.replacements.length} item${r.replacements.length === 1 ? '' : 's'} of personal data before pasting`), detail: r.replacements.map((x) => x.alias).join(' · ') });
   }
 
   // ---------------------------------------------------------------- attachments: hold, read, ask, release
@@ -464,7 +467,7 @@ export class Controller {
           text,
           spans,
           aliases: spans.map((sp) => aliasFor(preview, sp.type, text.slice(sp.start, sp.end), sp.tag)),
-          note: read.kind === 'unread' ? UNREAD_REASON_TH[read.reason] : undefined,
+          note: read.kind === 'unread' ? unreadReason(read.reason) : undefined,
           pdf: read.kind === 'pdf' ? { docId: read.docId, sizes: read.sizes, items: read.items } : undefined,
         };
       }),
@@ -488,8 +491,10 @@ export class Controller {
         ui.toast(
           {
             tone: 'warn',
-            message: 'สร้างไฟล์ที่ปิดข้อมูลไม่สำเร็จ ยังไม่ได้แนบไฟล์นั้น',
-            detail: why.startsWith('verify') ? 'ตรวจซ้ำแล้วยังพบค่าจริงในไฟล์ใหม่ จึงไม่แนบ — ลองเลือก "วางเป็นข้อความแทน"' : `(${why.slice(0, 80)}) ลองแนบใหม่ หรือเลือก "วางเป็นข้อความแทน"`,
+            message: tr('สร้างไฟล์ที่ปิดข้อมูลไม่สำเร็จ ยังไม่ได้แนบไฟล์นั้น', 'Could not create the redacted file. The file was not attached'),
+            detail: why.startsWith('verify')
+              ? tr('ตรวจซ้ำแล้วยังพบค่าจริงในไฟล์ใหม่ จึงไม่แนบ — ลองเลือก "วางเป็นข้อความแทน"', 'The re-check still found real values in the new file, so it was not attached. Try "Paste as text instead"')
+              : tr(`(${why.slice(0, 80)}) ลองแนบใหม่ หรือเลือก "วางเป็นข้อความแทน"`, `(${why.slice(0, 80)}) Try attaching again, or choose "Paste as text instead"`),
           },
           12000,
         );
@@ -510,11 +515,11 @@ export class Controller {
         if (left.length) await this.keep(left, c.read.text); // asked once: not asked again at send
         const r = redact(c.read.text, chosen, this.map);
         replaced += r.replacements.length;
-        blocks.push(`[ไฟล์ ${c.file.name}]\n${r.text}`);
+        blocks.push(`[${tr('ไฟล์', 'file')} ${c.file.name}]\n${r.text}`);
       }
       await this.persistMap();
       await writeComposer(composer, `${blocks.join('\n\n')}\n`, 'insert');
-      ui.toast({ tone: 'success', message: `วางเนื้อหาไฟล์แบบแทนที่แล้ว ${replaced} ตำแหน่ง`, detail: 'ไฟล์ต้นฉบับไม่ได้ถูกแนบ' });
+      ui.toast({ tone: 'success', message: tr(`วางเนื้อหาไฟล์แบบแทนที่แล้ว ${replaced} ตำแหน่ง`, `Pasted the file’s content with ${replaced} place${replaced === 1 ? '' : 's'} replaced`), detail: tr('ไฟล์ต้นฉบับไม่ได้ถูกแนบ', 'The original file was not attached') });
       if (!this.selfTestActive) void this.audit({ ...base, action: 'redacted' });
     } else if (!this.selfTestActive) {
       void this.audit({ ...base, action: 'cancelled' });
@@ -530,7 +535,7 @@ export class Controller {
    */
   private async redactFiles(files: File[], checked: Array<{ file: File; read: FileText; spans: Span[] }>, selected: boolean[][], manual: ManualBox[][] = []): Promise<File[]> {
     const progress = ++this.fileJob;
-    ui.toast({ tone: 'info', message: 'กำลังสร้างไฟล์ที่ปิดข้อมูล…', detail: 'ทำในเครื่อง ไฟล์ยังไม่ถูกส่ง' }, 4000);
+    ui.toast({ tone: 'info', message: tr('กำลังสร้างไฟล์ที่ปิดข้อมูล…', 'Creating the redacted file…'), detail: tr('ทำในเครื่อง ไฟล์ยังไม่ถูกส่ง', 'Done on this device. The file has not been sent') }, 4000);
     const out: File[] = [];
     let replaced = 0;
     for (const file of files) {
@@ -555,7 +560,7 @@ export class Controller {
       const ext = dot > 0 ? file.name.slice(dot) : '';
       let made: File;
       if (c.read.kind === 'pdf') {
-        if (c.read.sizes.length !== c.read.pages) throw new Error('ไฟล์ยาวเกินกว่าที่ตรวจได้ทั้งหมด');
+        if (c.read.sizes.length !== c.read.pages) throw new Error(tr('ไฟล์ยาวเกินกว่าที่ตรวจได้ทั้งหมด', 'The file is too long to check in full'));
         const plan = planRedaction(text, c.read.items, c.read.pages, chosen, canvasMeasure(), drawn);
         const r = await requestPdfRedact(c.read.docId, plan);
         if (!r.ok) throw new Error(r.error);
@@ -568,7 +573,7 @@ export class Controller {
     }
     await this.persistMap();
     if (progress === this.fileJob)
-      ui.toast({ tone: 'success', message: `แนบไฟล์ที่ปิดข้อมูลแล้ว ${replaced} ตำแหน่ง`, detail: 'ไฟล์ต้นฉบับไม่ได้ถูกส่ง' });
+      ui.toast({ tone: 'success', message: tr(`แนบไฟล์ที่ปิดข้อมูลแล้ว ${replaced} ตำแหน่ง`, `Attached the redacted file (${replaced} place${replaced === 1 ? '' : 's'} hidden)`), detail: tr('ไฟล์ต้นฉบับไม่ได้ถูกส่ง', 'The original file was not sent') });
     return out;
   }
   private fileJob = 0;
@@ -609,8 +614,8 @@ export class Controller {
   private noteUnread(files: FileText[]) {
     const unread = files.filter((f): f is Extract<FileText, { kind: 'unread' }> => f.kind === 'unread');
     if (!unread.length || !this.settings.active) return;
-    const reasons = [...new Set(unread.map((f) => UNREAD_REASON_TH[f.reason]))];
-    ui.toast({ tone: 'info', message: `ยังไม่ได้ตรวจ ${unread.map((f) => f.name).join(', ')}`, detail: `${reasons.join(' · ')} — ตรวจเองว่าไม่มีข้อมูลส่วนตัวก่อนส่ง` }, 9000);
+    const reasons = [...new Set(unread.map((f) => unreadReason(f.reason)))];
+    ui.toast({ tone: 'info', message: tr(`ยังไม่ได้ตรวจ ${unread.map((f) => f.name).join(', ')}`, `Not checked: ${unread.map((f) => f.name).join(', ')}`), detail: `${reasons.join(' · ')} — ${tr('ตรวจเองว่าไม่มีข้อมูลส่วนตัวก่อนส่ง', 'check yourself that it holds no personal data before sending')}` }, 9000);
   }
 
   // ---------------------------------------------------------------- send gate (every box on the page)
@@ -700,7 +705,7 @@ export class Controller {
       }
       const r = this.replace(text, chosen);
       if (!(await writeComposer(editor, r.text, 'replace'))) {
-        ui.toast({ tone: 'warn', message: 'แทนที่ข้อความในช่องพิมพ์ไม่สำเร็จ — ยังไม่ได้ส่ง กรุณาตรวจข้อความก่อนส่งเอง' }, 8000);
+        ui.toast({ tone: 'warn', message: tr('แทนที่ข้อความในช่องพิมพ์ไม่สำเร็จ — ยังไม่ได้ส่ง กรุณาตรวจข้อความก่อนส่งเอง', 'Could not replace the text in the message box. Nothing was sent. Please check the text before sending') }, 8000);
         return;
       }
       await this.persistMap();
@@ -710,7 +715,7 @@ export class Controller {
     } catch (e) {
       // Never fail silently, and never fall back to sending the original: tell the user instead.
       console.warn('[SendSure] send check failed:', (e as Error)?.message ?? e); // no prompt content
-      ui.toast({ tone: 'warn', message: 'SendSure ตรวจข้อความไม่สำเร็จ ยังไม่ได้ส่ง ลองกดส่งอีกครั้ง' }, 6000);
+      ui.toast({ tone: 'warn', message: tr('SendSure ตรวจข้อความไม่สำเร็จ ยังไม่ได้ส่ง ลองกดส่งอีกครั้ง', 'SendSure could not check the message. Nothing was sent. Try sending again') }, 6000);
     } finally {
       this.gating = false;
       ui.set({ scanning: false });
@@ -722,7 +727,7 @@ export class Controller {
     if (this.selfTestActive) return; // the self-test never sends anything
     if (!route.main) {
       if (route.button) setTimeout(() => route.button!.click(), 80);
-      else ui.toast({ tone: 'info', message: 'ตรวจแล้ว กด Enter อีกครั้งเพื่อส่ง' }, 4000);
+      else ui.toast({ tone: 'info', message: tr('ตรวจแล้ว กด Enter อีกครั้งเพื่อส่ง', 'Checked. Press Enter again to send') }, 4000);
       return;
     }
     const userSel = this.site.userMessageSelectors.join(',');
@@ -766,8 +771,8 @@ export class Controller {
         ui.toast(
           {
             tone: 'warn',
-            message: 'ข้อมูลจริงอาจหลุดไปกับข้อความที่ส่ง',
-            detail: `${leaked.map((x) => x.alias).join(' · ')} — ควรลบข้อความนั้นในแชท และแจ้งทีม SendSure`,
+            message: tr('ข้อมูลจริงอาจหลุดไปกับข้อความที่ส่ง', 'Real data may have gone out with the message you sent'),
+            detail: `${leaked.map((x) => x.alias).join(' · ')} — ${tr('ควรลบข้อความนั้นในแชท และแจ้งทีม SendSure', 'delete that message in the chat and tell the SendSure team')}`,
           },
           20000,
         );
@@ -892,8 +897,8 @@ function restoreCaret(el: HTMLElement, caret: Caret) {
 }
 
 export function modelLabel(m: ModelStatus): string {
-  if (m.state === 'ready') return `AI พร้อม · ${m.device === 'webgpu' ? 'GPU' : 'CPU'}`;
-  if (m.state === 'loading') return `กำลังโหลดโมเดล ${Math.round(m.progress)}%`;
-  if (m.state === 'error') return 'โมเดลโหลดไม่สำเร็จ';
-  return 'โมเดลยังไม่เริ่ม';
+  if (m.state === 'ready') return `${tr('AI พร้อม', 'AI ready')} · ${m.device === 'webgpu' ? 'GPU' : 'CPU'}`;
+  if (m.state === 'loading') return tr(`กำลังโหลดโมเดล ${Math.round(m.progress)}%`, `Loading the model ${Math.round(m.progress)}%`);
+  if (m.state === 'error') return tr('โมเดลโหลดไม่สำเร็จ', 'Model failed to load');
+  return tr('โมเดลยังไม่เริ่ม', 'Model not started');
 }

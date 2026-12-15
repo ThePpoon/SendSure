@@ -6,7 +6,9 @@ import '@fontsource/inter-tight/latin-600.css';
 import '@fontsource/anuphan/thai-400.css';
 import '@fontsource/anuphan/thai-500.css';
 import '@fontsource/anuphan/thai-600.css';
-import { ENTITY_TYPES, TYPE_LABEL_TH, type EntityType } from '../../src/core/types';
+import { ENTITY_TYPES, typeLabel, type EntityType } from '../../src/core/types';
+import { setLang, tr } from '../../src/i18n';
+import { useLang } from '../../src/ui/useLang';
 import { sendToBackground, type ModelStatus } from '../../src/messaging/protocol';
 import { isAllowedModelHost, loadSettings, saveSettings, type Settings } from '../../src/storage/settings';
 import { loadAudit, clearAudit, type AuditEntry } from '../../src/storage/audit';
@@ -32,19 +34,19 @@ function KeptList() {
   if (items.length === 0) return null;
   return (
     <section>
-      <div className="h">ส่งตามจริงโดยไม่ถามซ้ำ ({items.length})</div>
+      <div className="h">{tr('ส่งตามจริงโดยไม่ถามซ้ำ', 'Sent as is, not asked again')} ({items.length})</div>
       <ul className="kept-list">
         {items.map((k) => (
           <li key={`${k.chat}|${k.key}`}>
             <span className="kept-type">{k.label}</span>
             <span className="grow kept-val">{k.masked}</span>
-            <button className="kept-del" onClick={() => void unkeep(k.chat, k.key)} aria-label={`เลิกยกเว้น ${k.label}`}>
-              ลบ
+            <button className="kept-del" onClick={() => void unkeep(k.chat, k.key)} aria-label={`${tr('เลิกยกเว้น', 'Stop allowing')} ${k.label}`}>
+              {tr('ลบ', 'Remove')}
             </button>
           </li>
         ))}
       </ul>
-      <div className="hint">ลบแล้ว SendSure จะถามเรื่องค่านั้นอีกครั้งเมื่อส่ง</div>
+      <div className="hint">{tr('ลบแล้ว SendSure จะถามเรื่องค่านั้นอีกครั้งเมื่อส่ง', 'After removing, SendSure will ask about that value again when you send')}</div>
     </section>
   );
 }
@@ -62,11 +64,11 @@ function OrgLink() {
     <section>
       <button className="org-link" onClick={() => void chrome.runtime.openOptionsPage()}>
         <span className="grow">
-          <b>ข้อมูลขององค์กร</b>
+          <b>{tr('ข้อมูลขององค์กร', 'Organisation data')}</b>
           <span className="hint">
             {n && n.rules > 0
-              ? `ใช้อยู่ ${n.rules} กฎ${n.admin ? ` (จากผู้ดูแล ${n.admin})` : ''}`
-              : 'เพิ่มชื่อโครงการ รายชื่อลูกค้า รูปแบบรหัสของบริษัท'}
+              ? tr(`ใช้อยู่ ${n.rules} กฎ${n.admin ? ` (จากผู้ดูแล ${n.admin})` : ''}`, `${n.rules} rule${n.rules === 1 ? '' : 's'} in use${n.admin ? ` (${n.admin} from your admin)` : ''}`)
+              : tr('เพิ่มชื่อโครงการ รายชื่อลูกค้า รูปแบบรหัสของบริษัท', 'Add project names, customer lists, company ID formats')}
           </span>
         </span>
         <span aria-hidden="true">→</span>
@@ -93,7 +95,7 @@ function SelfTest() {
       setResults(res);
     } catch {
       // No content script in this tab: not a supported site, or the tab was open before the extension loaded.
-      setError('เปิดหน้า ChatGPT / Claude / Gemini แล้วกดใหม่ ถ้าเพิ่งติดตั้งหรือรีโหลด extension ให้รีเฟรชหน้านั้นก่อน (F5)');
+      setError(tr('เปิดหน้า ChatGPT / Claude / Gemini แล้วกดใหม่ ถ้าเพิ่งติดตั้งหรือรีโหลด extension ให้รีเฟรชหน้านั้นก่อน (F5)', 'Open a ChatGPT / Claude / Gemini page and press again. If you just installed or reloaded the extension, refresh that page first (F5)'));
     } finally {
       setBusy(false);
     }
@@ -103,22 +105,22 @@ function SelfTest() {
   return (
     <section className="selftest">
       <div className="row">
-        <span className="muted">ทดสอบระบบบนหน้านี้</span>
+        <span className="muted">{tr('ทดสอบระบบบนหน้านี้', 'Test SendSure on this page')}</span>
         <button className="test-btn" onClick={() => void run()} disabled={busy}>
-          {busy ? 'กำลังทดสอบ…' : 'ทดสอบ'}
+          {busy ? tr('กำลังทดสอบ…', 'Testing…') : tr('ทดสอบ', 'Test')}
         </button>
       </div>
-      <div className="hint">ใช้ข้อมูลปลอม ไม่ส่งข้อความจริง ช่องพิมพ์ต้องว่างก่อน</div>
+      <div className="hint">{tr('ใช้ข้อมูลปลอม ไม่ส่งข้อความจริง ช่องพิมพ์ต้องว่างก่อน', 'Uses made-up data, sends nothing real. The message box must be empty first')}</div>
       {error && <div className="hint err">{error}</div>}
       {results && (
         <>
           <div className="test-sum">
-            ผ่าน {passed}/{results.length}
+            {tr('ผ่าน', 'Passed')} {passed}/{results.length}
           </div>
           <ul className="test-list">
             {results.map((r, i) => (
               <li key={i} className={r.ok ? 'ok' : 'bad'}>
-                <span className="mark" aria-label={r.ok ? 'ผ่าน' : 'ไม่ผ่าน'}>
+                <span className="mark" aria-label={r.ok ? tr('ผ่าน', 'passed') : tr('ไม่ผ่าน', 'failed')}>
                   {r.ok ? '✓' : '✕'}
                 </span>
                 <span className="grow">
@@ -138,16 +140,16 @@ function SelfTest() {
 const WEEK = 7 * 24 * 3600 * 1000;
 
 function modelText(s: ModelStatus | null): string {
-  if (!s) return 'กำลังตรวจสอบ…';
+  if (!s) return tr('กำลังตรวจสอบ…', 'Checking…');
   switch (s.state) {
     case 'ready':
-      return `พร้อม · ${s.device === 'webgpu' ? 'WebGPU' : 'CPU'}`;
+      return `${tr('พร้อม', 'Ready')} · ${s.device === 'webgpu' ? 'WebGPU' : 'CPU'}`;
     case 'loading':
-      return `กำลังโหลด ${Math.round(s.progress)}%`;
+      return `${tr('กำลังโหลด', 'Loading')} ${Math.round(s.progress)}%`;
     case 'error':
-      return 'โหลดไม่สำเร็จ · ใช้กฎไทยอย่างเดียว';
+      return tr('โหลดไม่สำเร็จ · ใช้กฎไทยอย่างเดียว', 'Failed to load · using the rules only');
     default:
-      return 'ยังไม่โหลด';
+      return tr('ยังไม่โหลด', 'Not loaded');
   }
 }
 
@@ -177,8 +179,12 @@ function Popup() {
   const [msg, setMsg] = useState('');
   const [mirrorError, setMirrorError] = useState('');
 
+  useLang(); // re-render when the language changes
   useEffect(() => {
-    void loadSettings().then(setSettings);
+    void loadSettings().then((s) => {
+      setLang(s.lang);
+      setSettings(s);
+    });
     void loadAudit().then(setAudit);
     const poll = () => sendToBackground<ModelStatus>({ type: 'MODEL_STATUS' }).then(setStatus).catch(() => {});
     poll();
@@ -201,7 +207,7 @@ function Popup() {
     const top = Object.entries(byType)
       .sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0))
       .slice(0, 3)
-      .map(([t, n]) => `${TYPE_LABEL_TH[t as EntityType]} ${n}`);
+      .map(([t, n]) => `${typeLabel(t as EntityType)} ${n}`);
     return { events: recent.length, items, top };
   }, [audit]);
 
@@ -209,7 +215,11 @@ function Popup() {
 
   if (!settings) return null;
 
-  const update = async (patch: Partial<Settings>) => setSettings(await saveSettings(patch));
+  const update = async (patch: Partial<Settings>) => {
+    const next = await saveSettings(patch);
+    setLang(next.lang);
+    setSettings(next);
+  };
   const flash = (t: string) => {
     setMsg(t);
     setTimeout(() => setMsg(''), 2000);
@@ -225,26 +235,26 @@ function Popup() {
               <Wordmark height={30} light />
             </span>
             <label className="on">
-              {settings.active ? 'เปิดอยู่' : 'ปิดอยู่'}
+              {settings.active ? tr('เปิดอยู่', 'On') : tr('ปิดอยู่', 'Off')}
               <input
                 className="sw inv"
                 type="checkbox"
                 checked={settings.active}
                 onChange={(e) => void update({ active: e.target.checked })}
-                aria-label="เปิดหรือปิด SendSure"
+                aria-label={tr('เปิดหรือปิด SendSure', 'Turn SendSure on or off')}
               />
             </label>
           </div>
           <div className="grow" />
           <div className="big" aria-label={String(stats.items)}>{shownItems}</div>
-          <div className="cap">รายการที่ปกป้องใน 7 วัน</div>
-          <div className="meta">{[`${stats.events} ครั้ง`, ...stats.top].join(' · ')}</div>
+          <div className="cap">{tr('รายการที่ปกป้องใน 7 วัน', 'items protected in 7 days')}</div>
+          <div className="meta">{[tr(`${stats.events} ครั้ง`, `${stats.events} time${stats.events === 1 ? '' : 's'}`), ...stats.top].join(' · ')}</div>
         </div>
       </header>
 
       <section className="model">
         <div className="row">
-          <span className="muted">โมเดล AI</span>
+          <span className="muted">{tr('โมเดล AI', 'AI model')}</span>
           <span className={`status s-${status?.state ?? 'idle'}`}>
             <span className="dot" />
             {modelText(status)}
@@ -260,7 +270,7 @@ function Popup() {
             {status.error.slice(0, 160)}
           </div>
         )}
-        {status?.state !== 'ready' && <div className="hint">ระหว่างนี้กฎภาษาไทยทำงานเต็มที่แล้ว</div>}
+        {status?.state !== 'ready' && <div className="hint">{tr('ระหว่างนี้กฎภาษาไทยทำงานเต็มที่แล้ว', 'Meanwhile the rules already work in full')}</div>}
       </section>
 
       <SelfTest />
@@ -270,7 +280,7 @@ function Popup() {
       <OrgLink />
 
       <section>
-        <div className="h">ประเภทข้อมูล</div>
+        <div className="h">{tr('ประเภทข้อมูล', 'Data types')}</div>
         <div className="grid">
           {ENTITY_TYPES.map((t) => (
             <label key={t} className="chk">
@@ -281,7 +291,7 @@ function Popup() {
                 disabled={t === 'SECRET'}
                 onChange={(e) => void update({ enabled: { ...settings.enabled, [t]: e.target.checked } })}
               />
-              {TYPE_LABEL_TH[t]}
+              {typeLabel(t)}
             </label>
           ))}
         </div>
@@ -289,24 +299,31 @@ function Popup() {
 
       <section className="opts">
         <label className="opt">
-          ถามเมื่อวางข้อความที่มีข้อมูลส่วนตัว
+          {tr('ภาษา', 'Language')}
+          <select className="lang" value={settings.lang} onChange={(e) => void update({ lang: e.target.value === 'en' ? 'en' : 'th' })} aria-label="ภาษา / Language">
+            <option value="th">ไทย</option>
+            <option value="en">English</option>
+          </select>
+        </label>
+        <label className="opt">
+          {tr('ถามเมื่อวางข้อความที่มีข้อมูลส่วนตัว', 'Ask when pasting text with personal data')}
           <input className="sw" type="checkbox" checked={settings.askOnPaste} disabled={settings.autoRedactPaste} onChange={(e) => void update({ askOnPaste: e.target.checked })} />
         </label>
         <label className="opt">
-          แทนที่ทันทีเมื่อวาง (ไม่ถาม)
+          {tr('แทนที่ทันทีเมื่อวาง (ไม่ถาม)', 'Replace on paste (don’t ask)')}
           <input className="sw" type="checkbox" checked={settings.autoRedactPaste} onChange={(e) => void update({ autoRedactPaste: e.target.checked })} />
         </label>
         <label className="opt">
-          ชี้ที่รหัสเพื่อดูค่าจริง (เฉพาะจอนี้)
+          {tr('ชี้ที่รหัสเพื่อดูค่าจริง (เฉพาะจอนี้)', 'Point at a placeholder to see the real value (on this screen only)')}
           <input className="sw" type="checkbox" checked={settings.rehydrate} onChange={(e) => void update({ rehydrate: e.target.checked })} />
         </label>
         <label className="opt">
-          ใช้โมเดล AI ช่วยตรวจ
+          {tr('ใช้โมเดล AI ช่วยตรวจ', 'Use the AI model to help check')}
           <input className="sw" type="checkbox" checked={settings.useMl} onChange={(e) => void update({ useMl: e.target.checked })} />
         </label>
         <div className={settings.useMl ? '' : 'dim'}>
           <div className="opt">
-            <label htmlFor="thr">ความมั่นใจขั้นต่ำของ AI</label>
+            <label htmlFor="thr">{tr('ความมั่นใจขั้นต่ำของ AI', 'AI minimum confidence')}</label>
             <b className="num">{settings.mlThreshold.toFixed(2)}</b>
           </div>
           <input
@@ -325,43 +342,43 @@ function Popup() {
       </section>
 
       <details>
-        <summary>ขั้นสูง</summary>
+        <summary>{tr('ขั้นสูง', 'Advanced')}</summary>
         <label className="h" htmlFor="mirror">
-          แหล่งโมเดล (mirror)
+          {tr('แหล่งโมเดล (mirror)', 'Model source (mirror)')}
         </label>
         <input
           id="mirror"
           className="text"
-          placeholder="ว่าง = huggingface.co"
+          placeholder={tr('ว่าง = huggingface.co', 'empty = huggingface.co')}
           defaultValue={settings.modelHost}
           onBlur={(e) => {
             const v = e.target.value.trim();
-            if (!isAllowedModelHost(v)) return setMirrorError('ใช้ได้เฉพาะ https:// หรือ http://127.0.0.1 (เครื่องนี้) เท่านั้น');
+            if (!isAllowedModelHost(v)) return setMirrorError(tr('ใช้ได้เฉพาะ https:// หรือ http://127.0.0.1 (เครื่องนี้) เท่านั้น', 'Only https:// or http://127.0.0.1 (this machine) is allowed'));
             setMirrorError('');
             if (v !== settings.modelHost) void update({ modelHost: v });
           }}
         />
         {mirrorError && <div className="hint err">{mirrorError}</div>}
-        <div className="hint">เช่น http://127.0.0.1:8787/ จาก npm run serve-model ใช้ตอนไม่มีเน็ต</div>
+        <div className="hint">{tr('เช่น http://127.0.0.1:8787/ จาก npm run serve-model ใช้ตอนไม่มีเน็ต', 'For example http://127.0.0.1:8787/ from npm run serve-model, for working offline')}</div>
       </details>
 
       <footer>
         <button
           onClick={async () => {
             const n = await clearAllAliasMaps();
-            flash(`ล้างรหัสแทนที่ ${n} บทสนทนาแล้ว`);
+            flash(tr(`ล้างรหัสแทนที่ ${n} บทสนทนาแล้ว`, `Cleared placeholders for ${n} chat${n === 1 ? '' : 's'}`));
           }}
         >
-          ล้างรหัสแทนที่
+          {tr('ล้างรหัสแทนที่', 'Clear placeholders')}
         </button>
         <button
           onClick={async () => {
             await clearAudit();
             setAudit([]);
-            flash('ล้างสถิติแล้ว');
+            flash(tr('ล้างสถิติแล้ว', 'Stats cleared'));
           }}
         >
-          ล้างสถิติ
+          {tr('ล้างสถิติ', 'Clear stats')}
         </button>
         <span className="msg" role="status">
           {msg}

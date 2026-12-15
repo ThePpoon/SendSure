@@ -12,6 +12,9 @@ import { compileOrg, mergeOrg, parseOrg, sanitizeTag, termError, type CustomRule
 import { loadAdminOrg, loadUserOrg, onOrgChanged, saveUserOrg } from '../../src/org/store';
 import { loadTeamOrg } from '../../src/team/store';
 import { Wordmark } from '../../src/ui/Logo';
+import { loadSettings, onSettingsChanged } from '../../src/storage/settings';
+import { setLang, tr } from '../../src/i18n';
+import { useLang } from '../../src/ui/useLang';
 import { TeamSection } from './Team';
 import './options.css';
 
@@ -21,18 +24,19 @@ import './options.css';
  * Changes save on their own and apply to open chat tabs at once.
  */
 
-const KIND_LABEL: Record<RuleKind, string> = { words: 'คำ / รายชื่อ', pattern: 'รูปแบบเลข', regex: 'Regex' };
-const KIND_HINT: Record<RuleKind, string> = {
-  words: 'หนึ่งคำต่อบรรทัด ไม่สนตัวพิมพ์เล็ก/ใหญ่ เช่น ชื่อโครงการ ชื่อลูกค้า ชื่อระบบภายใน',
-  pattern: '# = ตัวเลข · @ = ตัวอักษร · * = ตัวอักษรหรือตัวเลข · ขีดหรือเว้นวรรคจะมีหรือไม่มีก็ได้ เช่น EMP-##### จับ EMP-00123 และ emp00123',
-  regex: 'JavaScript regular expression หนึ่งตัวต่อบรรทัด (ไม่ต้องใส่ / ครอบ) สำหรับผู้ดูแลที่ต้องการควบคุมละเอียด',
-};
+const kindLabel = (): Record<RuleKind, string> => ({ words: tr('คำ / รายชื่อ', 'Words / names'), pattern: tr('รูปแบบเลข', 'Number pattern'), regex: 'Regex' });
+const kindHint = (): Record<RuleKind, string> => ({
+  words: tr('หนึ่งคำต่อบรรทัด ไม่สนตัวพิมพ์เล็ก/ใหญ่ เช่น ชื่อโครงการ ชื่อลูกค้า ชื่อระบบภายใน', 'One word per line, not case-sensitive. For example project names, customer names, internal system names'),
+  pattern: tr('# = ตัวเลข · @ = ตัวอักษร · * = ตัวอักษรหรือตัวเลข · ขีดหรือเว้นวรรคจะมีหรือไม่มีก็ได้ เช่น EMP-##### จับ EMP-00123 และ emp00123', '# = digit · @ = letter · * = letter or digit · dashes and spaces are optional. For example EMP-##### matches EMP-00123 and emp00123'),
+  regex: tr('JavaScript regular expression หนึ่งตัวต่อบรรทัด (ไม่ต้องใส่ / ครอบ) สำหรับผู้ดูแลที่ต้องการควบคุมละเอียด', 'One JavaScript regular expression per line (no surrounding /), for admins who want fine control'),
+});
 
-const TEMPLATES: Array<{ title: string; desc: string; rule: Omit<CustomRule, 'id' | 'enabled'> }> = [
-  { title: 'ชื่อโครงการลับ', desc: 'โค้ดเนม ชื่อผลิตภัณฑ์ที่ยังไม่เปิดตัว', rule: { name: 'ชื่อโครงการลับ', tag: 'PROJECT', kind: 'words', terms: [], block: true } },
-  { title: 'ชื่อลูกค้า / คู่ค้า', desc: 'รายชื่อบริษัทหรือบุคคลที่เป็นลูกค้า', rule: { name: 'ชื่อลูกค้า', tag: 'CLIENT', kind: 'words', terms: [], block: false } },
-  { title: 'รหัสพนักงาน', desc: 'รูปแบบเลขของบริษัท เช่น EMP-#####', rule: { name: 'รหัสพนักงาน', tag: 'EMPLOYEE_ID', kind: 'pattern', terms: ['EMP-#####'], block: false } },
-  { title: 'เลขสัญญา / เคส', desc: 'เช่น CT-####-#### หรือ CASE######', rule: { name: 'เลขสัญญา', tag: 'CONTRACT', kind: 'pattern', terms: [], block: false } },
+type Template = { title: string; desc: string; rule: Omit<CustomRule, 'id' | 'enabled'> };
+const templates = (): Template[] => [
+  { title: tr('ชื่อโครงการลับ', 'Secret project names'), desc: tr('โค้ดเนม ชื่อผลิตภัณฑ์ที่ยังไม่เปิดตัว', 'Code names, unreleased product names'), rule: { name: tr('ชื่อโครงการลับ', 'Secret project names'), tag: 'PROJECT', kind: 'words', terms: [], block: true } },
+  { title: tr('ชื่อลูกค้า / คู่ค้า', 'Customers / partners'), desc: tr('รายชื่อบริษัทหรือบุคคลที่เป็นลูกค้า', 'Names of companies or people who are customers'), rule: { name: tr('ชื่อลูกค้า', 'Customers'), tag: 'CLIENT', kind: 'words', terms: [], block: false } },
+  { title: tr('รหัสพนักงาน', 'Employee IDs'), desc: tr('รูปแบบเลขของบริษัท เช่น EMP-#####', 'Your company’s number format, for example EMP-#####'), rule: { name: tr('รหัสพนักงาน', 'Employee IDs'), tag: 'EMPLOYEE_ID', kind: 'pattern', terms: ['EMP-#####'], block: false } },
+  { title: tr('เลขสัญญา / เคส', 'Contract / case numbers'), desc: tr('เช่น CT-####-#### หรือ CASE######', 'For example CT-####-#### or CASE######'), rule: { name: tr('เลขสัญญา', 'Contract numbers'), tag: 'CONTRACT', kind: 'pattern', terms: [], block: false } },
 ];
 
 const newId = () => (crypto.randomUUID?.() ?? Math.random().toString(36).slice(2)).slice(0, 8);
@@ -49,16 +53,16 @@ function RuleCard({ rule, readOnly, onChange, onDelete }: { rule: CustomRule; re
   return (
     <article className={`card${rule.enabled ? '' : ' off'}`} data-rule={rule.id}>
       <div className="card-top">
-        <input className="name" value={rule.name} placeholder="ชื่อกฎ เช่น ชื่อโครงการลับ" disabled={readOnly} aria-label="ชื่อกฎ" onChange={(e) => set({ name: e.target.value })} />
-        <label className="opt-inline" title="ปิดชั่วคราว">
-          <input className="sw" type="checkbox" checked={rule.enabled} disabled={readOnly} onChange={(e) => set({ enabled: e.target.checked })} aria-label="เปิดใช้กฎนี้" />
+        <input className="name" value={rule.name} placeholder={tr('ชื่อกฎ เช่น ชื่อโครงการลับ', 'Rule name, for example Secret project names')} disabled={readOnly} aria-label={tr('ชื่อกฎ', 'Rule name')} onChange={(e) => set({ name: e.target.value })} />
+        <label className="opt-inline" title={tr('ปิดชั่วคราว', 'Turn off for now')}>
+          <input className="sw" type="checkbox" checked={rule.enabled} disabled={readOnly} onChange={(e) => set({ enabled: e.target.checked })} aria-label={tr('เปิดใช้กฎนี้', 'Enable this rule')} />
         </label>
       </div>
 
-      <div className="seg" role="radiogroup" aria-label="ชนิดของกฎ">
-        {(Object.keys(KIND_LABEL) as RuleKind[]).map((k) => (
+      <div className="seg" role="radiogroup" aria-label={tr('ชนิดของกฎ', 'Rule type')}>
+        {(Object.keys(kindLabel()) as RuleKind[]).map((k) => (
           <button key={k} role="radio" aria-checked={rule.kind === k} className={rule.kind === k ? 'on' : ''} disabled={readOnly} onClick={() => set({ kind: k })}>
-            {KIND_LABEL[k]}
+            {kindLabel()[k]}
           </button>
         ))}
       </div>
@@ -69,13 +73,13 @@ function RuleCard({ rule, readOnly, onChange, onDelete }: { rule: CustomRule; re
         rows={Math.min(8, Math.max(3, termsText.split('\n').length + 1))}
         placeholder={rule.kind === 'words' ? 'Project Falcon\nโครงการเหยี่ยว' : rule.kind === 'pattern' ? 'EMP-#####' : 'CASE-\\d{6}'}
         disabled={readOnly}
-        aria-label="รายการ"
+        aria-label={tr('รายการ', 'Items')}
         onChange={(e) => {
           setTermsText(e.target.value);
           set({ terms: e.target.value.split('\n').map((t) => t.trim()).filter(Boolean) });
         }}
       />
-      <div className="hint">{KIND_HINT[rule.kind]}</div>
+      <div className="hint">{kindHint()[rule.kind]}</div>
       {errors.map(([t, e]) => (
         <div className="hint err" key={t}>
           <code>{t}</code> — {e}
@@ -84,19 +88,19 @@ function RuleCard({ rule, readOnly, onChange, onDelete }: { rule: CustomRule; re
 
       <div className="card-foot">
         <label className="tag">
-          แทนด้วย
+          {tr('แทนด้วย', 'Replace with')}
           <code>[</code>
-          <input value={rule.tag} disabled={readOnly} aria-label="ชื่อรหัสที่ใช้แทน" onChange={(e) => set({ tag: e.target.value.toUpperCase() })} onBlur={() => set({ tag: sanitizeTag(rule.tag) })} />
+          <input value={rule.tag} disabled={readOnly} aria-label={tr('ชื่อรหัสที่ใช้แทน', 'Placeholder name')} onChange={(e) => set({ tag: e.target.value.toUpperCase() })} onBlur={() => set({ tag: sanitizeTag(rule.tag) })} />
           <code>_1]</code>
         </label>
         <label className="opt-inline">
           <input className="ck" type="checkbox" checked={rule.block} disabled={readOnly} onChange={(e) => set({ block: e.target.checked })} />
-          ห้ามส่งค่าจริง
+          {tr('ห้ามส่งค่าจริง', 'Never send the real value')}
         </label>
         <div className="grow" />
         {!readOnly && (
           <button className="link" onClick={onDelete}>
-            ลบกฎ
+            {tr('ลบกฎ', 'Delete rule')}
           </button>
         )}
       </div>
@@ -106,7 +110,7 @@ function RuleCard({ rule, readOnly, onChange, onDelete }: { rule: CustomRule; re
 
 /** Live preview: what ThaiGuard would flag in a sample, with every layer plus these rules. */
 function Tester({ org }: { org: OrgConfig }) {
-  const [text, setText] = useState('สรุปความคืบหน้า Project Falcon ของลูกค้า ACME ให้หน่อย ผู้รับผิดชอบ EMP-00123 โทร 081-234-5678');
+  const [text, setText] = useState(tr('สรุปความคืบหน้า Project Falcon ของลูกค้า ACME ให้หน่อย ผู้รับผิดชอบ EMP-00123 โทร 081-234-5678', 'Summarise progress on Project Falcon for client ACME. Owner EMP-00123, phone 081-234-5678'));
   const compiled = useMemo(() => compileOrg(org), [org]);
   const spans = useMemo(() => detect(text, { org: compiled }), [text, compiled]);
   const parts: Array<{ t: string; s?: (typeof spans)[number] }> = [];
@@ -119,9 +123,9 @@ function Tester({ org }: { org: OrgConfig }) {
 
   return (
     <section>
-      <h2>ทดลองตรวจ</h2>
-      <p className="sub">พิมพ์ตัวอย่างข้อความ แล้วดูว่า SendSure จะถามเรื่องอะไรบ้าง (กฎในเครื่อง + กฎขององค์กร · ยังไม่รวมโมเดล AI)</p>
-      <textarea className="terms sample" rows={3} value={text} onChange={(e) => setText(e.target.value)} aria-label="ข้อความทดลอง" />
+      <h2>{tr('ทดลองตรวจ', 'Try it')}</h2>
+      <p className="sub">{tr('พิมพ์ตัวอย่างข้อความ แล้วดูว่า SendSure จะถามเรื่องอะไรบ้าง (กฎในเครื่อง + กฎขององค์กร · ยังไม่รวมโมเดล AI)', 'Type a sample and see what SendSure would ask about (built-in rules + your organisation’s rules; the AI model is not included)')}</p>
+      <textarea className="terms sample" rows={3} value={text} onChange={(e) => setText(e.target.value)} aria-label={tr('ข้อความทดลอง', 'Sample text')} />
       <div className="preview" aria-live="polite">
         {parts.map((p, i) =>
           p.s ? (
@@ -134,14 +138,14 @@ function Tester({ org }: { org: OrgConfig }) {
         )}
       </div>
       <ul className="found">
-        {spans.length === 0 && <li className="muted">ไม่พบอะไร — ข้อความนี้จะส่งได้เลยโดยไม่ถาม</li>}
+        {spans.length === 0 && <li className="muted">{tr('ไม่พบอะไร — ข้อความนี้จะส่งได้เลยโดยไม่ถาม', 'Nothing found: this text would be sent without asking')}</li>}
         {spans.map((s, i) => (
           <li key={i}>
             <span className="kind">{labelOf(s)}</span>
             <span className="grow val">{text.slice(s.start, s.end)}</span>
             <code>[{familyOf(s)}_…]</code>
-            {s.type === 'CUSTOM' && <span className="pill">องค์กร</span>}
-            {(s.action === 'block' || s.type === 'SECRET') && <span className="pill dark">ห้ามส่ง</span>}
+            {s.type === 'CUSTOM' && <span className="pill">{tr('องค์กร', 'Org')}</span>}
+            {(s.action === 'block' || s.type === 'SECRET') && <span className="pill dark">{tr('ห้ามส่ง', 'Blocked')}</span>}
           </li>
         ))}
       </ul>
@@ -150,6 +154,7 @@ function Tester({ org }: { org: OrgConfig }) {
 }
 
 function Options() {
+  useLang();
   const [admin, setAdmin] = useState<OrgConfig>({ rules: [], allow: [] });
   const [team, setTeam] = useState<OrgConfig>({ rules: [], allow: [] });
   const [user, setUser] = useState<OrgConfig | null>(null);
@@ -179,7 +184,7 @@ function Options() {
     clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(() => {
       void saveUserOrg(next).then(() => {
-        setStatus('บันทึกแล้ว · ใช้กับแท็บแชทที่เปิดอยู่ทันที');
+        setStatus(tr('บันทึกแล้ว · ใช้กับแท็บแชทที่เปิดอยู่ทันที', 'Saved. Applies to open chat tabs straight away'));
         window.setTimeout(() => setStatus(''), 2500);
       });
     }, 350);
@@ -188,7 +193,7 @@ function Options() {
   if (!user) return null;
   const merged = mergeOrg(mergeOrg(admin, team), user);
   const setRule = (i: number, r: CustomRule) => update({ ...user, rules: user.rules.map((x, j) => (j === i ? r : x)) });
-  const addRule = (t: (typeof TEMPLATES)[number]['rule'] | null) =>
+  const addRule = (t: Template['rule'] | null) =>
     update({
       ...user,
       rules: [...user.rules, { id: newId(), enabled: true, ...(t ?? { name: '', tag: 'CUSTOM', kind: 'words', terms: [], block: false }) }],
@@ -210,9 +215,9 @@ function Options() {
       const allow = [...new Set([...user.allow, ...cfg.allow])];
       update({ rules: [...user.rules, ...rules], allow });
       setAllowText(allow.join('\n'));
-      setStatus(`นำเข้า ${rules.length} กฎ, ${cfg.allow.length} รายการยกเว้น`);
+      setStatus(tr(`นำเข้า ${rules.length} กฎ, ${cfg.allow.length} รายการยกเว้น`, `Imported ${rules.length} rule${rules.length === 1 ? '' : 's'} and ${cfg.allow.length} allow-list entr${cfg.allow.length === 1 ? 'y' : 'ies'}`));
     } catch {
-      setStatus('ไฟล์ไม่ใช่ JSON ของ SendSure');
+      setStatus(tr('ไฟล์ไม่ใช่ JSON ของ SendSure', 'That file is not a SendSure JSON'));
     }
   };
 
@@ -222,10 +227,9 @@ function Options() {
         <div className="brand">
           <Wordmark height={40} />
         </div>
-        <h1>ข้อมูลขององค์กร</h1>
+        <h1>{tr('ข้อมูลขององค์กร', 'Organisation data')}</h1>
         <p className="sub">
-          เพิ่มข้อมูลที่เฉพาะองค์กรของคุณรู้ว่าสำคัญ เช่น ชื่อโครงการ รายชื่อลูกค้า รูปแบบรหัสพนักงาน SendSure จะถามก่อนส่งเหมือนข้อมูลส่วนตัวอื่น
-          และแทนด้วยรหัสที่คุณตั้ง ทั้งหมดทำงานในเครื่อง ไม่มีการส่งออก
+          {tr('เพิ่มข้อมูลที่เฉพาะองค์กรของคุณรู้ว่าสำคัญ เช่น ชื่อโครงการ รายชื่อลูกค้า รูปแบบรหัสพนักงาน SendSure จะถามก่อนส่งเหมือนข้อมูลส่วนตัวอื่น และแทนด้วยรหัสที่คุณตั้ง ทั้งหมดทำงานในเครื่อง ไม่มีการส่งออก', 'Add data only your organisation knows is important, such as project names, customer lists, employee ID formats. SendSure asks before sending, like any other personal data, and replaces it with the placeholder you choose. Everything runs on this device and nothing is sent out.')}
         </p>
       </header>
 
@@ -236,63 +240,63 @@ function Options() {
       {team.rules.length + team.allow.length > 0 && (
         <section>
           <h2>
-            จากคอนโซลขององค์กร <span className="pill dark">ล็อก</span>
+            {tr('จากคอนโซลขององค์กร', 'From your organisation’s console')} <span className="pill dark">{tr('ล็อก', 'Locked')}</span>
           </h2>
-          <p className="sub">ผู้ดูแลแก้ได้ในคอนโซล SendSure แผน Team ซิงก์มาเก็บในเครื่องนี้ ใช้ได้แม้ออฟไลน์</p>
+          <p className="sub">{tr('ผู้ดูแลแก้ได้ในคอนโซล SendSure แผน Team ซิงก์มาเก็บในเครื่องนี้ ใช้ได้แม้ออฟไลน์', 'Admins edit these in the SendSure console. The Team plan syncs them to this device, so they work offline')}</p>
           <div className="cards">
             {team.rules.map((r) => (
               <RuleCard key={r.id} rule={r} readOnly />
             ))}
           </div>
-          {team.allow.length > 0 && <div className="hint">ยกเว้น: {team.allow.join(', ')}</div>}
+          {team.allow.length > 0 && <div className="hint">{tr('ยกเว้น', 'Allowed')}: {team.allow.join(', ')}</div>}
         </section>
       )}
 
       {admin.rules.length + admin.allow.length > 0 && (
         <section>
           <h2>
-            จากผู้ดูแลระบบ <span className="pill dark">ล็อก</span>
+            {tr('จากผู้ดูแลระบบ', 'From your administrator')} <span className="pill dark">{tr('ล็อก', 'Locked')}</span>
           </h2>
-          <p className="sub">กำหนดผ่าน Chrome enterprise policy แก้ที่นี่ไม่ได้</p>
+          <p className="sub">{tr('กำหนดผ่าน Chrome enterprise policy แก้ที่นี่ไม่ได้', 'Set by Chrome enterprise policy; it cannot be changed here')}</p>
           <div className="cards">
             {admin.rules.map((r) => (
               <RuleCard key={r.id} rule={r} readOnly />
             ))}
           </div>
-          {admin.allow.length > 0 && <div className="hint">ยกเว้น: {admin.allow.join(', ')}</div>}
+          {admin.allow.length > 0 && <div className="hint">{tr('ยกเว้น', 'Allowed')}: {admin.allow.join(', ')}</div>}
         </section>
       )}
 
       <section>
-        <h2>กฎของคุณ ({user.rules.length})</h2>
+        <h2>{tr('กฎของคุณ', 'Your rules')} ({user.rules.length})</h2>
         <div className="cards">
           {user.rules.map((r, i) => (
             <RuleCard key={r.id} rule={r} onChange={(x) => setRule(i, x)} onDelete={() => update({ ...user, rules: user.rules.filter((_, j) => j !== i) })} />
           ))}
         </div>
         <div className="templates">
-          {TEMPLATES.map((t) => (
+          {templates().map((t) => (
             <button key={t.title} className="tpl" onClick={() => addRule(t.rule)}>
               <b>+ {t.title}</b>
               <span>{t.desc}</span>
             </button>
           ))}
           <button className="tpl" onClick={() => addRule(null)}>
-            <b>+ กฎเปล่า</b>
-            <span>กำหนดเองทั้งหมด</span>
+            <b>{tr('+ กฎเปล่า', '+ Blank rule')}</b>
+            <span>{tr('กำหนดเองทั้งหมด', 'Set everything yourself')}</span>
           </button>
         </div>
       </section>
 
       <section>
-        <h2>ไม่ต้องถาม</h2>
-        <p className="sub">ค่าที่ไม่ใช่ความลับ SendSure จะไม่ถามเลย แม้กฎอื่นหรือโมเดล AI จะจับได้ เช่น เบอร์ call center หรืออีเมลกลางของบริษัท หนึ่งรายการต่อบรรทัด</p>
+        <h2>{tr('ไม่ต้องถาม', 'Don’t ask')}</h2>
+        <p className="sub">{tr('ค่าที่ไม่ใช่ความลับ SendSure จะไม่ถามเลย แม้กฎอื่นหรือโมเดล AI จะจับได้ เช่น เบอร์ call center หรืออีเมลกลางของบริษัท หนึ่งรายการต่อบรรทัด', 'Values that are not secret: SendSure never asks about these, even if another rule or the AI model finds them. For example your call-centre number or a shared company email. One per line')}</p>
         <textarea
           className="terms"
           rows={4}
           value={allowText}
           placeholder={'02-123-4567\ncontact@company.co.th'}
-          aria-label="รายการที่ไม่ต้องถาม"
+          aria-label={tr('รายการที่ไม่ต้องถาม', 'Values not to ask about')}
           onChange={(e) => {
             setAllowText(e.target.value);
             update({ ...user, allow: e.target.value.split('\n').map((t) => t.trim()).filter((t) => t.length >= 2) });
@@ -301,18 +305,24 @@ function Options() {
       </section>
 
       <footer>
-        <button onClick={exportJson}>ส่งออก JSON</button>
-        <button onClick={() => fileRef.current?.click()}>นำเข้า JSON</button>
+        <button onClick={exportJson}>{tr('ส่งออก JSON', 'Export JSON')}</button>
+        <button onClick={() => fileRef.current?.click()}>{tr('นำเข้า JSON', 'Import JSON')}</button>
         <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && void importJson(e.target.files[0])} />
         <span className="msg" role="status">
           {status}
         </span>
       </footer>
       <p className="sub small">
-        แจกกฎให้ทั้งองค์กร: ส่งออก JSON แล้วให้ผู้ดูแลตั้งเป็น Chrome policy (คีย์ <code>rules</code> และ <code>allow</code>) ดูวิธีใน README หัวข้อ "องค์กร"
+        {tr('แจกกฎให้ทั้งองค์กร: ส่งออก JSON แล้วให้ผู้ดูแลตั้งเป็น Chrome policy (คีย์', 'To roll rules out to everyone: export JSON and have your admin set it as Chrome policy (keys')} <code>rules</code> {tr('และ', 'and')} <code>allow</code>){' '}
+        {tr('ดูวิธีใน README หัวข้อ "องค์กร"', 'see the README, section “องค์กร”.')}
       </p>
     </main>
   );
 }
 
-ReactDOM.createRoot(document.getElementById('root')!).render(<Options />);
+// Render once the language is known, so the first paint (and the sample text) is already in it.
+void loadSettings().then((s) => {
+  setLang(s.lang);
+  onSettingsChanged((n) => setLang(n.lang));
+  ReactDOM.createRoot(document.getElementById('root')!).render(<Options />);
+});

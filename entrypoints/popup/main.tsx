@@ -6,7 +6,12 @@ import '@fontsource/inter-tight/latin-600.css';
 import '@fontsource/anuphan/thai-400.css';
 import '@fontsource/anuphan/thai-500.css';
 import '@fontsource/anuphan/thai-600.css';
-import { ENTITY_TYPES, TYPE_LABEL_TH, type EntityType } from '../../src/core/types';
+import { ENTITY_TYPES, typeLabel, type EntityType } from '../../src/core/types';
+import { dateLocale, setLang, tr } from '../../src/i18n';
+import { SITES } from '../../src/sites/sites';
+import { weekSummary } from '../../src/storage/summary';
+import { isPausedEverywhere, minutesLeft, pauseForPatch, resumePatch, setSiteOffPatch } from '../../src/storage/pause';
+import { useLang } from '../../src/ui/useLang';
 import { sendToBackground, type ModelStatus } from '../../src/messaging/protocol';
 import { isAllowedModelHost, loadSettings, saveSettings, type Settings } from '../../src/storage/settings';
 import { loadAudit, clearAudit, type AuditEntry } from '../../src/storage/audit';
@@ -32,19 +37,19 @@ function KeptList() {
   if (items.length === 0) return null;
   return (
     <section>
-      <div className="h">ส่งตามจริงโดยไม่ถามซ้ำ ({items.length})</div>
+      <div className="h">{tr('ส่งตามจริงโดยไม่ถามซ้ำ', 'Sent as is, not asked again')} ({items.length})</div>
       <ul className="kept-list">
         {items.map((k) => (
           <li key={`${k.chat}|${k.key}`}>
             <span className="kept-type">{k.label}</span>
             <span className="grow kept-val">{k.masked}</span>
-            <button className="kept-del" onClick={() => void unkeep(k.chat, k.key)} aria-label={`เลิกยกเว้น ${k.label}`}>
-              ลบ
+            <button className="kept-del" onClick={() => void unkeep(k.chat, k.key)} aria-label={`${tr('เลิกยกเว้น', 'Stop allowing')} ${k.label}`}>
+              {tr('ลบ', 'Remove')}
             </button>
           </li>
         ))}
       </ul>
-      <div className="hint">ลบแล้ว SendSure จะถามเรื่องค่านั้นอีกครั้งเมื่อส่ง</div>
+      <div className="hint">{tr('ลบแล้ว SendSure จะถามเรื่องค่านั้นอีกครั้งเมื่อส่ง', 'After removing, SendSure will ask about that value again when you send')}</div>
     </section>
   );
 }
@@ -62,11 +67,11 @@ function OrgLink() {
     <section>
       <button className="org-link" onClick={() => void chrome.runtime.openOptionsPage()}>
         <span className="grow">
-          <b>ข้อมูลขององค์กร</b>
+          <b>{tr('ข้อมูลขององค์กร', 'Organisation data')}</b>
           <span className="hint">
             {n && n.rules > 0
-              ? `ใช้อยู่ ${n.rules} กฎ${n.admin ? ` (จากผู้ดูแล ${n.admin})` : ''}`
-              : 'เพิ่มชื่อโครงการ รายชื่อลูกค้า รูปแบบรหัสของบริษัท'}
+              ? tr(`ใช้อยู่ ${n.rules} กฎ${n.admin ? ` (จากผู้ดูแล ${n.admin})` : ''}`, `${n.rules} rule${n.rules === 1 ? '' : 's'} in use${n.admin ? ` (${n.admin} from your admin)` : ''}`)
+              : tr('เพิ่มชื่อโครงการ รายชื่อลูกค้า รูปแบบรหัสของบริษัท', 'Add project names, customer lists, company ID formats')}
           </span>
         </span>
         <span aria-hidden="true">→</span>
@@ -93,7 +98,7 @@ function SelfTest() {
       setResults(res);
     } catch {
       // No content script in this tab: not a supported site, or the tab was open before the extension loaded.
-      setError('เปิดหน้า ChatGPT / Claude / Gemini แล้วกดใหม่ ถ้าเพิ่งติดตั้งหรือรีโหลด extension ให้รีเฟรชหน้านั้นก่อน (F5)');
+      setError(tr('เปิดหน้า ChatGPT / Claude / Gemini แล้วกดใหม่ ถ้าเพิ่งติดตั้งหรือรีโหลด extension ให้รีเฟรชหน้านั้นก่อน (F5)', 'Open a ChatGPT / Claude / Gemini page and press again. If you just installed or reloaded the extension, refresh that page first (F5)'));
     } finally {
       setBusy(false);
     }
@@ -103,22 +108,22 @@ function SelfTest() {
   return (
     <section className="selftest">
       <div className="row">
-        <span className="muted">ทดสอบระบบบนหน้านี้</span>
+        <span className="muted">{tr('ทดสอบระบบบนหน้านี้', 'Test SendSure on this page')}</span>
         <button className="test-btn" onClick={() => void run()} disabled={busy}>
-          {busy ? 'กำลังทดสอบ…' : 'ทดสอบ'}
+          {busy ? tr('กำลังทดสอบ…', 'Testing…') : tr('ทดสอบ', 'Test')}
         </button>
       </div>
-      <div className="hint">ใช้ข้อมูลปลอม ไม่ส่งข้อความจริง ช่องพิมพ์ต้องว่างก่อน</div>
+      <div className="hint">{tr('ใช้ข้อมูลปลอม ไม่ส่งข้อความจริง ช่องพิมพ์ต้องว่างก่อน', 'Uses made-up data, sends nothing real. The message box must be empty first')}</div>
       {error && <div className="hint err">{error}</div>}
       {results && (
         <>
           <div className="test-sum">
-            ผ่าน {passed}/{results.length}
+            {tr('ผ่าน', 'Passed')} {passed}/{results.length}
           </div>
           <ul className="test-list">
             {results.map((r, i) => (
               <li key={i} className={r.ok ? 'ok' : 'bad'}>
-                <span className="mark" aria-label={r.ok ? 'ผ่าน' : 'ไม่ผ่าน'}>
+                <span className="mark" aria-label={r.ok ? tr('ผ่าน', 'passed') : tr('ไม่ผ่าน', 'failed')}>
                   {r.ok ? '✓' : '✕'}
                 </span>
                 <span className="grow">
@@ -138,17 +143,121 @@ function SelfTest() {
 const WEEK = 7 * 24 * 3600 * 1000;
 
 function modelText(s: ModelStatus | null): string {
-  if (!s) return 'กำลังตรวจสอบ…';
+  if (!s) return tr('กำลังตรวจสอบ…', 'Checking…');
   switch (s.state) {
     case 'ready':
-      return `พร้อม · ${s.device === 'webgpu' ? 'WebGPU' : 'CPU'}`;
+      return `${tr('พร้อม', 'Ready')} · ${s.device === 'webgpu' ? 'WebGPU' : 'CPU'}`;
     case 'loading':
-      return `กำลังโหลด ${Math.round(s.progress)}%`;
+      return `${tr('กำลังโหลด', 'Loading')} ${Math.round(s.progress)}%`;
     case 'error':
-      return 'โหลดไม่สำเร็จ · ใช้กฎไทยอย่างเดียว';
+      return tr('โหลดไม่สำเร็จ · ใช้กฎไทยอย่างเดียว', 'Failed to load · using the rules only');
     default:
-      return 'ยังไม่โหลด';
+      return tr('ยังไม่โหลด', 'Not loaded');
   }
+}
+
+/**
+ * Quick controls: pause for 10 minutes or resume, and SendSure on/off per site (the open tab's site first). The same
+ * state the keyboard shortcut and the on-page "paused" bar change (src/storage/pause.ts).
+ */
+function QuickControls({ settings, update }: { settings: Settings; update: (p: Partial<Settings>) => Promise<void> }) {
+  const [tabSite, setTabSite] = useState<string | null>(null);
+  const [shortcut, setShortcut] = useState('');
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    void chrome.tabs.query({ active: true, currentWindow: true }).then(([t]) => {
+      try {
+        const host = new URL(t?.url ?? '').hostname;
+        setTabSite(SITES.find((s) => s.matches(host))?.id ?? null);
+      } catch {
+        setTabSite(null);
+      }
+    });
+    void chrome.commands.getAll().then((cs) => setShortcut(cs.find((c) => c.name === 'toggle-protection')?.shortcut ?? ''));
+    const id = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(id);
+  }, []);
+  const everywhere = isPausedEverywhere(settings, now);
+  const timed = settings.active && settings.pausedUntil > now;
+  const ordered = [...SITES].sort((a, b) => (a.id === tabSite ? -1 : b.id === tabSite ? 1 : 0));
+  return (
+    <section className="quick">
+      <div className="row">
+        <span className={everywhere ? 'paused-txt' : 'muted'}>
+          {timed
+            ? tr(`หยุดชั่วคราว · เหลือ ${minutesLeft(settings.pausedUntil, now)} นาที`, `Paused · ${minutesLeft(settings.pausedUntil, now)} min left`)
+            : !settings.active
+              ? tr('ปิดอยู่ทุกเว็บ', 'Off on every site')
+              : tr('ปกป้องอยู่', 'Protecting')}
+        </span>
+        {everywhere ? (
+          <button className="test-btn" onClick={() => void update(resumePatch())}>{tr('เปิดต่อ', 'Resume')}</button>
+        ) : (
+          <button className="test-btn" onClick={() => void update(pauseForPatch(Date.now()))}>{tr('หยุด 10 นาที', 'Pause 10 min')}</button>
+        )}
+      </div>
+      <div className="hint">
+        {shortcut ? tr(`ทางลัด ${shortcut}: หยุด 10 นาที กดอีกครั้งเพื่อเปิดต่อ`, `Shortcut ${shortcut}: pause 10 minutes, press again to resume`) : tr('ยังไม่ได้ตั้งทางลัด ตั้งได้ที่ chrome://extensions/shortcuts', 'No shortcut set. You can set one at chrome://extensions/shortcuts')}
+      </div>
+      <details className="sites">
+        <summary>{tabSite ? tr(`เว็บนี้ (${SITES.find((s) => s.id === tabSite)!.name}) และเว็บอื่น`, `This site (${SITES.find((s) => s.id === tabSite)!.name}) and others`) : tr('เปิด/ปิดตามเว็บ', 'On / off by site')}</summary>
+        {ordered.map((s) => (
+          <label key={s.id} className="opt">
+            {s.name}
+            <input className="sw" type="checkbox" checked={!settings.siteOff.includes(s.id)} aria-label={`${s.name}`} onChange={(e) => void update(setSiteOffPatch(settings, s.id, !e.target.checked))} />
+          </label>
+        ))}
+      </details>
+    </section>
+  );
+}
+
+/** "This week": what was hidden, by day, type and site. Counts only, from the local audit log. */
+function WeekCard({ audit }: { audit: AuditEntry[] }) {
+  const w = useMemo(() => weekSummary(audit, Date.now()), [audit]);
+  const siteName = (id: string) => SITES.find((s) => s.id === id)?.name ?? id;
+  if (w.events === 0 && w.keptAsIs === 0) return null;
+  const max = Math.max(1, ...w.days.map((d) => d.items));
+  const dayName = (ts: number) => new Date(ts).toLocaleDateString(dateLocale(), { weekday: 'narrow' });
+  return (
+    <section className="week" aria-label={tr('สรุปสัปดาห์นี้', 'This week')}>
+      <div className="h">{tr('สัปดาห์นี้', 'This week')}</div>
+      <div className="week-days" role="img" aria-label={w.days.map((d) => d.items).join(', ')}>
+        {w.days.map((d) => (
+          <div key={d.start} className="wd" title={`${new Date(d.start).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short' })}: ${d.items}`}>
+            <div className="wd-bar" style={{ height: `${Math.max(d.items ? 12 : 3, (d.items / max) * 100)}%` }} />
+            <span>{dayName(d.start)}</span>
+          </div>
+        ))}
+      </div>
+      {w.byType.length > 0 && (
+        <ul className="week-list">
+          {w.byType.slice(0, 5).map((t) => (
+            <li key={t.type}>
+              <span className="grow">{typeLabel(t.type)}</span>
+              <b>{t.items}</b>
+            </li>
+          ))}
+        </ul>
+      )}
+      {w.bySite.length > 0 && (
+        <>
+          <div className="h h2">{tr('ตามเว็บไซต์', 'By site')}</div>
+          <ul className="week-list">
+            {w.bySite.slice(0, 5).map((s) => (
+              <li key={s.site}>
+                <span className="grow">{siteName(s.site)}</span>
+                <span className="muted">{tr(`${s.events} ครั้ง`, `${s.events} time${s.events === 1 ? '' : 's'}`)}</span>
+                <b>{s.items}</b>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {w.keptAsIs > 0 && <div className="hint">{tr(`ส่งตามจริงโดยเลือกเอง ${w.keptAsIs} รายการ`, `${w.keptAsIs} item${w.keptAsIs === 1 ? '' : 's'} you chose to send as they were`)}</div>}
+      <div className="hint">{tr('นับเท่านั้น ไม่เก็บเนื้อหา เก็บในเครื่องนี้', 'Counts only, no content, stored on this device')}</div>
+    </section>
+  );
 }
 
 /** Static fallback for GrainField when WebGL is unavailable. Never animate a filtered element. */
@@ -177,8 +286,12 @@ function Popup() {
   const [msg, setMsg] = useState('');
   const [mirrorError, setMirrorError] = useState('');
 
+  useLang(); // re-render when the language changes
   useEffect(() => {
-    void loadSettings().then(setSettings);
+    void loadSettings().then((s) => {
+      setLang(s.lang);
+      setSettings(s);
+    });
     void loadAudit().then(setAudit);
     const poll = () => sendToBackground<ModelStatus>({ type: 'MODEL_STATUS' }).then(setStatus).catch(() => {});
     poll();
@@ -201,7 +314,7 @@ function Popup() {
     const top = Object.entries(byType)
       .sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0))
       .slice(0, 3)
-      .map(([t, n]) => `${TYPE_LABEL_TH[t as EntityType]} ${n}`);
+      .map(([t, n]) => `${typeLabel(t as EntityType)} ${n}`);
     return { events: recent.length, items, top };
   }, [audit]);
 
@@ -209,42 +322,67 @@ function Popup() {
 
   if (!settings) return null;
 
-  const update = async (patch: Partial<Settings>) => setSettings(await saveSettings(patch));
+  const update = async (patch: Partial<Settings>) => {
+    const next = await saveSettings(patch);
+    setLang(next.lang);
+    setSettings(next);
+  };
   const flash = (t: string) => {
     setMsg(t);
     setTimeout(() => setMsg(''), 2000);
   };
 
   return (
-    <div className={`p${settings.active ? '' : ' off'}`}>
+    <div className={`p${isPausedEverywhere(settings, Date.now()) ? ' off' : ''}`}>
       <header className="hero">
-        <GrainField calm={!settings.active} fallback={<Grain />} />
+        <GrainField calm={isPausedEverywhere(settings, Date.now())} fallback={<Grain />} />
         <div className="hero-in">
           <div className="hero-top">
             <span className="word">
               <Wordmark height={30} light />
             </span>
             <label className="on">
-              {settings.active ? 'เปิดอยู่' : 'ปิดอยู่'}
+              {settings.active && settings.pausedUntil > Date.now() ? tr('หยุดชั่วคราว', 'Paused') : settings.active ? tr('เปิดอยู่', 'On') : tr('ปิดอยู่', 'Off')}
               <input
                 className="sw inv"
                 type="checkbox"
                 checked={settings.active}
                 onChange={(e) => void update({ active: e.target.checked })}
-                aria-label="เปิดหรือปิด SendSure"
+                aria-label={tr('เปิดหรือปิด SendSure', 'Turn SendSure on or off')}
               />
             </label>
           </div>
           <div className="grow" />
           <div className="big" aria-label={String(stats.items)}>{shownItems}</div>
-          <div className="cap">รายการที่ปกป้องใน 7 วัน</div>
-          <div className="meta">{[`${stats.events} ครั้ง`, ...stats.top].join(' · ')}</div>
+          <div className="cap">{tr('รายการที่ปกป้องใน 7 วัน', 'items protected in 7 days')}</div>
+          <div className="meta">{[tr(`${stats.events} ครั้ง`, `${stats.events} time${stats.events === 1 ? '' : 's'}`), ...stats.top].join(' · ')}</div>
         </div>
       </header>
 
+      {!settings.useMl && !settings.aiOfferSeen && (
+        <section className="offer" aria-labelledby="offer-title">
+          <b id="offer-title">{tr('ให้ AI ช่วยตรวจเพิ่ม?', 'Let AI help check?')}</b>
+          <p>
+            {tr(
+              'โมเดล AI ในเครื่องช่วยจับชื่อภาษาอังกฤษและข้อมูลที่กฎไม่รู้จัก การเปิดจะดาวน์โหลดไฟล์โมเดลประมาณ 0.9 GB ครั้งเดียว จาก Hugging Face (คำขอไม่มีข้อความของคุณ) ถ้าไม่เปิด กฎภาษาไทยยังทำงานเต็มที่',
+              'An on-device AI model helps catch English names and things the rules don’t know. Turning it on downloads about 0.9 GB once, from Hugging Face (the request carries none of your text). If you leave it off, the Thai and built-in rules still work in full.',
+            )}
+          </p>
+          <div className="offer-btns">
+            <button className="offer-yes" onClick={() => void update({ useMl: true, aiOfferSeen: true })}>
+              {tr('เปิดโมเดล AI (~0.9 GB)', 'Turn on the AI model (~0.9 GB)')}
+            </button>
+            <button className="offer-no" onClick={() => void update({ aiOfferSeen: true })}>
+              {tr('ไว้ทีหลัง', 'Not now')}
+            </button>
+          </div>
+          <div className="hint">{tr('เปลี่ยนใจได้ทุกเมื่อที่ “ใช้โมเดล AI ช่วยตรวจ” ด้านล่าง', 'You can change this any time under “Use the AI model to help check” below')}</div>
+        </section>
+      )}
+
       <section className="model">
         <div className="row">
-          <span className="muted">โมเดล AI</span>
+          <span className="muted">{tr('โมเดล AI', 'AI model')}</span>
           <span className={`status s-${status?.state ?? 'idle'}`}>
             <span className="dot" />
             {modelText(status)}
@@ -260,8 +398,12 @@ function Popup() {
             {status.error.slice(0, 160)}
           </div>
         )}
-        {status?.state !== 'ready' && <div className="hint">ระหว่างนี้กฎภาษาไทยทำงานเต็มที่แล้ว</div>}
+        {status?.state !== 'ready' && <div className="hint">{tr('ระหว่างนี้กฎภาษาไทยทำงานเต็มที่แล้ว', 'Meanwhile the rules already work in full')}</div>}
       </section>
+
+      <QuickControls settings={settings} update={update} />
+
+      <WeekCard audit={audit} />
 
       <SelfTest />
 
@@ -270,7 +412,7 @@ function Popup() {
       <OrgLink />
 
       <section>
-        <div className="h">ประเภทข้อมูล</div>
+        <div className="h">{tr('ประเภทข้อมูล', 'Data types')}</div>
         <div className="grid">
           {ENTITY_TYPES.map((t) => (
             <label key={t} className="chk">
@@ -281,7 +423,7 @@ function Popup() {
                 disabled={t === 'SECRET'}
                 onChange={(e) => void update({ enabled: { ...settings.enabled, [t]: e.target.checked } })}
               />
-              {TYPE_LABEL_TH[t]}
+              {typeLabel(t)}
             </label>
           ))}
         </div>
@@ -289,24 +431,63 @@ function Popup() {
 
       <section className="opts">
         <label className="opt">
-          ถามเมื่อวางข้อความที่มีข้อมูลส่วนตัว
+          {tr('ภาษา', 'Language')}
+          <select id="lang" className="lang" value={settings.lang} onChange={(e) => void update({ lang: e.target.value === 'en' ? 'en' : 'th' })} aria-label="ภาษา / Language">
+            <option value="th">ไทย</option>
+            <option value="en">English</option>
+          </select>
+        </label>
+        <div>
+          <label className="opt">
+            {tr('รูปแบบการแทนที่', 'Replacement style')}
+            <select id="style" className="lang" value={settings.replaceStyle} onChange={(e) => void update({ replaceStyle: e.target.value === 'realistic' ? 'realistic' : 'tag' })}>
+              <option value="tag">[TAG]</option>
+              <option value="realistic">{tr('ค่าปลอมที่ดูสมจริง', 'Realistic')}</option>
+            </select>
+          </label>
+          <div className="hint">
+            {settings.replaceStyle === 'realistic'
+              ? tr(
+                  'แทนด้วยค่าปลอมที่หน้าตาเหมือนจริง (ชื่อปลอม เบอร์ 08x-555-… เลขบัตรที่เลขตรวจสอบถูกแต่ไม่มีใครถือ) บทสนทนาอ่านลื่น แต่ AI แยกไม่ออกว่าตรงไหนถูกซ่อน ชี้ดูค่าจริงได้เมื่อ AI พิมพ์ค่าปลอมซ้ำตรงตัว ใช้กับข้อความที่พิมพ์/วาง ไฟล์ยังใช้ [TAG]',
+                  'Hidden values become made-up ones that look real (a fake name, a 08x-555-… phone number, an ID with a valid check digit that nobody holds). The chat reads naturally, but the AI can’t tell what was hidden. You can still point at one to see the real value when the AI repeats it exactly. Applies to text you type or paste; files still use [TAG].',
+                )
+              : tr(
+                  '[TAG] (ค่าเริ่มต้น): แทนด้วยป้ายชัดเจน เช่น [PERSON_1] AI รู้ว่ามีข้อมูลถูกซ่อน และชี้ดูค่าจริงได้ทุกครั้งที่ AI พิมพ์ป้ายนั้น',
+                  '[TAG] (default): hidden values become a clear label such as [PERSON_1]. The AI knows something was hidden, and you can point at the label to see the real value whenever the AI writes it.',
+                )}
+          </div>
+        </div>
+        <label className="opt">
+          {tr('ถามเมื่อวางข้อความที่มีข้อมูลส่วนตัว', 'Ask when pasting text with personal data')}
           <input className="sw" type="checkbox" checked={settings.askOnPaste} disabled={settings.autoRedactPaste} onChange={(e) => void update({ askOnPaste: e.target.checked })} />
         </label>
         <label className="opt">
-          แทนที่ทันทีเมื่อวาง (ไม่ถาม)
+          {tr('แทนที่ทันทีเมื่อวาง (ไม่ถาม)', 'Replace on paste (don’t ask)')}
           <input className="sw" type="checkbox" checked={settings.autoRedactPaste} onChange={(e) => void update({ autoRedactPaste: e.target.checked })} />
         </label>
         <label className="opt">
-          ชี้ที่รหัสเพื่อดูค่าจริง (เฉพาะจอนี้)
+          {tr('ชี้ที่รหัสเพื่อดูค่าจริง (เฉพาะจอนี้)', 'Point at a placeholder to see the real value (on this screen only)')}
           <input className="sw" type="checkbox" checked={settings.rehydrate} onChange={(e) => void update({ rehydrate: e.target.checked })} />
         </label>
         <label className="opt">
-          ใช้โมเดล AI ช่วยตรวจ
+          {tr('ใช้โมเดล AI ช่วยตรวจ', 'Use the AI model to help check')}
           <input className="sw" type="checkbox" checked={settings.useMl} onChange={(e) => void update({ useMl: e.target.checked })} />
         </label>
+        <div>
+          <label className="opt">
+            {tr('อ่านข้อความในรูปภาพ (OCR)', 'Read text in pictures (OCR)')}
+            <input className="sw" type="checkbox" checked={settings.useOcr} onChange={(e) => void update({ useOcr: e.target.checked })} />
+          </label>
+          <div className="hint">
+            {tr(
+              'ตรวจรูปภาพที่แนบ (PNG, JPG, WebP) ด้วย OCR ไทย+อังกฤษในเครื่อง ไม่ส่งรูปไปที่ไหน ชุดข้อมูลประมาณ 8 MB อยู่ในส่วนขยายแล้ว ไม่ต้องดาวน์โหลด โหลดเข้าหน่วยความจำเมื่อมีรูปให้ตรวจเท่านั้น อ่านลายมือและภาพถ่ายเอียงมากไม่ได้',
+              'Checks attached pictures (PNG, JPG, WebP) with Thai + English OCR on this device. Pictures are not sent anywhere. The data (about 8 MB) is already inside the extension, so nothing is downloaded, and it is loaded into memory only when a picture is checked. It cannot read handwriting or very tilted photos.',
+            )}
+          </div>
+        </div>
         <div className={settings.useMl ? '' : 'dim'}>
           <div className="opt">
-            <label htmlFor="thr">ความมั่นใจขั้นต่ำของ AI</label>
+            <label htmlFor="thr">{tr('ความมั่นใจขั้นต่ำของ AI', 'AI minimum confidence')}</label>
             <b className="num">{settings.mlThreshold.toFixed(2)}</b>
           </div>
           <input
@@ -325,43 +506,44 @@ function Popup() {
       </section>
 
       <details>
-        <summary>ขั้นสูง</summary>
+        <summary>{tr('ขั้นสูง', 'Advanced')}</summary>
         <label className="h" htmlFor="mirror">
-          แหล่งโมเดล (mirror)
+          {tr('แหล่งโมเดล (mirror)', 'Model source (mirror)')}
         </label>
         <input
           id="mirror"
           className="text"
-          placeholder="ว่าง = huggingface.co"
+          placeholder={tr('ว่าง = huggingface.co', 'empty = huggingface.co')}
           defaultValue={settings.modelHost}
           onBlur={(e) => {
             const v = e.target.value.trim();
-            if (!isAllowedModelHost(v)) return setMirrorError('ใช้ได้เฉพาะ https:// หรือ http://127.0.0.1 (เครื่องนี้) เท่านั้น');
+            if (!isAllowedModelHost(v)) return setMirrorError(tr('ใช้ได้เฉพาะ https:// หรือ http://127.0.0.1 (เครื่องนี้) เท่านั้น', 'Only https:// or http://127.0.0.1 (this machine) is allowed'));
             setMirrorError('');
             if (v !== settings.modelHost) void update({ modelHost: v });
           }}
         />
         {mirrorError && <div className="hint err">{mirrorError}</div>}
-        <div className="hint">เช่น http://127.0.0.1:8787/ จาก npm run serve-model ใช้ตอนไม่มีเน็ต</div>
+        <div className="hint">{tr('เช่น http://127.0.0.1:8787/ จาก npm run serve-model ใช้ตอนไม่มีเน็ต', 'For example http://127.0.0.1:8787/ from npm run serve-model, for working offline')}</div>
       </details>
 
       <footer>
+        <button onClick={() => void chrome.tabs.create({ url: chrome.runtime.getURL('/welcome.html' as '/') })}>{tr('สนามทดลอง', 'Playground')}</button>
         <button
           onClick={async () => {
             const n = await clearAllAliasMaps();
-            flash(`ล้างรหัสแทนที่ ${n} บทสนทนาแล้ว`);
+            flash(tr(`ล้างรหัสแทนที่ ${n} บทสนทนาแล้ว`, `Cleared placeholders for ${n} chat${n === 1 ? '' : 's'}`));
           }}
         >
-          ล้างรหัสแทนที่
+          {tr('ล้างรหัสแทนที่', 'Clear placeholders')}
         </button>
         <button
           onClick={async () => {
             await clearAudit();
             setAudit([]);
-            flash('ล้างสถิติแล้ว');
+            flash(tr('ล้างสถิติแล้ว', 'Stats cleared'));
           }}
         >
-          ล้างสถิติ
+          {tr('ล้างสถิติ', 'Clear stats')}
         </button>
         <span className="msg" role="status">
           {msg}

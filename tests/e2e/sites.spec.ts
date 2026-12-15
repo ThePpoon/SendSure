@@ -11,7 +11,8 @@ import { join, resolve } from 'node:path';
  * leak here. Selectors match those in src/sites/sites.ts; the live sites can still drift, so the popup's
  * self-test remains the check on the real page.
  */
-const EXT = resolve('.output/chrome-mv3-e2e');
+// SENDSURE_EXT points the suite at another build (npm run test:e2e:edge uses the Edge one).
+const EXT = resolve(process.env.SENDSURE_EXT ?? '.output/chrome-mv3-e2e');
 
 // Fabricated test data: the ID passes the checksum but belongs to no one.
 const THAI_ID = '1-1037-02071-81-1';
@@ -19,7 +20,7 @@ const PHONE = '081-234-5678';
 const NAME = 'นายสมชาย ใจดี';
 
 interface SiteCase {
-  id: 'chatgpt' | 'claude' | 'gemini' | 'facebook' | 'instagram';
+  id: 'chatgpt' | 'claude' | 'gemini' | 'copilot' | 'perplexity' | 'deepseek' | 'facebook' | 'instagram';
   origin: string;
   path: string;
   composer: string;
@@ -47,6 +48,29 @@ const SITES: SiteCase[] = [
     path: '/app/e2e-test',
     composer: 'rich-textarea .ql-editor',
     body: `<div id="thread"></div><rich-textarea><div id="editor"></div></rich-textarea><button class="send-button" aria-label="Send message" id="send">Send</button>`,
+  },
+  // Microsoft Copilot, Perplexity, DeepSeek: mock pages only (a textarea driven like a React app; a contenteditable for
+  // Perplexity). The live sites are not checked here: see site/supported-sites.json.
+  {
+    id: 'copilot',
+    origin: 'https://copilot.microsoft.com',
+    path: '/chats/e2e-test',
+    composer: 'textarea#userInput',
+    body: `<div id="thread"></div><textarea id="userInput" aria-label="Message Copilot"></textarea><button data-testid="submit-button" aria-label="Submit message" id="send">Send</button>`,
+  },
+  {
+    id: 'perplexity',
+    origin: 'https://www.perplexity.ai',
+    path: '/search/e2e-test',
+    composer: '#ask-input',
+    body: `<div id="thread"></div><div id="ask-input" role="textbox" contenteditable="true"></div><button aria-label="Submit" id="send">Send</button>`,
+  },
+  {
+    id: 'deepseek',
+    origin: 'https://chat.deepseek.com',
+    path: '/a/chat/s/e2e-test',
+    composer: 'textarea#chat-input',
+    body: `<div id="thread"></div><textarea id="chat-input" placeholder="Message DeepSeek"></textarea><div role="button" aria-label="Send" id="send">Send</div>`,
   },
 ];
 
@@ -94,7 +118,7 @@ for (const site of SITES) {
   const test = base.extend<{ context: BrowserContext; page: Page }>({
     context: async ({}, use) => {
       const context = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'tg-e2e-')), {
-        channel: 'chromium',
+        channel: (process.env.SENDSURE_CHANNEL ?? 'chromium') as 'chromium',
         headless: true,
         args: [
           `--disable-extensions-except=${EXT}`,
@@ -143,7 +167,8 @@ for (const site of SITES) {
     expect(msg).not.toContain('สมชาย');
   }
 
-  test.describe(`${site.id} (real ${site.id === 'gemini' ? 'Quill' : 'ProseMirror'} editor)`, () => {
+  const editorKind: Record<string, string> = { gemini: 'real Quill editor', chatgpt: 'real ProseMirror editor', claude: 'real ProseMirror editor', copilot: 'textarea driven like a React app', deepseek: 'textarea driven like a React app', perplexity: 'real Lexical editor' };
+  test.describe(`${site.id} (${editorKind[site.id]})`, () => {
     test('paste asks first; placeholders reach the editor state; Enter then sends without asking again', async ({ page: p }) => {
       await paste(p, `ผู้ป่วย ${NAME} เลขบัตร ${THAI_ID} โทร ${PHONE}`);
       await expect(panel(p)).toBeVisible();
@@ -227,7 +252,7 @@ for (const site of SITES) {
       }, site.origin)) as Array<{ name: string; ok: boolean; detail?: string }>;
       const failed = results.filter((r) => !r.ok && r.name !== 'โมเดล AI');
       expect(failed, JSON.stringify(failed)).toEqual([]);
-      expect(results.find((r) => r.name === 'เว็บที่รองรับ')?.detail).toBe(({ chatgpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini' } as Record<string, string>)[site.id]);
+      expect(results.find((r) => r.name === 'เว็บที่รองรับ')?.detail).toBe(({ chatgpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini', copilot: 'Microsoft Copilot', perplexity: 'Perplexity', deepseek: 'DeepSeek' } as Record<string, string>)[site.id]);
       expect(await sent(p)).toHaveLength(0);
       await expect.poll(() => editorText(p)).toBe('');
     });
@@ -240,7 +265,7 @@ for (const site of SOCIAL) {
   const test = base.extend<{ context: BrowserContext; page: Page }>({
     context: async ({}, use) => {
       const context = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'tg-e2e-')), {
-        channel: 'chromium',
+        channel: (process.env.SENDSURE_CHANNEL ?? 'chromium') as 'chromium',
         headless: true,
         args: [
           `--disable-extensions-except=${EXT}`,

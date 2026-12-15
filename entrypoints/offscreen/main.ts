@@ -6,11 +6,17 @@
  * Prompt text is never logged.
  */
 import { env, pipeline } from '@huggingface/transformers';
-import { detectMl, ML_MODEL_ID, ML_MODEL_REVISION, type RawEntity } from '../../src/detectors/ml';
-import type { MlScanResponse, ModelStatus, OffscreenRequest, PdfRedactResponse, PdfRenderResponse, PdfSnapResponse, PdfTextResponse } from '../../src/messaging/protocol';
+import { ortBuildName, type OrtDevice } from '../../src/detectors/ortBuild';
+import { initPerfDebug, perf, perfEntries } from '../../src/perf';
+import { recognize } from '../../src/ocr/engine';
+import { layoutPage, type OcrPage } from '../../src/ocr/layout';
+import { drawBoxes } from '../../src/ocr/burn';
+import { PDFDocument } from 'pdf-lib';
+import { detectMl, MlStopped, ML_MODEL_ID, ML_MODEL_REVISION, type RawEntity } from '../../src/detectors/ml';
+import type { MlScanResponse, ModelStatus, OcrBoxes, OcrImageResponse, OcrPdfRedactResponse, OcrPdfResponse, OffscreenRequest, PdfRedactResponse, PdfRenderResponse, PdfSnapResponse, PdfTextResponse } from '../../src/messaging/protocol';
 import { finalBox, type Raster } from '../../src/files/snap';
 import { buildRedactedPdf } from './redact';
-import type { RedactPlan } from '../../src/files/redactPlan';
+import { leftovers, type RedactPlan } from '../../src/files/redactPlan';
 import { fromBase64, openError, openPdf, readPdf, toBase64, type PdfDocLike, type PdfTaskLike } from '../../src/files/pdf';
 import * as pdfjs from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
@@ -199,12 +205,18 @@ const mirror = new URLSearchParams(location.search).get('host');
 if (mirror) env.remoteHost = mirror.endsWith('/') ? mirror : `${mirror}/`;
 const onnx = env.backends.onnx as { wasm?: { wasmPaths?: unknown; numThreads?: number } };
 if (onnx.wasm) {
-  onnx.wasm.wasmPaths = {
-    mjs: chrome.runtime.getURL('/ort/ort-wasm-simd-threaded.asyncify.mjs'),
-    wasm: chrome.runtime.getURL('/ort/ort-wasm-simd-threaded.asyncify.wasm'),
-  };
-  onnx.wasm.numThreads = 1; // offscreen docs are not cross-origin isolated
+  setOrtBuild('webgpu');
+  // Several threads need SharedArrayBuffer, which needs cross-origin isolation (the manifest sets COOP/COEP for
+  // extension pages). Without it, ONNX Runtime must stay on one thread.
+  onnx.wasm.numThreads = self.crossOriginIsolated ? Math.max(1, Math.min(4, navigator.hardwareConcurrency || 1)) : 1;
 }
+
+function setOrtBuild(device: OrtDevice) {
+  const f = ortBuildName(device);
+  onnx.wasm!.wasmPaths = { mjs: chrome.runtime.getURL(`/ort/${f}.mjs`), wasm: chrome.runtime.getURL(`/ort/${f}.wasm`) };
+}
+
+initPerfDebug();
 
 type Classify = (text: string) => Promise<RawEntity[]>;
 
@@ -238,6 +250,7 @@ async function build(): Promise<Classify> {
   const hasGpu = !webgpuFailed && (await hasRealGpu());
   const device = hasGpu ? 'webgpu' : 'wasm';
   const dtype = hasGpu ? 'q4f16' : 'q4';
+  if (onnx.wasm) setOrtBuild(device);
   status = { state: 'loading', progress: 0, device };
   push(true);
 
@@ -257,7 +270,9 @@ async function build(): Promise<Classify> {
       });
       const classify = (text: string) => clf(text, { aggregation_strategy: 'simple' } as never) as unknown as Promise<RawEntity[]>;
       // Warm-up: the first WebGPU run compiles shaders and can take seconds. Pay that now, not on the user's Enter.
+      const w0 = performance.now();
       await classify('Hello John, call 081 555 0142.').catch(() => {});
+      perf('offscreen.warmup', performance.now() - w0, { isolated: self.crossOriginIsolated ? 1 : 0, threads: onnx.wasm?.numThreads ?? 0 });
       status = { state: 'ready', progress: 100, device };
       push(true);
       return classify;
@@ -282,7 +297,142 @@ function getClassifier(): Promise<Classify> {
   return loading;
 }
 
-async function scan(text: string, threshold: number): Promise<MlScanResponse> {
+/** OCR of one picture: decoded, scaled to a size the engine reads well, recognised, laid out (src/ocr/layout.ts). */
+async function ocrImage(data: string, mime: string): Promise<OcrImageResponse> {
+  try {
+    const bmp = await createImageBitmap(new Blob([fromBase64(data)], { type: mime }));
+    // Shrink very large pictures; enlarge only genuinely small ones (thumbnails). Enlarging a normal picture smooths its
+    // edges and makes the engine read it worse (measured: a blurred scan went from fully read to nearly nothing).
+    const long = Math.max(bmp.width, bmp.height);
+    const k = long > 3200 ? 3200 / long : long < 800 ? Math.min(2, 1000 / long) : 1;
+    const w = Math.max(1, Math.round(bmp.width * k));
+    const h = Math.max(1, Math.round(bmp.height * k));
+    const canvas = new OffscreenCanvas(w, h);
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#fff'; // transparent PNGs are read on white
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(bmp, 0, 0, w, h);
+    const t0 = performance.now();
+    const engine = await recognize(await canvas.convertToBlob({ type: 'image/png' }));
+    const page = layoutPage(engine, w, h);
+    perf('offscreen.ocr', performance.now() - t0, { px: w * h, chars: page.text.length, tokens: page.words.length });
+    const out = { ok: true as const, page, width: bmp.width, height: bmp.height };
+    bmp.close();
+    return out;
+  } catch (e) {
+    return { ok: false, error: String((e as Error)?.message ?? e) };
+  }
+}
+
+const MAX_OCR_PAGES = 30;
+const OCR_DPI = 200;
+const OCR_MAX_SIDE = 3200;
+
+/** A page of an open PDF drawn at about 200 dpi, for OCR (and for burning boxes into). */
+async function renderPageForOcr(d: { doc: PdfDocLike }, pageIndex: number): Promise<{ canvas: HTMLCanvasElement; wPt: number; hPt: number }> {
+  const page = (await d.doc.getPage(pageIndex + 1)) as unknown as {
+    getViewport(o: { scale: number }): { width: number; height: number };
+    render(o: Record<string, unknown>): { promise: Promise<void> };
+  };
+  const base = page.getViewport({ scale: 1 });
+  const scale = Math.min(OCR_DPI / 72, OCR_MAX_SIDE / Math.max(base.width, base.height));
+  const viewport = page.getViewport({ scale });
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(viewport.width);
+  canvas.height = Math.ceil(viewport.height);
+  const ctx = canvas.getContext('2d', { alpha: false })!;
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  await page.render({ canvas, canvasContext: ctx, viewport, intent: 'print' }).promise;
+  return { canvas, wPt: base.width, hPt: base.height };
+}
+
+const canvasBlob = (c: HTMLCanvasElement, type: string, q?: number) => new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('canvas'))), type, q));
+
+/** OCR of every page of a scanned PDF that is open here (from PDF_TEXT, which found no text in it). */
+async function ocrPdf(docId: string): Promise<OcrPdfResponse> {
+  const d = pdfDocs.get(docId);
+  if (!d) return { ok: false, error: 'closed' };
+  if (d.doc.numPages > MAX_OCR_PAGES) return { ok: false, error: 'pages' };
+  d.used = Date.now();
+  const run = (queues.get(docId) ?? Promise.resolve()).catch(() => {}).then(async () => {
+    const pages: OcrPage[] = [];
+    const sizes: Array<[number, number]> = [];
+    const t0 = performance.now();
+    for (let i = 0; i < d.doc.numPages; i++) {
+      const r = await renderPageForOcr(d, i);
+      pages.push(layoutPage(await recognize(await canvasBlob(r.canvas, 'image/png')), r.canvas.width, r.canvas.height));
+      sizes.push([r.wPt, r.hPt]);
+      r.canvas.width = r.canvas.height = 0;
+    }
+    perf('offscreen.ocrPdf', performance.now() - t0, { pages: pages.length, chars: pages.reduce((n, p) => n + p.text.length, 0) });
+    return { ok: true as const, pages, sizes };
+  });
+  queues.set(docId, run);
+  return run.catch((e: unknown) => ({ ok: false as const, error: String((e as Error)?.message ?? e) }));
+}
+
+/**
+ * A copy of a scanned PDF with a black box burned over each chosen place: the page is redrawn as a picture (so the
+ * covered pixels are really gone), pages with no boxes are copied as they are, the document properties are cleared, and
+ * every redrawn page is read by OCR once more: if a chosen value is still legible the copy is refused.
+ */
+async function ocrRedactPdf(docId: string, boxes: OcrBoxes[], forbidden: string[]): Promise<OcrPdfRedactResponse> {
+  const d = pdfDocs.get(docId);
+  if (!d) return { ok: false, error: 'closed' };
+  if (boxes.length !== d.doc.numPages) return { ok: false, error: 'pages' };
+  d.used = Date.now();
+  const run = (queues.get(docId) ?? Promise.resolve()).catch(() => {}).then(async () => {
+    const out = await PDFDocument.create();
+    let src: PDFDocument | null = null;
+    try {
+      src = await PDFDocument.load(d.bytes, { updateMetadata: false });
+    } catch {
+      src = null;
+    }
+    for (let i = 0; i < d.doc.numPages; i++) {
+      if (!boxes[i]!.length && src) {
+        const [copied] = await out.copyPages(src, [i]);
+        out.addPage(copied);
+        continue;
+      }
+      const r = await renderPageForOcr(d, i);
+      drawBoxes(r.canvas.getContext('2d')!, r.canvas.width, r.canvas.height, boxes[i]!);
+      if (boxes[i]!.length) {
+        const again = layoutPage(await recognize(await canvasBlob(r.canvas, 'image/png')), r.canvas.width, r.canvas.height);
+        const left = leftovers(again.text, forbidden);
+        if (left.length) throw new Error(`verify:${left.length}`);
+      }
+      const jpeg = new Uint8Array(await (await canvasBlob(r.canvas, 'image/jpeg', 0.88)).arrayBuffer());
+      const page = out.addPage([r.wPt, r.hPt]);
+      page.drawImage(await out.embedJpg(jpeg), { x: 0, y: 0, width: r.wPt, height: r.hPt });
+      r.canvas.width = r.canvas.height = 0;
+    }
+    out.setTitle('');
+    out.setAuthor('');
+    out.setSubject('');
+    out.setKeywords([]);
+    out.setCreator('SendSure');
+    out.setProducer('SendSure');
+    return { ok: true as const, data: toBase64(await out.save({ useObjectStreams: true })) };
+  });
+  queues.set(docId, run);
+  return run.catch((e: unknown) => ({ ok: false as const, error: String((e as Error)?.message ?? e) }));
+}
+
+/** Scans their callers gave up on. Checked between chunks, so a long scan stops soon after being cancelled. */
+const cancelled = new Set<number>();
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+/** When the last PDF request arrived. PDF work is something the user is looking at, so a scan waits for it. */
+let lastPdfAt = -Infinity;
+const PDF_QUIET_MS = 600;
+/** Between chunks: let other messages run, and hold back while PDF requests are still coming in. */
+async function yieldToEventLoop() {
+  await sleep(0);
+  while (performance.now() - lastPdfAt < PDF_QUIET_MS) await sleep(100);
+}
+
+async function scan(text: string, threshold: number, scanId?: number): Promise<MlScanResponse> {
   if (status.state !== 'ready') {
     if (status.state === 'idle') void getClassifier().catch(() => {}); // asked for AI: start loading
     return { ok: false, error: 'model_not_ready', status };
@@ -290,9 +440,23 @@ async function scan(text: string, threshold: number): Promise<MlScanResponse> {
   const t0 = performance.now();
   try {
     const classify = await getClassifier();
-    const spans = await detectMl(classify, text, threshold);
-    return { ok: true, spans, ms: performance.now() - t0 };
+    const chunks: Array<{ chars: number; ms: number }> = [];
+    const spans = await detectMl(classify, text, threshold, {
+      shouldStop: () => scanId !== undefined && cancelled.has(scanId),
+      yieldToEventLoop,
+      onChunk: (chars, ms) => {
+        chunks.push({ chars, ms: Math.round(ms) });
+        perf('offscreen.infer', ms, { chars, device: status.device === 'webgpu' ? 1 : 0 });
+      },
+    });
+    const ms = performance.now() - t0;
+    perf('offscreen.scan', ms, { chars: text.length, chunks: chunks.length, spans: spans.length });
+    return { ok: true, spans, ms, chunks };
   } catch (e) {
+    if (e instanceof MlStopped) {
+      perf('offscreen.cancelled', performance.now() - t0, { chars: text.length });
+      return { ok: false, error: 'cancelled' };
+    }
     const msg = String((e as Error)?.message ?? e);
     if (status.device === 'webgpu' && /webgpu|OrtRun|device lost|GatherBlockQuantized|dispatch/i.test(msg)) {
       // Flaky GPU drivers: rebuild on WASM for the rest of the session.
@@ -307,17 +471,38 @@ async function scan(text: string, threshold: number): Promise<MlScanResponse> {
 
 chrome.runtime.onMessage.addListener((msg: OffscreenRequest, _sender, sendResponse) => {
   if (!msg || (msg as { target?: string }).target !== 'offscreen') return false;
+  if (msg.type.startsWith('PDF_')) lastPdfAt = performance.now();
   switch (msg.type) {
     case 'STATUS':
       sendResponse(status);
+      return false;
+    case 'OCR_IMAGE':
+      void ocrImage(msg.data, msg.mime).then(sendResponse);
+      return true;
+    case 'OCR_PDF':
+      void ocrPdf(msg.docId).then(sendResponse);
+      return true;
+    case 'OCR_REDACT_PDF':
+      void ocrRedactPdf(msg.docId, msg.pages, msg.forbidden).then(sendResponse);
+      return true;
+    case 'PERF':
+      sendResponse(perfEntries());
       return false;
     case 'WARMUP':
       void getClassifier().catch(() => {});
       sendResponse(status);
       return false;
     case 'SCAN':
-      void scan(msg.text, msg.threshold).then(sendResponse);
+      void scan(msg.text, msg.threshold, msg.scanId).then((r) => {
+        if (msg.scanId !== undefined) cancelled.delete(msg.scanId);
+        sendResponse(r);
+      });
       return true;
+    case 'CANCEL':
+      cancelled.add(msg.scanId);
+      setTimeout(() => cancelled.delete(msg.scanId), 120_000); // a cancel for a scan that already finished must not pile up
+      sendResponse(true);
+      return false;
     case 'PDF_TEXT':
       void pdfText(msg.data).then(sendResponse);
       return true;

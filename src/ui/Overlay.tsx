@@ -1,10 +1,14 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { isLocked, labelOf } from '../core/types';
 import { Logo } from './Logo';
+import { tr } from '../i18n';
+import { loadSettings, saveSettings } from '../storage/settings';
+import { minutesLeft, resumePatch, setSiteOffPatch } from '../storage/pause';
+import { useLang } from './useLang';
 import { canvasMeasure, fromBase64, rectsFor } from '../files/pdf';
 import { padBox, type ManualBox } from '../files/redactPlan';
 import { requestPdfRender, requestPdfSnap, type PdfRenderResponse } from '../messaging/protocol';
-import { ui, type FileDecision, type FileFinding, type FileReviewRequest, type ReviewRequest, type ReviewDecision } from './store';
+import { ui, type UiState, type FileDecision, type FileFinding, type FileReviewRequest, type ReviewRequest, type ReviewDecision } from './store';
 
 /** Design: canvas "ThaiGuard UI — minimal" (monochrome, tight type, black preview). */
 
@@ -17,13 +21,13 @@ function TitleBar({ onClose, max, onZoom, right }: { onClose: () => void; max: b
   return (
     <div className="tg-top tg-mac">
       <div className="tg-lights">
-        <button className="tg-light tg-close" onClick={onClose} aria-label="ปิดหน้าต่าง" title="ปิด">
+        <button className="tg-light tg-close" onClick={onClose} aria-label={tr('ปิดหน้าต่าง', 'Close window')} title={tr('ปิด', 'Close')}>
           <svg viewBox="0 0 10 10" aria-hidden="true">
             <path d="M3 3l4 4M7 3L3 7" />
           </svg>
         </button>
-        <span className="tg-light tg-min" aria-hidden="true" title="ใช้ไม่ได้ขณะรอคำตอบ" />
-        <button className="tg-light tg-zoom" onClick={onZoom} aria-label={max ? 'ย่อกลับ' : 'ขยายเต็มจอ'} aria-pressed={max} title={max ? 'ย่อกลับ' : 'ขยายเต็มจอ'}>
+        <span className="tg-light tg-min" aria-hidden="true" title={tr('ใช้ไม่ได้ขณะรอคำตอบ', 'Not available while waiting for an answer')} />
+        <button className="tg-light tg-zoom" onClick={onZoom} aria-label={max ? tr('ย่อกลับ', 'Restore size') : tr('ขยายเต็มจอ', 'Full screen')} aria-pressed={max} title={max ? tr('ย่อกลับ', 'Restore size') : tr('ขยายเต็มจอ', 'Full screen')}>
           <svg viewBox="0 0 10 10" aria-hidden="true">
             {max ? <path d="M6 1v3h3M4 9V6H1" /> : <path d="M2.5 6.5v-4h4M7.5 3.5v4h-4" />}
           </svg>
@@ -48,6 +52,7 @@ function Alert() {
 }
 
 export function Overlay() {
+  useLang(); // the review windows re-render when the interface language changes
   const state = useSyncExternalStore(ui.subscribe, ui.get);
   return (
     <div className="tg-root">
@@ -70,12 +75,39 @@ export function Overlay() {
         ))}
       </div>
       {state.peek && !state.review && <Peek peek={state.peek} />}
+      {state.paused && <PausedBar paused={state.paused} />}
       {!state.review && !state.fileReview && (state.scanning || state.pending > 0) && (
         <div className={`tg-pill${state.scanning ? ' tg-scanning' : ''}`} role="status">
           <span className="tg-dot" />
-          {state.scanning ? 'กำลังตรวจก่อนส่ง…' : `พบข้อมูลส่วนตัว ${state.pending} รายการ · จะถามก่อนส่ง`}
+          {state.scanning ? tr('กำลังตรวจก่อนส่ง…', 'Checking before sending…') : tr(`พบข้อมูลส่วนตัว ${state.pending} รายการ · จะถามก่อนส่ง`, `${state.pending} item${state.pending === 1 ? '' : 's'} of personal data found · will ask before sending`)}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Always visible while protection is off on this page, with a way back on. */
+function PausedBar({ paused }: { paused: NonNullable<UiState['paused']> }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(id);
+  }, []);
+  const text =
+    paused.why === 'timed'
+      ? tr(`SendSure หยุดชั่วคราว · เหลือ ${minutesLeft(paused.until ?? now, now)} นาที`, `SendSure paused · ${minutesLeft(paused.until ?? now, now)} min left`)
+      : paused.why === 'site'
+        ? tr('SendSure ปิดบนเว็บนี้', 'SendSure is off on this site')
+        : tr('SendSure ปิดอยู่', 'SendSure is off');
+  const resume = async () => {
+    const s = await loadSettings();
+    await saveSettings(paused.why === 'site' ? setSiteOffPatch(s, paused.site, false) : resumePatch());
+  };
+  return (
+    <div className="tg-paused" role="status">
+      <span className="tg-pause-icon" aria-hidden="true">II</span>
+      {text}
+      <button onClick={() => void resume()}>{paused.why === 'timed' ? tr('เปิดต่อ', 'Resume') : tr('เปิด', 'Turn on')}</button>
     </div>
   );
 }
@@ -99,15 +131,17 @@ function ReviewPanel({
   const paste = req.trigger === 'paste';
   const social = req.mode === 'social';
   // Social sites: values are partially masked (aliases hold the masked text), not replaced by placeholders.
-  const shown = (i: number) => (social ? req.aliases[i]! : `[${req.aliases[i]}]`);
+  const shown = (i: number) => (social ? req.aliases[i]! : (req.shown?.[i] ?? `[${req.aliases[i]}]`));
   const primaryLabel =
     total === 0
-      ? 'ส่งข้อความนี้'
+      ? tr('ส่งข้อความนี้', 'Send this message')
       : social
-        ? count > 0 ? `ปิดบางส่วน ${count} รายการแล้ว${paste ? 'วาง' : 'ส่ง'}` : paste ? 'วางโดยไม่ปิด' : 'ส่งโดยไม่ปิด'
+        ? count > 0
+          ? paste ? tr(`ปิดบางส่วน ${count} รายการแล้ววาง`, `Mask ${count} and paste`) : tr(`ปิดบางส่วน ${count} รายการแล้วส่ง`, `Mask ${count} and send`)
+          : paste ? tr('วางโดยไม่ปิด', 'Paste without masking') : tr('ส่งโดยไม่ปิด', 'Send without masking')
       : paste
-        ? count > 0 ? `แทนที่ ${count} รายการแล้ววาง` : 'วางโดยไม่แทนที่'
-        : count > 0 ? `ยืนยัน แทนที่ ${count} รายการและส่ง` : 'ส่งโดยไม่แทนที่';
+        ? count > 0 ? tr(`แทนที่ ${count} รายการแล้ววาง`, `Replace ${count} and paste`) : tr('วางโดยไม่แทนที่', 'Paste without replacing')
+        : count > 0 ? tr(`ยืนยัน แทนที่ ${count} รายการและส่ง`, `Confirm: replace ${count} and send`) : tr('ส่งโดยไม่แทนที่', 'Send without replacing');
   // Secrets stay selected: they can never be sent as they are.
   const setAll = (on: boolean) => setSelected(req.spans.map((s) => on || isLocked(s)));
 
@@ -153,15 +187,15 @@ function ReviewPanel({
         />
 
         <div className="tg-head">
-          <h1 className="tg-title">{total > 0 ? (social ? `พบข้อมูลที่ไม่ควรโพสต์ ${total} รายการ` : `พบข้อมูลส่วนตัว ${total} รายการ`) : 'AI ตรวจไม่ทัน'}</h1>
+          <h1 className="tg-title">{total > 0 ? (social ? tr(`พบข้อมูลที่ไม่ควรโพสต์ ${total} รายการ`, `${total} item${total === 1 ? '' : 's'} you probably shouldn’t post`) : tr(`พบข้อมูลส่วนตัว ${total} รายการ`, `${total} item${total === 1 ? '' : 's'} of personal data found`)) : tr('AI ตรวจไม่ทัน', 'The AI check did not finish')}</h1>
           <p className="tg-sub">
             {total === 0
-              ? 'กฎภาษาไทยไม่พบข้อมูลส่วนตัว แต่โมเดล AI ยังตรวจไม่เสร็จ (เช่น ชื่อภาษาอังกฤษ) ตรวจข้อความเองก่อนส่ง'
+              ? tr('กฎภาษาไทยไม่พบข้อมูลส่วนตัว แต่โมเดล AI ยังตรวจไม่เสร็จ (เช่น ชื่อภาษาอังกฤษ) ตรวจข้อความเองก่อนส่ง', 'The rules found no personal data, but the AI model did not finish (it catches things like English names). Check the text yourself before sending')
               : social
-                ? 'ข้อความนี้คนอื่นจะเห็น รายการที่เลือกจะถูกปิดบางส่วนก่อนส่ง รายการที่ไม่เลือกจะส่งตามจริง และจะไม่ถามซ้ำในหน้านี้'
+                ? tr('ข้อความนี้คนอื่นจะเห็น รายการที่เลือกจะถูกปิดบางส่วนก่อนส่ง รายการที่ไม่เลือกจะส่งตามจริง และจะไม่ถามซ้ำในหน้านี้', 'People will read this. Selected items are partly masked before sending; unselected ones are sent as they are and not asked about again on this page')
               : paste
-                ? 'เลือกรายการที่จะแทนด้วยรหัสก่อนวาง เว็บจะไม่เห็นค่าจริงของรายการที่เลือก และจะไม่ถามซ้ำตอนส่ง'
-                : 'เลือกรายการที่จะแทนด้วยรหัสก่อนส่ง รายการที่ไม่เลือกจะส่งตามจริง และจะไม่ถามซ้ำในแชทนี้'}
+                ? tr('เลือกรายการที่จะแทนด้วยรหัสก่อนวาง เว็บจะไม่เห็นค่าจริงของรายการที่เลือก และจะไม่ถามซ้ำตอนส่ง', 'Choose what to replace with placeholders before pasting. The site will not see the real value of selected items, and you will not be asked again on send')
+                : tr('เลือกรายการที่จะแทนด้วยรหัสก่อนส่ง รายการที่ไม่เลือกจะส่งตามจริง และจะไม่ถามซ้ำในแชทนี้', 'Choose what to replace with placeholders before sending. Unselected items are sent as they are and not asked about again in this chat')}
           </p>
           {req.mlNote && <p className="tg-note">{req.mlNote}</p>}
         </div>
@@ -169,7 +203,7 @@ function ReviewPanel({
         {total > 0 && (
         <label className="tg-all">
           <input className="tg-chk" type="checkbox" checked={allOn} onChange={(e) => setAll(e.target.checked)} />
-          เลือกทั้งหมด
+          {tr('เลือกทั้งหมด', 'Select all')}
           <span className="tg-all-count">
             {count}/{total}
           </span>
@@ -195,7 +229,7 @@ function ReviewPanel({
                 <span className="tg-orig">{req.text.slice(s.start, s.end)}</span>
                 <code className="tg-alias">{shown(i)}</code>
                 <span className="tg-src" title={s.detector}>
-                  {s.source === 'ml' ? 'AI' : s.detector.startsWith('custom:') ? 'องค์กร' : s.source === 'thai' ? 'ไทย' : 'กฎ'}
+                  {s.source === 'ml' ? 'AI' : s.detector.startsWith('custom:') ? tr('องค์กร', 'Org') : s.source === 'thai' ? tr('ไทย', 'Thai') : tr('กฎ', 'Rule')}
                 </span>
               </li>
             );
@@ -203,7 +237,7 @@ function ReviewPanel({
         </ul>
 
         <div className="tg-preview-wrap">
-          <div className="tg-label">{paste ? 'สิ่งที่จะวางลงช่องพิมพ์' : social ? 'สิ่งที่คนอื่นจะเห็น' : 'สิ่งที่ AI จะได้รับ'}</div>
+          <div className="tg-label">{paste ? tr('สิ่งที่จะวางลงช่องพิมพ์', 'What will be pasted') : social ? tr('สิ่งที่คนอื่นจะเห็น', 'What others will see') : tr('สิ่งที่ AI จะได้รับ', 'What the AI will receive')}</div>
           <div className="tg-preview">
             {preview.map((p, i) => (p.alias ? <mark key={i}>{p.text}</mark> : <span key={i}>{p.text}</span>))}
           </div>
@@ -212,13 +246,13 @@ function ReviewPanel({
         {hasSecret && (
           <div className="tg-warn">
             <Alert />
-            {req.spans.some((s) => s.type === 'SECRET') ? 'มีรหัสลับหรือ API key ส่งค่าจริงไม่ได้' : 'มีข้อมูลที่องค์กรห้ามส่ง ส่งค่าจริงไม่ได้'}
+            {req.spans.some((s) => s.type === 'SECRET') ? tr('มีรหัสลับหรือ API key ส่งค่าจริงไม่ได้', 'Contains a secret or API key. The real value cannot be sent') : tr('มีข้อมูลที่องค์กรห้ามส่ง ส่งค่าจริงไม่ได้', 'Contains data your organisation blocks. The real value cannot be sent')}
           </div>
         )}
 
         <div className="tg-actions">
           <button className="tg-btn tg-text" onClick={() => onDone({ action: 'cancel' })}>
-            {paste ? 'ไม่วาง' : 'ยกเลิก'}
+            {paste ? tr('ไม่วาง', 'Don’t paste') : tr('ยกเลิก', 'Cancel')}
           </button>
           <div className="tg-grow" />
           <button className="tg-btn tg-primary" autoFocus onClick={confirm}>
@@ -241,6 +275,8 @@ interface FileGroup {
   spans: number[];
   locked: boolean;
   page?: number;
+  /** Word / Excel: where the first one is ("Sheet1!B3", "paragraph 4"). */
+  place?: string;
   before: string;
   after: string;
 }
@@ -268,6 +304,7 @@ function groupsOf(f: FileFinding): FileGroup[] {
       spans: [k],
       locked: isLocked(sp),
       page,
+      place: f.office?.places[k] || undefined,
       before: (sp.start > 40 ? '…' : '') + before.trimStart(),
       after: after.trimEnd() + (sp.end + 40 < f.text.length ? '…' : ''),
     });
@@ -288,13 +325,13 @@ function FileReviewPanel({ req, onDone }: { req: FileReviewRequest; onDone: (d: 
   const [manual, setManual] = useState<ManualBox[][]>(() => req.files.map(() => []));
   const drawn = manual.reduce((n, m) => n + m.length, 0);
   // Which file's pages are shown, and which finding is highlighted (clicked in the list or on the page).
-  const [view, setView] = useState(() => req.files.findIndex((f) => f.pdf && f.spans.length));
+  const [view, setView] = useState(() => req.files.findIndex((f) => (f.pdf || f.office || f.ocr) && f.spans.length));
   const [focus, setFocus] = useState<{ fi: number; gi: number } | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const flagged = req.files.filter((f) => f.spans.length > 0);
   const viewer = view >= 0 ? req.files[view] : undefined;
   const pick = (fi: number, gi: number, fromPage = false) => {
-    if (req.files[fi]?.pdf) setView(fi);
+    if (req.files[fi]?.pdf || req.files[fi]?.office || req.files[fi]?.ocr) setView(fi);
     setFocus({ fi, gi });
     if (fromPage) listRef.current?.querySelector(`[data-g="${fi}-${gi}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   };
@@ -332,7 +369,7 @@ function FileReviewPanel({ req, onDone }: { req: FileReviewRequest; onDone: (d: 
       if (!f.spans.length || budget <= 0) return;
       const tick = new Map<number, boolean>();
       groups[fi]!.forEach((g, gi) => g.spans.forEach((k) => tick.set(k, on[fi]![gi]!)));
-      parts.push({ text: `${parts.length ? '\n\n' : ''}[ไฟล์ ${f.name}]\n` });
+      parts.push({ text: `${parts.length ? '\n\n' : ''}[${tr('ไฟล์', 'file')} ${f.name}]\n` });
       let cursor = 0;
       f.spans.forEach((sp, k) => {
         if (!tick.get(k) || budget <= 0) return;
@@ -350,7 +387,7 @@ function FileReviewPanel({ req, onDone }: { req: FileReviewRequest; onDone: (d: 
       }
     });
     const total = req.files.reduce((n, f) => n + (f.spans.length ? f.text.length : 0), 0);
-    if (total > PREVIEW_CHARS) parts.push({ text: `\n… (แสดง ${PREVIEW_CHARS.toLocaleString()} จาก ${total.toLocaleString()} ตัวอักษร)` });
+    if (total > PREVIEW_CHARS) parts.push({ text: tr(`\n… (แสดง ${PREVIEW_CHARS.toLocaleString()} จาก ${total.toLocaleString()} ตัวอักษร)`, `\n… (showing ${PREVIEW_CHARS.toLocaleString()} of ${total.toLocaleString()} characters)`) });
     return parts;
   }, [req, groups, on]);
 
@@ -361,20 +398,19 @@ function FileReviewPanel({ req, onDone }: { req: FileReviewRequest; onDone: (d: 
           onClose={() => onDone({ action: 'drop' })}
           max={max}
           onZoom={() => setMax((v) => !v)}
-          right={<div className="tg-model">ตรวจในเครื่อง · เว็บยังไม่ได้รับไฟล์</div>}
+          right={<div className="tg-model">{tr('ตรวจในเครื่อง · เว็บยังไม่ได้รับไฟล์', 'Checked on this device · the site has not received the file')}</div>}
         />
         <div className="tg-head">
-          <h1 className="tg-title">พบข้อมูลส่วนตัวในไฟล์แนบ {distinct} รายการ</h1>
+          <h1 className="tg-title">{tr(`พบข้อมูลส่วนตัวในไฟล์แนบ ${distinct} รายการ`, `${distinct} item${distinct === 1 ? '' : 's'} of personal data found in the attachment`)}</h1>
           <p className="tg-sub">
-            SendSure กักไฟล์ไว้ก่อน เว็บจะได้รับไฟล์ก็ต่อเมื่อคุณเลือก "ปิดข้อมูลแล้วแนบ" จะแนบไฟล์ชนิดเดิม
-            ที่รายการที่เลือกถูกลบออกจริงและแทนด้วยรหัส (ไม่ใช่แค่วาดแถบทับ)
+            {tr('SendSure กักไฟล์ไว้ก่อน เว็บจะได้รับไฟล์ก็ต่อเมื่อคุณเลือก "ปิดข้อมูลแล้วแนบ" จะแนบไฟล์ชนิดเดิม ที่รายการที่เลือกถูกลบออกจริงและแทนด้วยรหัส (ไม่ใช่แค่วาดแถบทับ)', 'SendSure holds the file back. The site only receives it if you choose "Hide and attach", which attaches a file of the same type with the selected items really removed and replaced by placeholders (not just covered by a bar).')}
           </p>
         </div>
 
         {distinct > 1 && (
           <label className="tg-all">
             <input className="tg-chk" type="checkbox" checked={allOn} onChange={(e) => setAll(e.target.checked)} />
-            เลือกทั้งหมด
+            {tr('เลือกทั้งหมด', 'Select all')}
             <span className="tg-all-count">
               {chosen}/{distinct}
             </span>
@@ -390,14 +426,22 @@ function FileReviewPanel({ req, onDone }: { req: FileReviewRequest; onDone: (d: 
                 <span className="tg-file-name">{f.name}</span>
                 <span className="tg-file-meta">
                   {f.kind === 'unread'
-                    ? 'ตรวจไม่ได้'
+                    ? tr('ตรวจไม่ได้', 'could not be checked')
                     : f.spans.length
-                      ? `${groups[fi]!.length} รายการ · ${f.spans.length} ตำแหน่ง`
-                      : 'ไม่พบข้อมูลส่วนตัว'}
-                  {f.kind === 'pdf' && f.pages ? ` · PDF ${f.pages} หน้า` : ''}
+                      ? tr(`${groups[fi]!.length} รายการ · ${f.spans.length} ตำแหน่ง`, `${groups[fi]!.length} item${groups[fi]!.length === 1 ? '' : 's'} · ${f.spans.length} place${f.spans.length === 1 ? '' : 's'}`)
+                      : tr('ไม่พบข้อมูลส่วนตัว', 'no personal data found')}
+                  {f.kind === 'pdf' && f.pages ? tr(` · PDF ${f.pages} หน้า`, ` · PDF, ${f.pages} page${f.pages === 1 ? '' : 's'}`) : ''}
+                  {f.office ? (f.office.format === 'docx' ? ' · Word' : ' · Excel') : ''}
+                  {f.ocr ? tr(' · รูปภาพ (อ่านด้วย OCR)', ' · picture (read with OCR)') : ''}
                 </span>
               </div>
               {f.note && <div className="tg-file-sum">{f.note}</div>}
+              {f.office && f.office.warnings.length > 0 && (
+                <div className="tg-file-sum">
+                  {tr('ส่วนที่ไม่ได้ตรวจ: ', 'Not checked: ')}
+                  {f.office.warnings.map((w) => officeWarning(w)).join(tr(' · ', ' · '))}
+                </div>
+              )}
               {groups[fi]!.length > 0 && (
                 <ul className="tg-list tg-flist">
                   {groups[fi]!.map((g, gi) => {
@@ -424,7 +468,7 @@ function FileReviewPanel({ req, onDone }: { req: FileReviewRequest; onDone: (d: 
                         <div className="tg-fside">
                           <code className="tg-alias">[{g.alias}]</code>
                           <span className="tg-src">
-                            {[g.page ? `หน้า ${g.page}` : '', g.spans.length > 1 ? `×${g.spans.length}` : ''].filter(Boolean).join(' · ')}
+                            {[g.page ? tr(`หน้า ${g.page}`, `page ${g.page}`) : '', g.place ? placeText(g.place) : '', g.spans.length > 1 ? `×${g.spans.length}` : ''].filter(Boolean).join(' · ')}
                           </span>
                         </div>
                       </li>
@@ -439,7 +483,7 @@ function FileReviewPanel({ req, onDone }: { req: FileReviewRequest; onDone: (d: 
         {(
           <div className="tg-preview-wrap">
             <button className="tg-fold" onClick={() => setShowText((v) => !v)} aria-expanded={showText}>
-              {showText ? '▾' : '▸'} ข้อความที่ AI จะอ่านได้
+              {showText ? '▾' : '▸'} {tr('ข้อความที่ AI จะอ่านได้', 'The text the AI will be able to read')}
             </button>
             {showText && (
               <div className="tg-preview tg-fpreview">
@@ -452,11 +496,21 @@ function FileReviewPanel({ req, onDone }: { req: FileReviewRequest; onDone: (d: 
         {locked && (
           <div className="tg-warn">
             <Alert />
-            มีรหัสลับหรือข้อมูลที่องค์กรห้ามส่ง แนบไฟล์ตามเดิมไม่ได้
+            {tr('มีรหัสลับหรือข้อมูลที่องค์กรห้ามส่ง แนบไฟล์ตามเดิมไม่ได้', 'Contains a secret or data your organisation blocks. The file cannot be attached as it is')}
           </div>
         )}
         </div>
-        {viewer && (
+        {viewer?.ocr && (
+          <div className="tg-col tg-col-pdf">
+            <OcrPreview key={view} f={viewer} groups={groups[view]!} on={on[view]!} focus={focus?.fi === view ? focus.gi : null} onPick={(gi) => pick(view, gi, true)} />
+          </div>
+        )}
+        {viewer?.office && (
+          <div className="tg-col tg-col-pdf">
+            <OfficePreview key={view} f={viewer} groups={groups[view]!} on={on[view]!} focus={focus?.fi === view ? focus.gi : null} onPick={(gi) => pick(view, gi, true)} />
+          </div>
+        )}
+        {viewer?.pdf && (
           <div className="tg-col tg-col-pdf">
             <PdfPreview
               key={view}
@@ -474,27 +528,195 @@ function FileReviewPanel({ req, onDone }: { req: FileReviewRequest; onDone: (d: 
         <div className="tg-actions">
           <div className="tg-minor">
             <button className="tg-btn tg-text" onClick={() => onDone({ action: 'attach' })} disabled={locked}>
-              แนบตามเดิม
+              {tr('แนบตามเดิม', 'Attach as it is')}
             </button>
             {req.canPaste && (
               <button className="tg-btn tg-text" onClick={() => onDone({ action: 'text', selected: selected() })}>
-                วางเป็นข้อความแทน
+                {tr('วางเป็นข้อความแทน', 'Paste as text instead')}
               </button>
             )}
           </div>
           <div className="tg-grow" />
           <button className="tg-btn tg-ghost" onClick={() => onDone({ action: 'drop' })}>
-            {allFlagged ? 'ไม่แนบไฟล์' : 'ไม่แนบไฟล์ที่มีข้อมูล'}
+            {allFlagged ? tr('ไม่แนบไฟล์', 'Don’t attach') : tr('ไม่แนบไฟล์ที่มีข้อมูล', 'Don’t attach files with data')}
           </button>
           {(
             <button className="tg-btn tg-primary" autoFocus onClick={() => onDone({ action: 'file', selected: selected(), manual })} disabled={chosen + drawn === 0}>
-              {`ปิด ${chosen + drawn} รายการแล้วแนบไฟล์`}
+              {tr(`ปิด ${chosen + drawn} รายการแล้วแนบไฟล์`, `Hide ${chosen + drawn} and attach`)}
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                 <path d="M5 12h14M13 6l6 6-6 6" />
               </svg>
             </button>
           )}
         </div>
+      </div>
+    </div>
+  );
+}
+
+const officeWarning = (w: 'images' | 'charts' | 'embedded' | 'macros' | 'links' | 'comments'): string =>
+  ({
+    images: tr('รูปภาพ', 'pictures'),
+    charts: tr('แผนภูมิ', 'charts'),
+    embedded: tr('วัตถุฝัง', 'embedded objects'),
+    macros: tr('มาโคร', 'macros'),
+    links: tr('ปลายทางของลิงก์', 'link targets'),
+    comments: tr('ความคิดเห็น', 'comments'),
+  })[w];
+
+/** "paragraph 4" / "header" / "Sheet1!B3" in the interface language. */
+const placeText = (p: string): string => {
+  const para = /^paragraph (\d+)$/.exec(p);
+  if (para) return tr(`ย่อหน้า ${para[1]}`, p);
+  return ({ header: tr('หัวกระดาษ', 'header'), footer: tr('ท้ายกระดาษ', 'footer'), footnote: tr('เชิงอรรถ', 'footnote'), endnote: tr('ท้ายเรื่อง', 'endnote'), comment: tr('ความคิดเห็น', 'comment'), 'unused text': tr('ข้อความที่ไม่แสดงในตาราง', 'text no cell shows') } as Record<string, string>)[p] ?? p;
+};
+
+/**
+ * A picture read by OCR, with a box over every finding: solid black with its placeholder where the value will be
+ * burned out, dashed where it will be sent as it is. Drawn on a canvas inside our closed shadow root, so the page's
+ * scripts never see the picture or the boxes.
+ */
+function OcrPreview({ f, groups, on, focus, onPick }: { f: FileFinding; groups: FileGroup[]; on: boolean[]; focus: number | null; onPick: (gi: number) => void }) {
+  const ocr = f.ocr!;
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const focusBox = useRef<HTMLDivElement | null>(null);
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [pg, setPg] = useState(0);
+  const pages = ocr.size.length;
+  const [w, h] = ocr.size[pg] ?? [1, 1];
+  // Selecting a finding that is on another page turns to that page.
+  useEffect(() => {
+    if (focus === null) return;
+    const k = groups[focus]?.spans[0];
+    const p = k === undefined ? undefined : ocr.page[k];
+    if (p !== undefined && p !== pg) setPg(p);
+  }, [focus]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    let alive = true;
+    setState('loading');
+    void ocr.bitmap(pg).then((bmp) => {
+      if (!alive) return;
+      const c = canvas.current;
+      if (!bmp || !c) return setState('error');
+      c.width = bmp.width;
+      c.height = bmp.height;
+      c.getContext('2d')!.drawImage(bmp, 0, 0);
+      setState('ready');
+    });
+    return () => void (alive = false);
+  }, [ocr, pg]);
+  useEffect(() => void focusBox.current?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' }), [focus]);
+  const groupOf = useMemo(() => {
+    const m = new Map<number, number>();
+    groups.forEach((g, gi) => g.spans.forEach((k) => m.set(k, gi)));
+    return m;
+  }, [groups]);
+  const pct = (v: number) => `${v * 100}%`;
+  return (
+    <div className="tg-pdf">
+      <div className="tg-pdf-bar">
+        <span className="tg-pdf-name">{f.name}</span>
+        <div className="tg-grow" />
+        {pages > 1 && (
+          <>
+            <button className="tg-pg" onClick={() => setPg((p) => Math.max(0, p - 1))} disabled={pg === 0} aria-label={tr('หน้าก่อน', 'Previous page')}>
+              ‹
+            </button>
+            <span className="tg-pdf-num tg-pdf-pages">
+              {tr('หน้า', 'Page')} {pg + 1} / {pages}
+            </span>
+            <button className="tg-pg" onClick={() => setPg((p) => Math.min(pages - 1, p + 1))} disabled={pg === pages - 1} aria-label={tr('หน้าถัดไป', 'Next page')}>
+              ›
+            </button>
+          </>
+        )}
+        <span className="tg-pdf-num">OCR</span>
+      </div>
+      <div className="tg-pdf-stage">
+        <div className="tg-pdf-page" style={{ aspectRatio: `${w} / ${h}` }}>
+          <canvas ref={canvas} className="tg-pdf-canvas" />
+          {state === 'loading' && <div className="tg-pdf-msg">{tr('กำลังแสดงรูป…', 'Drawing the picture…')}</div>}
+          {state === 'error' && <div className="tg-pdf-msg">{tr('แสดงรูปไม่ได้ แต่รายการใช้ได้ตามปกติ', 'Can’t draw the picture, but the list works as usual')}</div>}
+          {f.spans.flatMap((_, k) => {
+            if (ocr.page[k] !== pg) return [];
+            const gi = groupOf.get(k)!;
+            const g = groups[gi]!;
+            return (ocr.boxes[k] ?? []).map((b, j) => (
+              <div
+                key={`${k}-${j}`}
+                ref={focus === gi && j === 0 ? focusBox : undefined}
+                className={`tg-box${on[gi] ? ' tg-box-on' : ''}${focus === gi ? ' tg-box-focus' : ''}`}
+                style={{ left: pct(b.x), top: pct(b.y), width: pct(b.w), height: pct(b.h) }}
+                title={`${g.label}: ${on[gi] ? tr(`แทนด้วย [${g.alias}]`, `replaced by [${g.alias}]`) : tr('ส่งตามจริง', 'sent as it is')}`}
+                onClick={() => onPick(gi)}
+              >
+                {on[gi] && <span>[{g.alias}]</span>}
+              </div>
+            ));
+          })}
+        </div>
+      </div>
+      <div className="tg-pdf-legend">
+        <span className="tg-key tg-key-on" /> {tr('แทนด้วยรหัส (AI ไม่เห็นค่าจริง)', 'replaced by a placeholder (the AI never sees the real value)')}
+        <span className="tg-key" /> {tr('ส่งตามจริง', 'sent as it is')}
+        <span className="tg-grow" />
+        <span>{tr('OCR อ่านผิดได้: ดูรูปก่อนส่ง', 'OCR can misread: check the picture')}</span>
+      </div>
+    </div>
+  );
+}
+
+const OFFICE_VIEW_CHARS = 150_000;
+
+/**
+ * Word / Excel preview: the text of the document as it will be read, with a chip over every finding: solid black with
+ * its placeholder where the value will be replaced, outlined where it will be sent as it is. Clicking a chip selects the
+ * item in the list, and the item in the list scrolls here. (A page-by-page picture like the PDF one would need a Word
+ * or Excel renderer; the text is what is checked, so the text is what is shown.)
+ */
+function OfficePreview({ f, groups, on, focus, onPick }: { f: FileFinding; groups: FileGroup[]; on: boolean[]; focus: number | null; onPick: (gi: number) => void }) {
+  const groupOf = useMemo(() => {
+    const m = new Map<number, number>();
+    groups.forEach((g, gi) => g.spans.forEach((k) => m.set(k, gi)));
+    return m;
+  }, [groups]);
+  const focusRef = useRef<HTMLElement | null>(null);
+  useEffect(() => void focusRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }), [focus]);
+  const nodes: ReactNode[] = [];
+  let cursor = 0;
+  const limit = Math.min(f.text.length, OFFICE_VIEW_CHARS);
+  f.spans.forEach((sp, k) => {
+    if (sp.start >= limit) return;
+    nodes.push(f.text.slice(cursor, sp.start));
+    const gi = groupOf.get(k)!;
+    const isOn = on[gi];
+    const isFocus = focus === gi;
+    nodes.push(
+      <mark
+        key={k}
+        ref={isFocus ? focusRef : undefined}
+        className={`tg-ochip${isOn ? ' on' : ''}${isFocus ? ' focus' : ''}`}
+        title={f.office?.places[k] ? placeText(f.office.places[k]!) : undefined}
+        onClick={() => onPick(gi)}
+      >
+        {isOn ? `[${f.aliases[k]}]` : f.text.slice(sp.start, sp.end)}
+      </mark>,
+    );
+    cursor = sp.end;
+  });
+  nodes.push(f.text.slice(cursor, limit));
+  return (
+    <div className="tg-office">
+      <div className="tg-pdf-bar">
+        <span className="tg-pdf-name">{f.name}</span>
+        <div className="tg-grow" />
+        <span className="tg-pdf-num">{f.office?.format === 'docx' ? 'Word' : 'Excel'}</span>
+      </div>
+      <pre className="tg-otext" tabIndex={0}>{nodes}</pre>
+      {f.text.length > limit && <div className="tg-hint">{tr(`แสดง ${limit.toLocaleString()} จาก ${f.text.length.toLocaleString()} ตัวอักษร`, `Showing ${limit.toLocaleString()} of ${f.text.length.toLocaleString()} characters`)}</div>}
+      <div className="tg-pdf-legend">
+        <span className="tg-key tg-key-on" /> {tr('แทนด้วยรหัส (AI ไม่เห็นค่าจริง)', 'replaced by a placeholder (the AI never sees the real value)')}
+        <span className="tg-key" /> {tr('ส่งตามจริง', 'sent as it is')}
       </div>
     </div>
   );
@@ -607,7 +829,7 @@ function PdfPreview({
       .catch((e: unknown) => {
         if (!alive) return;
         const m = String((e as Error)?.message ?? e);
-        setWhy(m === 'closed' ? 'ไฟล์ถูกปิดไปแล้ว ลองแนบใหม่' : m === 'timeout' ? 'ใช้เวลานานเกินไป' : `pdf.js: ${m.slice(0, 80)}`);
+        setWhy(m === 'closed' ? tr('ไฟล์ถูกปิดไปแล้ว ลองแนบใหม่', 'The file was closed. Try attaching again') : m === 'timeout' ? tr('ใช้เวลานานเกินไป', 'It took too long') : `pdf.js: ${m.slice(0, 80)}`);
         setState('error');
       });
     return () => {
@@ -692,31 +914,31 @@ function PdfPreview({
       <div className="tg-pdf-bar">
         <span className="tg-pdf-name">{f.name}</span>
         <div className="tg-grow" />
-        <button className="tg-pg" onClick={() => setZoom(ZOOMS[Math.max(0, zi - 1)]!)} disabled={zi <= 0} aria-label="ย่อ">
+        <button className="tg-pg" onClick={() => setZoom(ZOOMS[Math.max(0, zi - 1)]!)} disabled={zi <= 0} aria-label={tr('ย่อ', 'Zoom out')}>
           −
         </button>
         <span className="tg-pdf-num tg-pdf-zoom">{Math.round(zoom * 100)}%</span>
-        <button className="tg-pg" onClick={() => setZoom(ZOOMS[Math.min(ZOOMS.length - 1, zi + 1)]!)} disabled={zi >= ZOOMS.length - 1} aria-label="ขยาย">
+        <button className="tg-pg" onClick={() => setZoom(ZOOMS[Math.min(ZOOMS.length - 1, zi + 1)]!)} disabled={zi >= ZOOMS.length - 1} aria-label={tr('ขยาย', 'Zoom in')}>
           +
         </button>
         <span className="tg-pdf-sep" />
         <button className={`tg-draw${drawing ? ' on' : ''}`} onClick={() => setDrawing((v) => !v)} aria-pressed={drawing}>
-          {drawing ? 'เสร็จ' : '+ ปิดเพิ่มเอง'}
+          {drawing ? tr('เสร็จ', 'Done') : tr('+ ปิดเพิ่มเอง', '+ Hide more')}
         </button>
         <span className="tg-pdf-sep" />
-        <button className="tg-pg" onClick={() => setPage((p) => Math.max(0, p - 1))} disabled={page === 0} aria-label="หน้าก่อน">
+        <button className="tg-pg" onClick={() => setPage((p) => Math.max(0, p - 1))} disabled={page === 0} aria-label={tr('หน้าก่อน', 'Previous page')}>
           ‹
         </button>
         <span className="tg-pdf-num tg-pdf-pages">
-          หน้า {page + 1} / {pdf.sizes.length}
+          {tr('หน้า', 'Page')} {page + 1} / {pdf.sizes.length}
         </span>
-        <button className="tg-pg" onClick={() => setPage((p) => Math.min(last, p + 1))} disabled={page === last} aria-label="หน้าถัดไป">
+        <button className="tg-pg" onClick={() => setPage((p) => Math.min(last, p + 1))} disabled={page === last} aria-label={tr('หน้าถัดไป', 'Next page')}>
           ›
         </button>
       </div>
       {pagesWith.length > 1 && (
         <div className="tg-pdf-jump">
-          หน้าที่พบข้อมูล
+          {tr('หน้าที่พบข้อมูล', 'Pages with data')}
           {pagesWith.slice(0, 24).map((p) => (
             <button key={p} className={p === page ? 'on' : ''} onClick={() => setPage(p)}>
               {p + 1}
@@ -735,16 +957,16 @@ function PdfPreview({
           onPointerCancel={() => setDrag(null)}
         >
           <canvas ref={canvas} className="tg-pdf-canvas" />
-          {shown === null && state === 'loading' && <div className="tg-pdf-msg">กำลังแสดงหน้า…</div>}
+          {shown === null && state === 'loading' && <div className="tg-pdf-msg">{tr('กำลังแสดงหน้า…', 'Drawing the page…')}</div>}
           {state === 'error' && (
             <div className="tg-pdf-msg">
               <div>
-                แสดงภาพหน้า {page + 1} ไม่ได้{why ? ` (${why})` : ''}
+                {tr(`แสดงภาพหน้า ${page + 1} ไม่ได้`, `Can’t draw page ${page + 1}`)}{why ? ` (${why})` : ''}
                 <br />
-                ตำแหน่งที่พบยังแสดงอยู่ และรายการใช้ได้ตามปกติ
+                {tr('ตำแหน่งที่พบยังแสดงอยู่ และรายการใช้ได้ตามปกติ', 'The places found are still marked and the list works as usual')}
                 <br />
                 <button className="tg-pg-retry" onClick={() => setAttempt((n) => n + 1)}>
-                  ลองอีกครั้ง
+                  {tr('ลองอีกครั้ง', 'Try again')}
                 </button>
               </div>
             </div>
@@ -759,7 +981,7 @@ function PdfPreview({
                   ref={gi === focus && j === 0 ? focusBox : undefined}
                   className={`tg-box${on[gi] ? ' tg-box-on' : ''}${gi === focus ? ' tg-box-focus' : ''}`}
                   style={{ left: pct(b.x, pw), top: pct(b.y, ph), width: pct(b.w, pw), height: pct(b.h, ph) }}
-                  title={`${g.label}: ${on[gi] ? `แทนด้วย [${g.alias}]` : 'ส่งตามจริง'}`}
+                  title={`${g.label}: ${on[gi] ? tr(`แทนด้วย [${g.alias}]`, `replaced by [${g.alias}]`) : tr('ส่งตามจริง', 'sent as it is')}`}
                   onClick={() => !drawing && onPick(gi)}
                 >
                   {on[gi] && <span>{g.alias}</span>}
@@ -770,10 +992,10 @@ function PdfPreview({
             .map((m, i) => ({ m, i }))
             .filter(({ m }) => m.p === at)
             .map(({ m, i }) => (
-              <div key={`m${i}`} className="tg-box tg-box-on tg-box-manual" style={{ left: pct(m.x, pw), top: pct(m.y, ph), width: pct(m.w, pw), height: pct(m.h, ph) }} title="ปิดเอง">
+              <div key={`m${i}`} className="tg-box tg-box-on tg-box-manual" style={{ left: pct(m.x, pw), top: pct(m.y, ph), width: pct(m.w, pw), height: pct(m.h, ph) }} title={tr('ปิดเอง', 'Hidden by you')}>
                 <button
                   className="tg-box-x"
-                  aria-label="เอากรอบนี้ออก"
+                  aria-label={tr('เอากรอบนี้ออก', 'Remove this box')}
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -796,14 +1018,14 @@ function PdfPreview({
             />
           )}
         </div>
-        {shown !== null && shown !== page && state === 'loading' && <div className="tg-pdf-loading">กำลังโหลดหน้า {page + 1}…</div>}
+        {shown !== null && shown !== page && state === 'loading' && <div className="tg-pdf-loading">{tr('กำลังโหลดหน้า', 'Loading page')} {page + 1}…</div>}
       </div>
       <div className="tg-pdf-legend">
-        <span className="tg-key tg-key-on" /> แทนด้วยรหัส (AI ไม่เห็นค่าจริง)
-        <span className="tg-key" /> ส่งตามจริง
+        <span className="tg-key tg-key-on" /> {tr('แทนด้วยรหัส (AI ไม่เห็นค่าจริง)', 'replaced by a placeholder (the AI never sees the real value)')}
+        <span className="tg-key" /> {tr('ส่งตามจริง', 'sent as it is')}
         <span className="tg-grow" />
-        {drawing && <span className="tg-draw-hint">ลากบนหน้าเพื่อปิดส่วนที่ระบบไม่เจอ</span>}
-        <span>← → เปลี่ยนหน้า</span>
+        {drawing && <span className="tg-draw-hint">{tr('ลากบนหน้าเพื่อปิดส่วนที่ระบบไม่เจอ', 'Drag on the page to hide what was missed')}</span>}
+        <span>{tr('← → เปลี่ยนหน้า', '← → change page')}</span>
       </div>
     </div>
   );
@@ -829,7 +1051,7 @@ function Peek({ peek }: { peek: NonNullable<ReturnType<typeof ui.get>['peek']> }
           void navigator.clipboard.writeText(peek.value).then(() => setCopied(true));
         }}
       >
-        {copied ? 'คัดลอกแล้ว' : 'คัดลอก'}
+        {copied ? tr('คัดลอกแล้ว', 'Copied') : tr('คัดลอก', 'Copy')}
       </button>
     </div>
   );

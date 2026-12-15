@@ -1,4 +1,5 @@
 import type { EntityType, Span } from '../core/types';
+import { tr } from '../i18n';
 import type { Replacement } from './redact';
 
 /**
@@ -27,11 +28,11 @@ export function maskValue(type: EntityType, v: string): string {
         .map((w) => `${[...w][0] ?? ''}***`)
         .join(' ');
     case 'ADDRESS':
-      return '(ที่อยู่ถูกซ่อน)';
+      return tr('(ที่อยู่ถูกซ่อน)', '(address hidden)');
     case 'SECRET':
-      return '(รหัสลับถูกซ่อน)';
+      return tr('(รหัสลับถูกซ่อน)', '(secret hidden)');
     case 'CUSTOM':
-      return '(ข้อมูลภายในถูกซ่อน)';
+      return tr('(ข้อมูลภายในถูกซ่อน)', '(internal data hidden)');
     case 'DATE':
     case 'URL':
     case 'IP':

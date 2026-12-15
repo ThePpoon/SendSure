@@ -1,5 +1,5 @@
 import type { Deps } from '../../../server/billing';
-import type { Customer, Db, DemoRequest, DemoRow, Invite, InvoiceRecord, LicenseRow, Org, OrgRules, Role, StatsRow, Subscription } from '../../../server/db';
+import type { AuditEntry, Customer, Db, OrgPatch, DemoRequest, DemoRow, Invite, InvoiceRecord, LicenseRow, Org, OrgRules, Role, StatsRow, Subscription } from '../../../server/db';
 import type { Env } from '../../../server/env';
 import { Stripe } from '../../../server/stripe';
 
@@ -31,7 +31,7 @@ export class FakeDb implements Db {
     return (this.demo as Array<DemoRequest & { created_at?: string }>).filter((x) => x.email === email && (x.created_at ?? '') >= sinceIso);
   }
   async createOrg(name: string, locale: 'th' | 'en', owner: { id: string; email: string }) {
-    const org: Org = { id: this.id(), name, locale, billing_name: null, billing_address: null, tax_id: null, branch: null, billing_email: null, stripe_customer_id: null };
+    const org: Org = { id: this.id(), name, locale, billing_name: null, billing_address: null, tax_id: null, branch: null, billing_email: null, stripe_customer_id: null, trial_used_at: null };
     this.orgs.set(org.id, org);
     this.members.push({ org_id: org.id, user_id: owner.id, email: owner.email, role: 'owner' });
     return org;
@@ -80,6 +80,21 @@ export class FakeDb implements Db {
   }
   async subscriptionsEndingBetween(from: string, to: string) {
     return [...this.subs.values()].filter((s) => s.current_period_end && s.current_period_end >= from && s.current_period_end <= to);
+  }
+  trialUsers = new Map<string, string>(); // user → org whose trial they used
+  async claimTrial(orgId: string, userId: string) {
+    const org = this.orgs.get(orgId)!;
+    if (org.trial_used_at) return 'org_used' as const;
+    if ([...this.trialUsers.keys()].includes(userId)) return 'user_used' as const;
+    org.trial_used_at = new Date(this.clockNow()).toISOString();
+    this.trialUsers.set(userId, orgId);
+    return 'ok' as const;
+  }
+  async trialsDue(beforeIso: string) {
+    return [...this.subs.values()].filter((s) => s.status === 'trialing' && !s.stripe_subscription_id && (s.trial_notice ?? 0) < 3 && !!s.current_period_end && s.current_period_end <= beforeIso);
+  }
+  async setTrialNotice(orgId: string, n: number) {
+    this.subs.get(orgId)!.trial_notice = n;
   }
   async markExpiringNotice(orgId: string, end: string) {
     this.subs.get(orgId)!.expiring_notice_for = end;
@@ -133,6 +148,42 @@ export class FakeDb implements Db {
   }
   async pruneStats(beforeDay: string) {
     for (const k of [...this.stats.keys()]) if (k.split('|')[1]! < beforeDay) this.stats.delete(k);
+  }
+  auditLog: Array<AuditEntry & { at: string }> = [];
+  async audit(e: AuditEntry) {
+    this.auditLog.push({ ...e, at: new Date(this.clockNow()).toISOString() });
+  }
+  rates = new Map<string, number>();
+  async rateHit(key: string, windowSeconds: number, max: number) {
+    const k = `${key}|${Math.floor(this.clockNow() / 1000 / windowSeconds)}`;
+    const n = (this.rates.get(k) ?? 0) + 1;
+    this.rates.set(k, n);
+    return n <= max;
+  }
+  devices = new Map<string, { org: string; last: number; version: number }>();
+  async recordDevice(orgId: string, hash: string, version: number) {
+    this.devices.set(`${orgId}|${hash}`, { org: orgId, last: this.clockNow(), version });
+  }
+  async pruneOperational(_r?: string, _a?: string, deviceBefore?: string) {
+    this.rates.clear();
+    for (const [k, v] of this.devices) if (deviceBefore && v.last < Date.parse(deviceBefore)) this.devices.delete(k);
+  }
+  async updateOrg(orgId: string, patch: OrgPatch) {
+    return Object.assign(this.orgs.get(orgId)!, patch);
+  }
+  async deleteOrg(orgId: string) {
+    this.orgs.delete(orgId);
+    this.members = this.members.filter((m) => m.org_id !== orgId);
+    this.subs.delete(orgId);
+    this.licenses = this.licenses.filter((l) => l.org_id !== orgId);
+    this.rules.delete(orgId);
+  }
+  feedbackRows: Array<{ reason: string; comment: string | null; created_at: string }> = [];
+  async insertFeedback(reason: string, comment: string | null) {
+    this.feedbackRows.push({ reason, comment, created_at: new Date(this.clockNow()).toISOString() });
+  }
+  async feedback() {
+    return this.feedbackRows;
   }
   async isStaff(userId: string) {
     return this.staffIds.has(userId);
@@ -188,7 +239,9 @@ export function fakeWorld(now = Date.parse('2026-12-14T03:00:00Z')) {
 
     if (url.pathname === '/auth/v1/user') {
       const tok = /Bearer (\S+)/.exec(String((init?.headers as Record<string, string>)?.authorization ?? ''))?.[1] ?? '';
-      return USERS[tok] ? ok(USERS[tok]) : ok({ msg: 'invalid' }, 401);
+      const name = tokenName(tok);
+      if (name === 'tok-unconfirmed') return ok({ id: 'u-unconfirmed', email: 'unconfirmed@example.com', email_confirmed_at: null });
+      return name && USERS[name] ? ok({ ...USERS[name], email_confirmed_at: '2026-01-01T00:00:00Z' }) : ok({ msg: 'invalid' }, 401);
     }
     if (url.hostname === 'api.resend.com') {
       const b = JSON.parse(String(init?.body)) as { to: string[]; subject: string; text: string };
@@ -242,6 +295,7 @@ export function fakeWorld(now = Date.parse('2026-12-14T03:00:00Z')) {
     SUPABASE_URL: 'https://db.example',
     SUPABASE_ANON_KEY: 'anon',
     SUPABASE_SERVICE_ROLE_KEY: 'service',
+    CONTACT_FORM_SECRET: 'form-secret',
     STRIPE_SECRET_KEY: 'sk_test_fake',
     STRIPE_WEBHOOK_SECRET: 'whsec_test',
     STRIPE_PRICE_TEAM_MONTHLY: 'price_month',
@@ -251,6 +305,7 @@ export function fakeWorld(now = Date.parse('2026-12-14T03:00:00Z')) {
     CRON_SECRET: 'cron-secret',
     LICENSE_SIGNING_KEY: TEST_SIGNING_KEY,
     LICENSE_KEY_ID: 'test1',
+    EXTENSION_ORIGINS: 'chrome-extension://abcdefghijklmnopabcdefghijklmnop, chrome-extension://abc',
   };
   const clock = { now };
   const deps: Deps = { db, stripe: new Stripe(env.STRIPE_SECRET_KEY, fetchImpl), env, fetch: fetchImpl, now: () => clock.now };
@@ -276,9 +331,39 @@ export function fakeWorld(now = Date.parse('2026-12-14T03:00:00Z')) {
   return { db, deps, env, emails, stripeCalls, stripeSubs, addStripeSub, clock };
 }
 
-export function req(method: string, path: string, opts: { token?: string; body?: unknown; headers?: Record<string, string> } = {}): Request {
+export const FAKE_NOW = Date.parse('2026-12-14T03:00:00Z');
+const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
+
+/**
+ * Test sign-in tokens look like Supabase's: a JWT whose claims carry the authentication level.
+ *   tok-owner         signed in with a second factor (TOTP) 30 s ago: aal2, fresh
+ *   tok-owner@stale   aal2, but the second factor was an hour ago (sensitive actions ask again)
+ *   tok-owner@aal1    email link or Google only, no second factor
+ * `at` is the moment the token was minted (ms), for tests that move the clock.
+ */
+export function jwtFor(token: string, at = FAKE_NOW): string {
+  const [name = '', mode = 'fresh'] = token.split('@');
+  if (!name.startsWith('tok-') || name === 'tok-bogus') return token;
+  return mintJwt(name, { aal: mode === 'aal1' ? 'aal1' : 'aal2', mfaAt: mode === 'aal1' ? null : mode === 'stale' ? at - 3_600_000 : at - 30_000, now: at });
+}
+
+/** A Supabase-shaped access token for a fixture user, with an explicit level and second-factor time (ms). */
+export function mintJwt(name: string, o: { aal: 'aal1' | 'aal2'; mfaAt: number | null; now: number }): string {
+  const t = Math.floor(o.now / 1000);
+  const amr = [{ method: 'otp', timestamp: t - 600 }, ...(o.mfaAt === null ? [] : [{ method: 'totp', timestamp: Math.floor(o.mfaAt / 1000) }])];
+  return `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ t: name, sub: USERS[name]?.id, aal: o.aal, amr, exp: t + 3600 })}.sig`;
+}
+function tokenName(jwt: string): string | null {
+  try {
+    return (JSON.parse(Buffer.from(jwt.split('.')[1] ?? '', 'base64url').toString()) as { t?: string }).t ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function req(method: string, path: string, opts: { token?: string; body?: unknown; headers?: Record<string, string>; at?: number } = {}): Request {
   const headers: Record<string, string> = { ...(opts.headers ?? {}) };
-  if (opts.token) headers.authorization = `Bearer ${opts.token}`;
+  if (opts.token) headers.authorization = `Bearer ${jwtFor(opts.token, opts.at)}`;
   if (opts.body !== undefined) headers['content-type'] = 'application/json';
   return new Request(`https://sendsure.example${path}`, { method, headers, body: opts.body === undefined ? undefined : JSON.stringify(opts.body) });
 }

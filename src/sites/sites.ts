@@ -40,6 +40,48 @@ export const gemini: SiteAdapter = {
 };
 
 /*
+ * Microsoft Copilot, Perplexity and DeepSeek. Written from what these sites are known to render, and tested on mock pages
+ * with the same kind of editor (a plain textarea, or a contenteditable); NOT yet checked on the live sites, which change
+ * often: press "Test" in the popup on each real page. Each list has several selectors, the most stable first, and the
+ * prompt box is also found by focus, so a changed class name alone does not switch the site off.
+ */
+export const copilot: SiteAdapter = {
+  id: 'copilot',
+  name: 'Microsoft Copilot',
+  kind: 'ai',
+  matches: (h) => h === 'copilot.microsoft.com',
+  composerSelectors: ['textarea#userInput', 'textarea[data-testid="composer-input"]', 'textarea[placeholder*="Copilot"]', 'textarea[placeholder*="Message"]'],
+  sendButtonSelectors: ['button[data-testid="submit-button"]', 'button[aria-label="Submit message"]', 'button[aria-label*="Send"]'],
+  messageSelectors: ['[data-content="user-message"]', '[data-content="ai-message"]'],
+  userMessageSelectors: ['[data-content="user-message"]'],
+  conversationId: (u) => /\/chats\/([\w-]+)/.exec(u.pathname)?.[1] ?? null,
+};
+
+export const perplexity: SiteAdapter = {
+  id: 'perplexity',
+  name: 'Perplexity',
+  kind: 'ai',
+  matches: (h) => h === 'perplexity.ai' || h === 'www.perplexity.ai',
+  composerSelectors: ['#ask-input', 'div[contenteditable="true"][role="textbox"]', 'textarea[placeholder*="Ask"]', 'textarea'],
+  sendButtonSelectors: ['button[aria-label="Submit"]', 'button[data-testid="submit-button"]', 'button[aria-label*="Send"]'],
+  messageSelectors: ['[id^="markdown-content"]', '[data-testid="user-message"]', '.prose'],
+  userMessageSelectors: ['[data-testid="user-message"]'],
+  conversationId: (u) => /\/search\/([\w-]+)/.exec(u.pathname)?.[1] ?? null,
+};
+
+export const deepseek: SiteAdapter = {
+  id: 'deepseek',
+  name: 'DeepSeek',
+  kind: 'ai',
+  matches: (h) => h === 'chat.deepseek.com',
+  composerSelectors: ['textarea#chat-input', 'textarea[placeholder*="DeepSeek"]', 'textarea[placeholder*="Message"]', 'textarea'],
+  sendButtonSelectors: ['div[role="button"][aria-label*="Send"]', '[data-testid*="send"]', 'button[aria-label*="Send"]'],
+  messageSelectors: ['.ds-markdown', '[data-testid="user-message"]'],
+  userMessageSelectors: ['[data-testid="user-message"]'],
+  conversationId: (u) => /\/a\/chat\/s\/([\w-]+)/.exec(u.pathname)?.[1] ?? null,
+};
+
+/*
  * Social sites. Facebook, Instagram and Messenger use Lexical editors (contenteditable, role="textbox") in
  * many places at once: posts, comments, chats. There is no single main composer and their class names
  * are generated, so nothing here relies on classes: any box the user types in is checked when they press
@@ -81,7 +123,7 @@ export const messenger: SiteAdapter = {
   conversationId: (u) => /\/t\/([\w.-]+)/.exec(u.pathname)?.[1] ?? null,
 };
 
-export const SITES = [chatgpt, claude, gemini, facebook, instagram, messenger];
+export const SITES = [chatgpt, claude, gemini, copilot, perplexity, deepseek, facebook, instagram, messenger];
 
 export function adapterFor(host: string): SiteAdapter | null {
   return SITES.find((s) => s.matches(host)) ?? null;

@@ -14,7 +14,7 @@ export default defineConfig({
   // .env lives at the repo root; only VITE_* values (the public Supabase URL and anon key) reach the browser.
   envDir: fileURLToPath(new URL('..', import.meta.url)),
   // /api → the local API server (npm run api:dev), as Cloudflare Pages Functions serve it in production.
-  server: { port: 5180, open: false, proxy: { '/api': 'http://localhost:8788' } },
+  server: { port: 5180, open: false, proxy: { '/api': 'http://127.0.0.1:8788' } },
   preview: { port: 5181 },
   build: { outDir: 'dist', emptyOutDir: true },
 });

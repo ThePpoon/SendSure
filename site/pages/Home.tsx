@@ -5,6 +5,7 @@ import { detect } from '../../src/pipeline/detect';
 import { redact } from '../../src/pipeline/redact';
 import { Logo } from '../../src/ui/Logo';
 import { SITE } from '../config';
+import { HOME_FAQ } from '../faq';
 import { HeroType } from '../HeroType';
 import { useLang, useT, type Lang } from '../i18n';
 import { Btn, Footer, InstallBtn, MacWindow, Nav, Section, reduced } from '../ui';
@@ -117,6 +118,38 @@ function Hero() {
         </>
       }
     />
+  );
+}
+
+// ------------------------------------------------------------------ more files, more control
+
+function More() {
+  const t = useT();
+  const items: Array<[string, string, string, string, string]> = [
+    ['Word และ Excel', 'Word and Excel', 'ตรวจเนื้อหา ส่วนหัว/ท้ายกระดาษ ข้อความที่ลบด้วย track changes และทุกเซลล์ แล้วแนบไฟล์ .docx/.xlsx ชนิดเดิมที่ปิดข้อมูลแล้ว ตรวจซ้ำก่อนแนบ', 'Checks the body, headers and footers, text deleted with tracked changes and every cell, then attaches a redacted .docx or .xlsx of the same type, checked again first. Pictures inside the file are not read.', ''],
+    ['รูปภาพและ PDF สแกน (OCR)', 'Pictures and scanned PDFs (OCR)', 'เปิดได้ใน popup อ่านข้อความไทย+อังกฤษในเครื่อง ไม่ส่งรูปไปไหน ได้ไฟล์ที่เผาแถบดำลงไปจริง ปิดอยู่ตอนติดตั้ง และอ่านลายมือไม่ได้', 'Optional, in the popup. Reads Thai and English on your device; pictures go nowhere. You get a file with black boxes burned in. Off until you turn it on, and it can’t read handwriting.', ''],
+    ['ค่าปลอมที่ดูสมจริง (ตัวเลือก)', 'Realistic replacements (option)', 'แทนด้วยชื่อ เบอร์ และเลขบัตรปลอมที่หน้าตาเหมือนจริง แทน [PERSON_1] เมื่อต้องการให้คำตอบของ AI อ่านลื่นขึ้น', 'Replace with a made-up name, phone number and ID that look real, instead of [PERSON_1], when you want the AI’s answer to read naturally.', ''],
+    ['หยุดชั่วคราว', 'Pause when you need to', 'หยุด 10 นาทีด้วย Alt+Shift+S ปิดเป็นรายเว็บได้ และมีแถบสีส้มบอกตลอดเวลาที่ไม่ได้ปกป้องอยู่', 'Pause for 10 minutes with Alt+Shift+S, switch single sites off, and an amber bar tells you the whole time you are not protected.', ''],
+    ['คลิกขวาที่ข้อความ', 'Right-click any text', 'เลือกข้อความบนหน้าไหนก็ได้ ดูว่า SendSure จะเจออะไร แล้วคัดลอกฉบับที่ปิดข้อมูลแล้ว', 'Select text on any page, see what SendSure would find, and copy a redacted version.', ''],
+    ['ภาษาไทยหรืออังกฤษ', 'Thai or English', 'หน้าจอของส่วนขยายสลับเป็นภาษาอังกฤษได้ ภาษาไทยยังเป็นค่าเริ่มต้น', 'The extension’s screens switch to English. Thai stays the default.', ''],
+    ['สรุปของสัปดาห์นี้', 'Your week at a glance', 'ปกป้องอะไรไปบ้างตามประเภทและเว็บ นับอย่างเดียว ไม่เก็บเนื้อหา เก็บในเครื่อง', 'What was protected, by type and site. Counts only, no content, stored on your device.', ''],
+    ['Chrome และ Edge, เว็บ AI เพิ่ม', 'Chrome and Edge, more AI sites', 'เพิ่ม Microsoft Copilot, Perplexity และ DeepSeek (ทดสอบบนหน้าจำลองเท่านั้น ดูหน้าเว็บที่รองรับ) และมีบิลด์สำหรับ Microsoft Edge', 'Adds Microsoft Copilot, Perplexity and DeepSeek (tested on mock pages only, see Supported sites) and a build for Microsoft Edge.', ''],
+  ];
+  return (
+    <Section id="more">
+      <div className="wrap">
+        <p className="eyebrow">{t('เวอร์ชัน 0.2', 'Version 0.2')}</p>
+        <h2>{t('ทำได้มากขึ้น โดยยังไม่ส่งอะไรออกจากเครื่อง', 'More you can do, still nothing leaves your device')}</h2>
+        <ul className="ticks more-grid">
+          {items.map(([th, en, thd, end]) => (
+            <li key={en}>
+              <b>{t(th, en)}</b>
+              <span>{t(thd, end)}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </Section>
   );
 }
 
@@ -402,6 +435,10 @@ function Demo() {
 function PdfCompare() {
   const t = useT();
   const [pos, setPos] = useState(50);
+  const stage = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    stage.current?.style.setProperty('--pos', `${pos}%`);
+  }, [pos]);
   return (
     <Section id="pdf" className="pdf">
       <div className="wrap">
@@ -433,7 +470,7 @@ function PdfCompare() {
           </ul>
           <div>
             <MacWindow title="referral.pdf" className="compare-win" tools={<span className="win-meta">{t('ตัวอย่าง · ข้อมูลสมมติ', 'sample · fabricated data')}</span>}>
-              <div className="compare-stage" style={{ ['--pos' as string]: `${pos}%` }}>
+              <div className="compare-stage" ref={stage}>
                 <img src="/pdf-before.png" alt={t('PDF ต้นฉบับ (ข้อมูลสมมติ)', 'Original PDF (fabricated data)')} draggable={false} width={1192} height={607} />
                 <img className="after" src="/pdf-after.png" alt={t('PDF ที่ปิดข้อมูลแล้ว', 'Redacted PDF')} draggable={false} width={1192} height={607} />
                 <div className="compare-line" />
@@ -518,7 +555,9 @@ function ThaiDepth() {
           <table>
             <thead>
               <tr>
-                <th />
+                <th scope="col">
+                  <span className="sr-only">{t('รายการ', 'Item')}</span>
+                </th>
                 <th>{t('โมเดล AI อย่างเดียว', 'AI model only')}</th>
                 <th>SendSure</th>
               </tr>
@@ -748,53 +787,17 @@ function Privacy() {
 
 function Faq() {
   const t = useT();
-  const faq: Array<[string, string]> = [
-    [
-      t('ใช้ฟรีไหม?', 'Is it free?'),
-      t(
-        'ฟรี ไม่ต้องสมัคร และโค้ดเปิดให้ดูบน GitHub ทุกอย่างที่ส่วนขยายทำได้ใช้ฟรีตลอด แผนแบบชำระเงินสำหรับองค์กรเพิ่มคอนโซลกลางสำหรับจัดการกฎของทีม',
-        'Yes, with no sign-up, and the code is open on GitHub. Everything the extension does stays free. Paid plans for organisations add a central console for managing team rules.',
-      ),
-    ],
-    [
-      t('ต้องดาวน์โหลดโมเดล AI ไหม?', 'Do I need to download the AI model?'),
-      t(
-        'ไม่ต้อง กฎภาษาไทยทำงานทันทีโดยไม่ต้องดาวน์โหลดอะไร โมเดล AI (ประมาณ 800 MB) เป็นตัวเสริมที่เลือกเปิดได้ ดาวน์โหลดครั้งเดียวแล้วอยู่ในเครื่องของคุณ',
-        'No. The Thai rules work instantly with no download. The AI model (about 800 MB) is an optional extra you can switch on; it downloads once and stays on your device.',
-      ),
-    ],
-    [
-      t('ใช้ได้กับเว็บไหนบ้าง?', 'Which sites does it work on?'),
-      t(
-        'ChatGPT, Claude และ Gemini บน Google Chrome และตรวจก่อนโพสต์บน Facebook, Instagram และ Messenger บนเว็บ ถ้าเว็บเปลี่ยนหน้าตา ปุ่ม “ทดสอบ” ในส่วนขยายจะบอกได้ว่า SendSure ยังทำงานอยู่ไหม',
-        'ChatGPT, Claude and Gemini in Google Chrome, and posts on Facebook, Instagram and Messenger on the web. If a site changes its layout, the Test button in the extension tells you whether SendSure still works there.',
-      ),
-    ],
-    [
-      t('ข้อมูลของฉันไปไหน?', 'Where does my data go?'),
-      t(
-        'ไม่ไปไหน การตรวจ การแทนที่ และการสร้างไฟล์ที่ปิดข้อมูลแล้ว เกิดในเบราว์เซอร์ของคุณทั้งหมด',
-        'Nowhere. Checking, replacing and building redacted files all happen in your browser.',
-      ),
-    ],
-    [
-      t('รูปภาพและ PDF สแกนล่ะ?', 'What about images and scanned PDFs?'),
-      t(
-        'ยังอ่านข้อความในรูปไม่ได้ SendSure จะบอกว่าไฟล์นั้นยังไม่ได้ตรวจ OCR ภาษาไทยคือสิ่งที่จะทำต่อไป',
-        'Text inside images can’t be read yet; SendSure tells you the file wasn’t checked. Thai OCR is next on the roadmap.',
-      ),
-    ],
-  ];
+  const { lang } = useLang();
   return (
     <Section className="faq">
       <div className="wrap narrow">
         <p className="eyebrow">FAQ</p>
         <h2>{t('ก่อนติดตั้ง', 'Before you install')}</h2>
         <div className="qs">
-          {faq.map(([q, a]) => (
-            <details key={q}>
-              <summary>{q}</summary>
-              <p>{a}</p>
+          {HOME_FAQ.map((f) => (
+            <details key={f.q.en}>
+              <summary>{f.q[lang]}</summary>
+              <p>{f.a[lang]}</p>
             </details>
           ))}
         </div>
@@ -822,13 +825,14 @@ export default function Home() {
   return (
     <>
       <Nav overHero />
-      <main id="main">
+      <main id="main" tabIndex={-1}>
         <Hero />
         <Strip />
         <Problem />
         <How />
         <Demo />
         <PdfCompare />
+        <More />
         <ThaiDepth />
         <Teams />
         <Privacy />

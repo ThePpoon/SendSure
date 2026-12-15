@@ -1,0 +1,31 @@
+# Weekly dependency updates, grouped so review stays small. vite and wxt are pinned on purpose
+# (README: Windows Smart App Control; the site build is tested on this Vite), so Dependabot leaves them
+# alone, along with the plugin that must match Vite. Security advisories for those are handled by hand:
+# see docs/LAUNCH.md ("Dependencies").
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '09:00'
+      timezone: Asia/Bangkok
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: vite
+      - dependency-name: wxt
+      - dependency-name: '@vitejs/plugin-react'
+      - dependency-name: '@wxt-dev/*'
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Bangkok
+    groups:
+      actions:
+        patterns: ['*']

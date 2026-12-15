@@ -225,8 +225,8 @@ export default function Security() {
 
         <h2 id="limits">{t('สิ่งที่ยังไม่ครอบคลุม', 'Not covered yet')}</h2>
         <ul>
-          <li>{t('ข้อความในรูปภาพและ PDF สแกน (ต้องใช้ OCR ภาษาไทย ซึ่งอยู่ในแผน)', 'Text in images and scanned PDFs (needs Thai OCR, which is planned)')}</li>
-          <li>{t('ไฟล์ Word และ Excel, Canvas ของ ChatGPT และการพิมพ์ด้วยเสียง', 'Word and Excel files, ChatGPT Canvas, and voice input')}</li>
+          <li>{t('ลายมือ และรูปถ่ายข้อความที่เอียงหรือเบลอมาก (OCR ที่เปิดเองใน popup อ่านรูปทั่วไปและ PDF สแกนได้ แต่ไม่ใช่ทุกกรณี)', 'Handwriting and badly tilted or blurred photos of text (the optional OCR in the popup reads ordinary pictures and scanned PDFs, but not everything)')}</li>
+          <li>{t('รูปภาพ แผนภูมิ และลิงก์ที่ฝังอยู่ในไฟล์ Word/Excel, ไฟล์ .doc/.xls รุ่นเก่า, Canvas ของ ChatGPT และการพิมพ์ด้วยเสียง', 'Pictures, charts and links embedded inside Word/Excel files, old .doc / .xls files, ChatGPT Canvas, and voice input')}</li>
           <li>{t('แอปบนมือถือ เพราะ Chrome บนมือถือไม่รองรับส่วนขยาย', 'Mobile apps: Chrome on mobile doesn’t support extensions')}</li>
           <li>
             {t(
@@ -236,17 +236,31 @@ export default function Security() {
           </li>
         </ul>
 
-        <h2 id="report">{t('แจ้งช่องโหว่', 'Report a vulnerability')}</h2>
+        <h2 id="report">{t('แจ้งช่องโหว่ (Vulnerability disclosure)', 'Report a vulnerability (disclosure policy)')}</h2>
         <p>
           {t('ถ้าพบช่องโหว่ กรุณาส่งอีเมลมาที่', 'If you find a vulnerability, please email')} <a href={`mailto:${SITE.securityEmail}`}>{SITE.securityEmail}</a>{' '}
+          {t('พร้อมขั้นตอนที่ทำซ้ำได้', 'with steps to reproduce.')}
+        </p>
+        <ul>
+          <li>{t('ใช้ข้อมูลสมมติเท่านั้น และไม่เข้าถึง แก้ไข หรือเก็บข้อมูลจริงของใคร', 'Use fabricated data only, and don’t access, change or keep anyone’s real data.')}</li>
+          <li>{t('เราตอบรับภายใน 3 วันทำการ และแจ้งผลประเมินเบื้องต้นภายใน 7 วัน', 'We acknowledge within 3 business days and give a first assessment within 7 days.')}</li>
+          <li>{t('ขอเวลา 90 วันก่อนเปิดเผยต่อสาธารณะ หรือจนกว่าจะแก้เสร็จ แล้วแต่อย่างใดจะเร็วกว่า', 'Please give us 90 days before publishing, or until it is fixed, whichever comes first.')}</li>
+          <li>{t('การวิจัยโดยสุจริตตามข้อนี้ เราจะไม่ดำเนินการทางกฎหมาย และยินดีให้เครดิตหากคุณต้องการ', 'Good-faith research under this policy won’t be pursued legally by us, and we’re glad to credit you if you wish.')}</li>
+        </ul>
+        <p>
+          <b>{t('อยู่ในขอบเขต', 'In scope')}:</b> {t('ส่วนขยาย เว็บไซต์ คอนโซล (/app/) และ API (/api/)', 'the extension, the website, the console (/app/) and the API (/api/).')} <b>{t('นอกขอบเขต', 'Out of scope')}:</b>{' '}
           {t(
-            'พร้อมขั้นตอนที่ทำซ้ำได้ ใช้ข้อมูลสมมติเท่านั้น และให้เวลาเราแก้ไขก่อนเปิดเผยต่อสาธารณะ เราจะตอบรับภายใน 3 วันทำการ',
-            'with steps to reproduce. Use fabricated data only, and give us time to fix it before going public. We’ll acknowledge within 3 business days.',
+            'การโจมตีให้ระบบล่ม สแปมหรือหลอกลวงพนักงานและลูกค้า การโจมตีทางกายภาพ และช่องโหว่ของบริการภายนอก (Supabase, Stripe, Cloudflare, Resend ให้แจ้งผู้ให้บริการนั้นโดยตรง)',
+            'denial-of-service testing, spam or social engineering of staff or customers, physical attacks, and issues in third-party services (Supabase, Stripe, Cloudflare, Resend: report those to them).',
           )}
         </p>
         <p>
           {t('ข้อมูลติดต่อนี้อยู่ใน', 'This contact is also published at')} <a href="/.well-known/security.txt">/.well-known/security.txt</a>
+          {t(' และไฟล์ SECURITY.md ใน ', ' and in SECURITY.md in the ')}
+          <a href={`${SITE.githubUrl}/blob/master/SECURITY.md`}>{t('ที่เก็บโค้ด', 'repository')}</a>.
         </p>
+        <h2 id="thanks">{t('ขอบคุณ', 'Thanks')}</h2>
+        <p>{t('ยังไม่มีผู้แจ้งช่องโหว่ที่ได้รับการยืนยัน เราจะลงชื่อผู้ที่ยินยอมไว้ที่นี่', 'No confirmed reports yet. People who agree to be named will be listed here.')}</p>
       </Prose>
     </Page>
   );

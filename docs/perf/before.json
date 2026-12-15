@@ -1,0 +1,78 @@
+{
+  "label": "before",
+  "device": "wasm-cpu",
+  "modelLoadSeconds": 25.458,
+  "cores": 8,
+  "scenarios": {
+    "first send, short (160c)": {
+      "wallMs": 1869,
+      "tooLate": false,
+      "failed": false,
+      "mlRoundTrip": []
+    },
+    "second send, short (160c)": {
+      "wallMs": 1297,
+      "tooLate": false,
+      "failed": false,
+      "mlRoundTrip": []
+    },
+    "send, 600 chars": {
+      "wallMs": 3321,
+      "tooLate": false,
+      "failed": false,
+      "mlRoundTrip": []
+    },
+    "send, 2000 chars": {
+      "wallMs": 3324,
+      "tooLate": true,
+      "failed": false,
+      "mlRoundTrip": []
+    },
+    "typed 600c, pause 2s, Enter": {
+      "wallMs": 3329,
+      "tooLate": true,
+      "failed": false,
+      "mlRoundTrip": []
+    },
+    "typed 2000c, pause 6s, Enter": {
+      "wallMs": 3325,
+      "tooLate": true,
+      "failed": false,
+      "mlRoundTrip": []
+    },
+    "paste, 2000 chars": {
+      "wallMs": 3339,
+      "tooLate": null,
+      "failed": null,
+      "mlRoundTrip": []
+    },
+    "send, 8000 chars": {
+      "wallMs": 3324,
+      "tooLate": true,
+      "failed": false,
+      "mlRoundTrip": []
+    },
+    "send, 20000 chars": {
+      "wallMs": 3342,
+      "tooLate": true,
+      "failed": false,
+      "mlRoundTrip": []
+    },
+    "fresh page, first send 160c": {
+      "wallMs": 114,
+      "tooLate": false,
+      "failed": false,
+      "mlRoundTrip": []
+    },
+    "PDF attach while a 6000c scan runs": {
+      "wallMs": -1,
+      "noReview": true,
+      "note": "no review window within 90 s"
+    },
+    "PDF attach (patient-th.pdf)": {
+      "wallMs": 280,
+      "perf": []
+    }
+  },
+  "offscreen": []
+}

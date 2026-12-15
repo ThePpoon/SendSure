@@ -7,6 +7,9 @@ import { ApiError, api, configured, sb, type Invite, type Invoice, type Member, 
 import { InvoiceView } from './InvoiceView';
 import { Msg, useDate, useErrorText } from './shared';
 import { BackOffice } from './BackOffice';
+import { daysLeft, isLive, planState } from './plan';
+import { ConfirmProvider, useConfirm } from './confirm';
+import { MfaGate, ReauthProvider, TwoStepSettings, useAssurance, useReauth } from './mfa';
 import { DeployTab, RulesTab, StatsTab } from './TeamTabs';
 
 /**
@@ -56,9 +59,15 @@ export default function ConsoleApp() {
       </div>
     );
   }
-  if (session === undefined) return <p className="console-loading">{t('กำลังโหลด…', 'Loading…')}</p>;
+  if (session === undefined) return <p className="console-loading" role="status">{t('กำลังโหลด…', 'Loading…')}</p>;
   if (!session) return <SignIn />;
-  return <SignedIn session={session} />;
+  return (
+    <ReauthProvider>
+      <ConfirmProvider>
+        <SignedIn session={session} />
+      </ConfirmProvider>
+    </ReauthProvider>
+  );
 }
 
 // ------------------------------------------------------------------ sign-in
@@ -139,7 +148,9 @@ async function loadOrgs(userId: string): Promise<Array<{ org: Org; role: Role }>
 async function loadOrg(org: Org, role: Role): Promise<OrgData> {
   const c = sb();
   const admin = role !== 'member';
-  const [members, invites, sub, invoices] = await Promise.all([
+  const [fresh, members, invites, sub, invoices] = await Promise.all([
+    // The organisation row again: buyer details saved a moment ago must show (and unlock checkout) without a reload.
+    c.from('orgs').select('*').eq('id', org.id).maybeSingle(),
     c.from('org_members').select('user_id, email, role, created_at').eq('org_id', org.id).order('created_at'),
     admin
       ? c.from('invites').select('id, email, role, expires_at').eq('org_id', org.id).is('accepted_at', null).is('revoked_at', null).gt('expires_at', new Date().toISOString())
@@ -147,8 +158,8 @@ async function loadOrg(org: Org, role: Role): Promise<OrgData> {
     c.from('subscriptions').select('*').eq('org_id', org.id).maybeSingle(),
     c.from('invoices').select('*').eq('org_id', org.id).order('paid_at', { ascending: false }),
   ]);
-  for (const r of [members, invites, sub, invoices]) if (r.error) throw r.error;
-  return { org, role, members: members.data as Member[], invites: invites.data as Invite[], sub: sub.data as Subscription | null, invoices: invoices.data as Invoice[] };
+  for (const r of [fresh, members, invites, sub, invoices]) if (r.error) throw r.error;
+  return { org: (fresh.data as Org | null) ?? org, role, members: members.data as Member[], invites: invites.data as Invite[], sub: sub.data as Subscription | null, invoices: invoices.data as Invoice[] };
 }
 
 function SignedIn({ session }: { session: Session }) {
@@ -159,7 +170,8 @@ function SignedIn({ session }: { session: Session }) {
   const [current, setCurrent] = useState<string | null>(() => localStorage.getItem('sendsure.org'));
   const [data, setData] = useState<OrgData | null>(null);
   const [inviteMsg, setInviteMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
-  const [isStaff, setIsStaff] = useState(false);
+  const [isStaff, setIsStaff] = useState<boolean | null>(null);
+  const assurance = useAssurance(session);
 
   useEffect(() => {
     void sb()
@@ -167,7 +179,7 @@ function SignedIn({ session }: { session: Session }) {
       .select('user_id')
       .eq('user_id', session.user.id)
       .maybeSingle()
-      .then(({ data }) => setIsStaff(!!data));
+      .then(({ data }) => setIsStaff(!!data), () => setIsStaff(false));
   }, [session.user.id]);
 
   const refreshOrgs = useCallback(async () => {
@@ -197,15 +209,22 @@ function SignedIn({ session }: { session: Session }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hash, session]);
 
+  const [loadErr, setLoadErr] = useState(false);
   useEffect(() => {
-    void refreshOrgs();
+    setLoadErr(false);
+    refreshOrgs().catch(() => setLoadErr(true));
   }, [refreshOrgs]);
 
   const active = orgs?.find((o) => o.org.id === current) ?? orgs?.[0] ?? null;
 
   const reload = useCallback(async () => {
     if (!active) return setData(null);
-    setData(await loadOrg(active.org, active.role));
+    try {
+      setData(await loadOrg(active.org, active.role));
+      setLoadErr(false);
+    } catch {
+      setLoadErr(true);
+    }
   }, [active]);
 
   useEffect(() => {
@@ -219,7 +238,33 @@ function SignedIn({ session }: { session: Session }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active?.org.id, active?.role]);
 
-  if (orgs === null) return <p className="console-loading">{t('กำลังโหลด…', 'Loading…')}</p>;
+  if (loadErr && (orgs === null || !data)) {
+    return (
+      <div className="callout" role="alert">
+        <p>
+          <b>{t('โหลดข้อมูลไม่สำเร็จ', 'Couldn’t load your data')}</b>
+        </p>
+        <p>{t('ตรวจการเชื่อมต่ออินเทอร์เน็ตแล้วลองอีกครั้ง ข้อมูลของคุณยังอยู่ครบ', 'Check your connection and try again. Your data is safe.')}</p>
+        <button
+          className="btn btn-primary"
+          type="button"
+          onClick={() => {
+            setLoadErr(false);
+            void refreshOrgs().then(reload, () => setLoadErr(true));
+          }}
+        >
+          {t('ลองอีกครั้ง', 'Try again')}
+        </button>
+      </div>
+    );
+  }
+  if (orgs === null || isStaff === null || assurance.level === null) return <p className="console-loading" role="status">{t('กำลังโหลด…', 'Loading…')}</p>;
+
+  // Owners, admins and SendSure staff must have a second factor (TOTP) in this session.
+  const mfaRequired = isStaff || orgs.some((o) => o.role !== 'member');
+  if (mfaRequired && assurance.level !== 'aal2') {
+    return <MfaGate hasFactor={!!assurance.hasFactor} onDone={() => void assurance.refresh()} onSignOut={() => void sb().auth.signOut()} />;
+  }
 
   const invoiceMatch = /^\/invoice\/([A-Z]{2}-\d{4}-\d{6})$/.exec(hash);
   if (invoiceMatch && data) {
@@ -227,7 +272,7 @@ function SignedIn({ session }: { session: Session }) {
     if (inv) return <InvoiceView invoice={inv} />;
   }
 
-  const TABS = ['members', 'billing', 'rules', 'deploy', 'stats', 'admin'] as const;
+  const TABS = ['members', 'billing', 'rules', 'deploy', 'stats', 'activity', 'settings', 'admin'] as const;
   const tab = TABS.find((x) => hash.startsWith(`/${x}`)) ?? 'overview';
   const adminRole = data?.role !== 'member';
 
@@ -285,7 +330,7 @@ function SignedIn({ session }: { session: Session }) {
           }}
         />
       ) : !data ? (
-        <p className="console-loading">{t('กำลังโหลด…', 'Loading…')}</p>
+        <p className="console-loading" role="status">{t('กำลังโหลด…', 'Loading…')}</p>
       ) : (
         <>
           <nav className="console-tabs" aria-label={t('เมนูคอนโซล', 'Console sections')}>
@@ -313,12 +358,29 @@ function SignedIn({ session }: { session: Session }) {
                 {t('การชำระเงิน', 'Billing')}
               </a>
             )}
+            {adminRole && (
+              <a href="#/activity" aria-current={tab === 'activity' ? 'page' : undefined}>
+                {t('ประวัติการใช้งาน', 'Activity')}
+              </a>
+            )}
+            <a href="#/settings" aria-current={tab === 'settings' ? 'page' : undefined}>
+              {t('ความปลอดภัย', 'Security')}
+            </a>
           </nav>
           {tab === 'overview' && <Overview d={data} />}
           {tab === 'rules' && <RulesTab d={{ ...data, session }} />}
           {tab === 'deploy' && adminRole && <DeployTab d={{ ...data, session }} />}
           {tab === 'stats' && adminRole && <StatsTab d={{ ...data, session }} />}
           {tab === 'members' && <Members d={data} session={session} reload={reload} />}
+          {tab === 'activity' && adminRole && <ActivityTab d={data} />}
+          {tab === 'settings' && (
+            <SettingsTab d={data} session={session} required={mfaRequired} onMfaChange={() => void assurance.refresh()} onDeleted={async () => {
+              localStorage.removeItem('sendsure.org');
+              setCurrent(null);
+              await refreshOrgs();
+              go('/');
+            }} />
+          )}
           {tab === 'billing' && data.role !== 'member' && <Billing d={data} session={session} reload={reload} checkout={/checkout=(\w+)/.exec(hash)?.[1]} />}
         </>
       )}
@@ -376,6 +438,9 @@ function CreateOrg({ session, onCreated }: { session: Session; onCreated: (id: s
 function PlanStatus({ sub }: { sub: Subscription | null }) {
   const t = useT();
   const date = useDate();
+  const state = planState(sub);
+  if (state === 'trial') return <span className="status warn">{t(`ทดลองใช้ · เหลือ ${daysLeft(sub!.current_period_end)} วัน`, `Trial · ${daysLeft(sub!.current_period_end)} days left`)}</span>;
+  if (state === 'trial_ended') return <span className="status na">{t('ทดลองใช้สิ้นสุดแล้ว', 'Trial ended')}</span>;
   if (!sub || sub.status === 'canceled' || sub.status === 'incomplete_expired') return <span className="status na">{t('ฟรี', 'Free')}</span>;
   if (sub.status === 'past_due') {
     const end = sub.past_due_since ? new Date(Date.parse(sub.past_due_since) + 14 * 86_400_000).toISOString() : null;
@@ -389,11 +454,11 @@ function PlanStatus({ sub }: { sub: Subscription | null }) {
 function Overview({ d }: { d: OrgData }) {
   const t = useT();
   const date = useDate();
-  const live = d.sub && ['active', 'trialing', 'past_due'].includes(d.sub.status);
+  const live = isLive(d.sub);
   return (
     <div className="grid-3 console-grid">
       <div className="card">
-        <h3>{t('แผน', 'Plan')}</h3>
+        <h2 className="h-card">{t('แผน', 'Plan')}</h2>
         <p>
           <PlanStatus sub={d.sub} />
         </p>
@@ -404,7 +469,7 @@ function Overview({ d }: { d: OrgData }) {
         )}
       </div>
       <div className="card">
-        <h3>{t('ที่นั่ง', 'Seats')}</h3>
+        <h2 className="h-card">{t('ที่นั่ง', 'Seats')}</h2>
         <p>
           {live
             ? t(`ใช้ ${d.members.length + d.invites.length} จาก ${d.sub!.seats}`, `${d.members.length + d.invites.length} of ${d.sub!.seats} used`)
@@ -412,7 +477,7 @@ function Overview({ d }: { d: OrgData }) {
         </p>
       </div>
       <div className="card">
-        <h3>{t('กฎขององค์กร', 'Organisation rules')}</h3>
+        <h2 className="h-card">{t('กฎขององค์กร', 'Organisation rules')}</h2>
         <p>
           {t('เขียนกฎครั้งเดียว ส่งถึงส่วนขยายของทุกคนในทีม', 'Write rules once; every member’s extension gets them.')} <a href="#/rules">{t('จัดการกฎ →', 'Manage rules →')}</a>
         </p>
@@ -425,6 +490,7 @@ function Overview({ d }: { d: OrgData }) {
 
 function Members({ d, session, reload }: { d: OrgData; session: Session; reload: () => Promise<void> }) {
   const t = useT();
+  const confirmDo = useConfirm();
   const date = useDate();
   const errText = useErrorText();
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
@@ -437,7 +503,7 @@ function Members({ d, session, reload }: { d: OrgData; session: Session; reload:
     setMsg(null);
     try {
       const r = (await fn()) as { error?: { message?: string } | null } | undefined;
-      if (r && typeof r === 'object' && 'error' in r && r.error) throw new ApiError(/last_owner|forbidden/.exec(r.error.message ?? '')?.[0] ?? 'unknown');
+      if (r && typeof r === 'object' && 'error' in r && r.error) throw new ApiError(/last_owner|forbidden|mfa_required/.exec(r.error.message ?? '')?.[0] ?? 'unknown');
       if (ok) setMsg({ kind: 'ok', text: ok });
       await reload();
     } catch (e) {
@@ -478,6 +544,9 @@ function Members({ d, session, reload }: { d: OrgData; session: Session; reload:
         </form>
       )}
       {msg && <Msg kind={msg.kind}>{msg.text}</Msg>}
+      {d.invites.length === 0 && admin && (
+        <p className="hint">{t('ยังไม่มีคำเชิญที่รอการตอบรับ', 'No invitations waiting.')}</p>
+      )}
 
       <div className="table-wrap">
       <table className="table">
@@ -486,7 +555,7 @@ function Members({ d, session, reload }: { d: OrgData; session: Session; reload:
             <th>{t('อีเมล', 'Email')}</th>
             <th>{t('บทบาท', 'Role')}</th>
             <th className="col-since">{t('ตั้งแต่', 'Since')}</th>
-            <th aria-label={t('จัดการ', 'Actions')} />
+            <th scope="col"><span className="sr-only">{t('จัดการ', 'Actions')}</span></th>
           </tr>
         </thead>
         <tbody>
@@ -523,9 +592,14 @@ function Members({ d, session, reload }: { d: OrgData; session: Session; reload:
                       type="button"
                       className="linkish"
                       disabled={busy}
-                      onClick={() => {
-                        if (confirm(me ? t('ออกจากองค์กรนี้?', 'Leave this organisation?') : t(`นำ ${m.email} ออก?`, `Remove ${m.email}?`)))
-                          void run(() => sb().rpc('remove_member', { p_org: d.org.id, p_user: m.user_id }));
+                      onClick={async () => {
+                        const ok = await confirmDo({
+                          title: me ? t('ออกจากองค์กรนี้?', 'Leave this organisation?') : t('นำสมาชิกออก?', 'Remove this member?'),
+                          body: <p>{me ? t('คุณจะเข้าถึงองค์กรนี้ไม่ได้อีก จนกว่าจะมีคนเชิญกลับ', 'You will lose access until someone invites you again.') : t(`${m.email} จะเข้าถึงองค์กรไม่ได้อีก และที่นั่งจะว่างลง`, `${m.email} will lose access, and the seat is freed.`)}</p>,
+                          action: me ? t('ออกจากองค์กร', 'Leave') : t('นำออก', 'Remove'),
+                          danger: true,
+                        });
+                        if (ok) void run(() => sb().rpc('remove_member', { p_org: d.org.id, p_user: m.user_id }));
                       }}
                     >
                       {me ? t('ออกจากองค์กร', 'Leave') : t('นำออก', 'Remove')}
@@ -561,6 +635,8 @@ const money = (minor: number, currency: string) =>
 
 function Billing({ d, session, reload, checkout }: { d: OrgData; session: Session; reload: () => Promise<void>; checkout?: string }) {
   const t = useT();
+  const reauth = useReauth();
+  const confirmDo = useConfirm();
   const date = useDate();
   const errText = useErrorText();
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(
@@ -571,18 +647,33 @@ function Billing({ d, session, reload, checkout }: { d: OrgData; session: Sessio
         : null,
   );
   const [busy, setBusy] = useState(false);
-  const live = d.sub && ['active', 'trialing', 'past_due'].includes(d.sub.status);
+  const live = isLive(d.sub);
+  const state = planState(d.sub);
   const used = d.members.length + d.invites.length;
   const [interval, setInterval_] = useState<'month' | 'year'>('month');
   const [seats, setSeats] = useState(Math.max(used, d.sub?.seats ?? used, 1));
   const [method, setMethod] = useState<'card' | 'promptpay'>('card');
   const price = interval === 'year' ? SITE.pricing.teamYearly : SITE.pricing.teamMonthly;
 
+  async function beginTrial() {
+    setBusy(true);
+    setMsg(null);
+    try {
+      await reauth(() => api(session, `/orgs/${d.org.id}/trial`, {}));
+      setMsg({ kind: 'ok', text: t('เริ่มทดลองใช้แล้ว ไปที่แท็บ “ติดตั้งให้ทีม” เพื่อรับคีย์', 'Your trial has started. Open the Deploy tab to get the key.') });
+      await reload();
+    } catch (e) {
+      setMsg({ kind: 'err', text: errText(e) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function call(path: string, body: unknown, ok?: string) {
     setBusy(true);
     setMsg(null);
     try {
-      const r = await api<{ url?: string }>(session, `/orgs/${d.org.id}/billing/${path}`, body);
+      const r = await reauth(() => api<{ url?: string }>(session, `/orgs/${d.org.id}/billing/${path}`, body));
       if (r.url) {
         location.href = r.url;
         return;
@@ -602,7 +693,7 @@ function Billing({ d, session, reload, checkout }: { d: OrgData; session: Sessio
 
       <section className="card console-card">
         <h2>{t('แผน Team', 'Team plan')}</h2>
-        {live ? (
+        {live && state !== 'trial' ? (
           <>
             <p>
               <PlanStatus sub={d.sub} /> · {d.sub!.billing_interval === 'year' ? t('รายปี', 'Yearly') : t('รายเดือน', 'Monthly')} ·{' '}
@@ -640,9 +731,14 @@ function Billing({ d, session, reload, checkout }: { d: OrgData; session: Sessio
                     className="btn btn-ghost"
                     type="button"
                     disabled={busy}
-                    onClick={() => {
-                      if (confirm(t('ยกเลิกแผน Team? ใช้ได้ถึงวันสิ้นรอบ และส่วนขยายยังปกป้องข้อมูลได้ตามปกติ', 'Cancel the Team plan? It works until the end of the period, and the extension keeps protecting everyone.')))
-                        void call('cancel', { cancel: true }, t(`แผนจะสิ้นสุด ${date(d.sub!.current_period_end)}`, `Your plan ends ${date(d.sub!.current_period_end)}`));
+                    onClick={async () => {
+                      const ok = await confirmDo({
+                        title: t('ยกเลิกแผน Team?', 'Cancel the Team plan?'),
+                        body: <p>{t(`ใช้ได้ถึง ${date(d.sub!.current_period_end)} หลังจากนั้นฟีเจอร์ Team หยุด ส่วนขยายยังปกป้องข้อมูลของทุกคนตามปกติ และเปลี่ยนใจต่ออายุได้ก่อนวันนั้น`, `It works until ${date(d.sub!.current_period_end)}, then Team features stop. The extension keeps protecting everyone, and you can resume before then.`)}</p>,
+                        action: t('ยกเลิกแผน', 'Cancel plan'),
+                        danger: true,
+                      });
+                      if (ok) void call('cancel', { cancel: true }, t(`แผนจะสิ้นสุด ${date(d.sub!.current_period_end)}`, `Your plan ends ${date(d.sub!.current_period_end)}`));
                     }}
                   >
                     {t('ยกเลิกแผน', 'Cancel plan')}
@@ -651,6 +747,35 @@ function Billing({ d, session, reload, checkout }: { d: OrgData; session: Sessio
             </div>
           </>
         ) : (
+          <>
+          {state === 'none' && (
+            <div className="callout trial-offer">
+              <h3>{t('ทดลองใช้แผน Team ฟรี 14 วัน', 'Try the Team plan free for 14 days')}</h3>
+              <p>
+                {t(
+                  'ไม่ต้องใช้บัตร ไม่ต้องกรอกข้อมูลการชำระเงิน ใช้ได้สูงสุด 5 ที่นั่ง ครบ 14 วัน ฟีเจอร์ Team หยุดเอง ไม่มีการเรียกเก็บเงิน และการป้องกันข้อมูลในเครื่องของทุกคนทำงานต่อ เราจะส่งอีเมลเตือนก่อนหมดเวลา',
+                  'No card and no payment details. Up to 5 seats. After 14 days Team features pause on their own, nothing is charged, and everyone’s on-device protection keeps working. We email you before it ends.',
+                )}
+              </p>
+              <button className="btn btn-primary" type="button" disabled={busy} onClick={() => void beginTrial()}>
+                {busy ? t('กำลังเริ่ม…', 'Starting…') : t('เริ่มทดลองใช้ 14 วัน', 'Start the 14-day trial')}
+              </button>
+            </div>
+          )}
+          {state === 'trial' && (
+            <div className="callout trial-offer" role="status">
+              <h3>{t(`กำลังทดลองใช้ · เหลือ ${daysLeft(d.sub!.current_period_end)} วัน`, `Trial running · ${daysLeft(d.sub!.current_period_end)} days left`)}</h3>
+              <p>
+                {t(`สิ้นสุด ${date(d.sub!.current_period_end)} ใช้ได้สูงสุด ${d.sub!.seats} ที่นั่ง ถ้าต้องการใช้ต่อ เลือกแผนด้านล่างก่อนวันนั้น`, `Ends ${date(d.sub!.current_period_end)}. Up to ${d.sub!.seats} seats. To keep Team features, choose a plan below before then.`)}
+              </p>
+            </div>
+          )}
+          {state === 'trial_ended' && (
+            <div className="callout trial-offer" role="status">
+              <h3>{t('การทดลองใช้สิ้นสุดแล้ว', 'Your trial has ended')}</h3>
+              <p>{t('ฟีเจอร์ Team หยุดชั่วคราว กฎที่ดาวน์โหลดไว้ในเครื่องยังป้องกันต่อ เลือกแผนเพื่อเปิดใช้ต่อ ข้อมูลและกฎของคุณยังอยู่ครบ', 'Team features are paused; rules already downloaded keep protecting each device. Choose a plan to switch them back on. Your data and rules are all still here.')}</p>
+            </div>
+          )}
           <form
             className="form"
             onSubmit={(e) => {
@@ -689,10 +814,11 @@ function Billing({ d, session, reload, checkout }: { d: OrgData; session: Sessio
               {busy ? t('กำลังไปหน้าชำระเงิน…', 'Opening checkout…') : t('ชำระเงินด้วย Stripe (ทดสอบ)', 'Pay with Stripe (test)')}
             </button>
           </form>
+          </>
         )}
       </section>
 
-      <BuyerDetails d={d} reload={reload} />
+      <BuyerDetails d={{ ...d, session }} reload={reload} />
 
       <section className="card console-card">
         <h2>{t('ใบเสร็จ', 'Receipts')}</h2>
@@ -725,8 +851,9 @@ function Billing({ d, session, reload, checkout }: { d: OrgData; session: Sessio
   );
 }
 
-function BuyerDetails({ d, reload }: { d: OrgData; reload: () => Promise<void> }) {
+function BuyerDetails({ d, reload }: { d: OrgData & { session: Session }; reload: () => Promise<void> }) {
   const t = useT();
+  const reauth = useReauth();
   const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
 
   async function save(e: FormEvent<HTMLFormElement>) {
@@ -735,10 +862,15 @@ function BuyerDetails({ d, reload }: { d: OrgData; reload: () => Promise<void> }
     const v = (k: string) => String(f.get(k) ?? '').trim() || null;
     const taxId = v('tax_id')?.replace(/[\s-]/g, '') ?? null;
     setState('saving');
-    const { error } = await sb()
-      .from('orgs')
-      .update({ name: v('name') ?? d.org.name, billing_name: v('billing_name'), billing_address: v('billing_address'), tax_id: taxId, branch: v('branch'), billing_email: v('billing_email') })
-      .eq('id', d.org.id);
+    let error = false;
+    try {
+      // Buyer details end up on tax invoices, so the API asks for a fresh authenticator code first.
+      await reauth(() =>
+        api(d.session, `/orgs/${d.org.id}`, { name: v('name') ?? d.org.name, billing_name: v('billing_name'), billing_address: v('billing_address'), tax_id: taxId, branch: v('branch'), billing_email: v('billing_email') }, 'PATCH'),
+      );
+    } catch {
+      error = true;
+    }
     setState(error ? 'error' : 'saved');
     if (!error) await reload();
   }
@@ -761,7 +893,7 @@ function BuyerDetails({ d, reload }: { d: OrgData; reload: () => Promise<void> }
         </div>
         <div className="field">
           <label htmlFor="b-tax">{t('เลขประจำตัวผู้เสียภาษี (13 หลัก)', 'Tax ID (13 digits)')}</label>
-          <input id="b-tax" name="tax_id" defaultValue={d.org.tax_id ?? ''} inputMode="numeric" pattern="[0-9\s-]{13,17}" />
+          <input id="b-tax" name="tax_id" defaultValue={d.org.tax_id ?? ''} inputMode="numeric" pattern="[0-9\s\-]{13,17}" />
         </div>
         <div className="field">
           <label htmlFor="b-branch">{t('สาขา', 'Branch')}</label>
@@ -777,6 +909,142 @@ function BuyerDetails({ d, reload }: { d: OrgData; reload: () => Promise<void> }
         {state === 'saved' && <Msg kind="ok">{t('บันทึกแล้ว ใช้กับใบเสร็จฉบับถัดไป', 'Saved. Used on your next receipt.')}</Msg>}
         {state === 'error' && <Msg kind="err">{t('บันทึกไม่สำเร็จ ตรวจเลขผู้เสียภาษี (13 หลัก) และอีเมล', 'Couldn’t save. Check the tax ID (13 digits) and email.')}</Msg>}
       </form>
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------ security settings, activity
+
+interface AuditRow {
+  id: number;
+  actor_email: string | null;
+  action: string;
+  target: string | null;
+  meta: Record<string, unknown>;
+  created_at: string;
+}
+
+function SettingsTab({ d, session, required, onMfaChange, onDeleted }: { d: OrgData; session: Session; required: boolean; onMfaChange: () => void; onDeleted: () => Promise<void> }) {
+  const t = useT();
+  const reauth = useReauth();
+  const errText = useErrorText();
+  const [confirm, setConfirm] = useState('');
+  const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function del(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setMsg(null);
+    try {
+      await reauth(() => api(session, `/orgs/${d.org.id}`, { confirm }, 'DELETE'));
+      await onDeleted();
+    } catch (err) {
+      setMsg({ kind: 'err', text: errText(err) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="console-settings">
+      <TwoStepSettings session={session} required={required} onChange={onMfaChange} />
+      {d.role === 'owner' && (
+        <section className="card console-card danger-zone">
+          <h2>{t('ลบองค์กร', 'Delete this organisation')}</h2>
+          <p>
+            {t(
+              'ลบสมาชิก กฎ ใบอนุญาต และสถิติทั้งหมดของ “' + d.org.name + '” ย้อนกลับไม่ได้ ต้องยกเลิกแผนให้เรียบร้อยก่อน ใบเสร็จและใบกำกับภาษีที่ออกแล้วเก็บไว้ 5 ปีตามกฎหมาย',
+              'This deletes the members, rules, licences and stats of “' + d.org.name + '”. It can’t be undone. Cancel the plan first. Receipts and tax invoices already issued are kept for 5 years, as the law requires.',
+            )}
+          </p>
+          <form className="form one" onSubmit={del}>
+            <div className="field full">
+              <label htmlFor="del-confirm">{t('พิมพ์ชื่อองค์กรเพื่อยืนยัน', 'Type the organisation’s name to confirm')}</label>
+              <input id="del-confirm" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" />
+            </div>
+            <button className="btn btn-danger" type="submit" disabled={busy || confirm !== d.org.name}>
+              {t('ลบองค์กรถาวร', 'Delete permanently')}
+            </button>
+            {msg && <Msg kind={msg.kind}>{msg.text}</Msg>}
+          </form>
+        </section>
+      )}
+    </div>
+  );
+}
+
+const ACTIONS: Record<string, [string, string]> = {
+  'org.create': ['สร้างองค์กร', 'Created the organisation'],
+  'org.update': ['แก้ไขข้อมูลองค์กร', 'Edited organisation details'],
+  'org.delete': ['ลบองค์กร', 'Deleted the organisation'],
+  'rules.save': ['บันทึกกฎ', 'Saved rules'],
+  'licence.reveal': ['แสดงคีย์ใบอนุญาต', 'Showed the licence key'],
+  'licence.rotate': ['ออกคีย์ใหม่ (ยกเลิกคีย์เดิม)', 'Rotated the licence key'],
+  'licence.revoke': ['ยกเลิกคีย์ทั้งหมด', 'Revoked all licence keys'],
+  'member.invite': ['เชิญสมาชิก', 'Invited a member'],
+  'member.join': ['สมาชิกเข้าร่วม', 'A member joined'],
+  'member.remove': ['ลบสมาชิก', 'Removed a member'],
+  'member.leave': ['สมาชิกออกจากองค์กร', 'A member left'],
+  'member.role': ['เปลี่ยนบทบาท', 'Changed a role'],
+  'invite.revoke': ['ยกเลิกคำเชิญ', 'Revoked an invite'],
+  'billing.checkout': ['เริ่มชำระเงิน', 'Started checkout'],
+  'billing.seats': ['เปลี่ยนจำนวนที่นั่ง', 'Changed seats'],
+  'billing.cancel': ['เปลี่ยนการยกเลิกแผน', 'Changed plan cancellation'],
+  'billing.portal': ['เปิดหน้าจัดการบัตร', 'Opened the billing portal'],
+  'plan.change': ['สถานะแผนเปลี่ยน', 'Plan status changed'],
+  'trial.start': ['เริ่มทดลองใช้ 14 วัน', 'Started the 14-day trial'],
+};
+
+function ActivityTab({ d }: { d: OrgData }) {
+  const t = useT();
+  const { lang } = useLang();
+  const [rows, setRows] = useState<AuditRow[] | null>(null);
+  const [err, setErr] = useState(false);
+  useEffect(() => {
+    void sb()
+      .from('audit_log')
+      .select('id, actor_email, action, target, meta, created_at')
+      .eq('org_id', d.org.id)
+      .order('created_at', { ascending: false })
+      .limit(200)
+      .then(({ data, error }) => (error ? setErr(true) : setRows((data ?? []) as AuditRow[])));
+  }, [d.org.id]);
+  const when = (iso: string) => new Date(iso).toLocaleString(lang === 'th' ? 'th-TH' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Bangkok' });
+  return (
+    <section className="card console-card">
+      <h2>{t('ประวัติการใช้งาน', 'Activity')}</h2>
+      <p className="sub">{t('ใครทำอะไรเมื่อไร เก็บ 24 เดือน ไม่มีเนื้อหาที่ผู้ใช้พิมพ์หรือไฟล์ใด ๆ', 'Who did what, and when. Kept for 24 months. It never contains anything users typed, or any files.')}</p>
+      {err ? (
+        <Msg kind="err">{t('โหลดประวัติไม่สำเร็จ', 'Couldn’t load the activity log.')}</Msg>
+      ) : !rows ? (
+        <p className="console-loading" role="status">{t('กำลังโหลด…', 'Loading…')}</p>
+      ) : rows.length === 0 ? (
+        <p>{t('ยังไม่มีรายการ', 'Nothing here yet.')}</p>
+      ) : (
+        <table className="table">
+          <thead>
+            <tr>
+              <th>{t('เวลา', 'When')}</th>
+              <th>{t('ใคร', 'Who')}</th>
+              <th>{t('ทำอะไร', 'What')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id}>
+                <td>{when(r.created_at)}</td>
+                <td>{r.actor_email ?? t('ระบบ', 'System')}</td>
+                <td>
+                  {ACTIONS[r.action]?.[lang === 'th' ? 0 : 1] ?? r.action}
+                  {r.action === 'member.invite' && r.target ? ` · ${r.target}` : ''}
+                  {r.meta && Object.keys(r.meta).length > 0 && <small className="meta"> {Object.entries(r.meta).map(([k, v]) => `${k}: ${String(v)}`).join(', ')}</small>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
     </section>
   );
 }

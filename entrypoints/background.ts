@@ -1,6 +1,11 @@
-import { isAllowedModelHost, loadSettings, onSettingsChanged } from '../src/storage/settings';
+import { initPerfDebug, perf, perfEntries } from '../src/perf';
+import { uninstallUrl } from '../src/uninstall';
+import { isAllowedModelHost, loadSettings, migrateOnUpdate, onSettingsChanged, saveSettings } from '../src/storage/settings';
+import { isPausedEverywhere, togglePatch } from '../src/storage/pause';
+import { setLang, tr } from '../src/i18n';
+import { shouldOpenWelcome, WELCOME_PAGE } from '../src/welcome';
 import { onTeamChanged, syncTeam, uploadStats } from '../src/team/store';
-import type { BgRequest, MlScanResponse, ModelStatus, OffscreenRequest, PdfRedactResponse, PdfRenderResponse, PdfSnapResponse, PdfTextResponse } from '../src/messaging/protocol';
+import type { BgRequest, MlScanResponse, ModelStatus, OcrImageResponse, OcrPdfRedactResponse, OcrPdfResponse, OffscreenRequest, PdfRedactResponse, PdfRenderResponse, PdfSnapResponse, PdfTextResponse } from '../src/messaging/protocol';
 
 /**
  * Background service worker: routes messages and owns the offscreen document that hosts the ML model.
@@ -12,6 +17,7 @@ let creating: Promise<void> | null = null;
 let modelHost = '';
 
 async function ensureOffscreen(): Promise<void> {
+  if (creating) return void (await creating); // someone is creating it right now: wait, do not race it
   const contexts = await chrome.runtime.getContexts({ contextTypes: [chrome.runtime.ContextType.OFFSCREEN_DOCUMENT] });
   if (contexts.length > 0) return;
   if (!creating) {
@@ -36,15 +42,62 @@ async function ensureOffscreen(): Promise<void> {
   await creating;
 }
 
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/**
+ * Sends a request to the offscreen page, creating it first if needed. A document can exist (and be seen by another
+ * caller) a moment before its script has registered its listener: that one error, "Receiving end does not exist",
+ * means "not ready yet", so it is retried for a couple of seconds instead of failing the user's file or scan. With the
+ * AI model off by default nothing pre-creates the page at install, so the first PDF read is the one that creates it.
+ */
 async function toOffscreen<T>(msg: OffscreenRequest): Promise<T> {
   await ensureOffscreen();
-  return chrome.runtime.sendMessage(msg) as Promise<T>;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return (await chrome.runtime.sendMessage(msg)) as T;
+    } catch (e) {
+      if (attempt >= 20 || !/Receiving end does not exist/i.test(String(e))) throw e;
+      await sleep(100);
+    }
+  }
 }
 
+const RESUME_ALARM = 'sendsure-resume';
+const MENU_CHECK = 'sendsure-check-selection';
+const CHECK_MAX_CHARS = 200_000;
+
+/**
+ * Opens the "check this text" window for text the user selected. The text is handed over through
+ * chrome.storage.session under a random key (never in a URL or the window's history), read once by the window, and
+ * removed even if the window never opens.
+ */
+async function openCheckWindow(text: string): Promise<void> {
+  if (!text.trim()) return;
+  const key = `check:${crypto.randomUUID()}`;
+  await chrome.storage.session.set({ [key]: text.slice(0, CHECK_MAX_CHARS) });
+  setTimeout(() => void chrome.storage.session.remove(key), 5 * 60_000);
+  await chrome.windows.create({ url: chrome.runtime.getURL(`check.html#${encodeURIComponent(key)}`), type: 'popup', width: 580, height: 760 });
+}
+
+const menuTitle = () => tr('ตรวจข้อความที่เลือกด้วย SendSure', 'Check selected text with SendSure');
+
+/**
+ * The toolbar badge: "II" on amber while protection is paused or switched off (so it is never a surprise),
+ * otherwise the model's progress or a "!" if it failed to load.
+ */
 function updateBadge() {
-  const text = status.state === 'loading' ? `${Math.round(status.progress)}%` : status.state === 'error' ? '!' : '';
-  void chrome.action.setBadgeText({ text });
-  void chrome.action.setBadgeBackgroundColor({ color: status.state === 'error' ? '#dc2626' : '#2563eb' });
+  void (async () => {
+    const s = await loadSettings();
+    const now = Date.now();
+    const paused = isPausedEverywhere(s, now);
+    const text = paused ? 'II' : status.state === 'loading' ? `${Math.round(status.progress)}%` : status.state === 'error' ? '!' : '';
+    void chrome.action.setBadgeText({ text });
+    void chrome.action.setBadgeBackgroundColor({ color: paused ? '#92400e' : status.state === 'error' ? '#dc2626' : '#2563eb' });
+    void chrome.action.setTitle({ title: paused ? tr('SendSure: หยุดชั่วคราว', 'SendSure: paused') : 'SendSure' });
+    // A timed pause ends by itself: look again then, so the badge clears without anyone opening the popup.
+    if (s.pausedUntil > now) void chrome.alarms.create(RESUME_ALARM, { when: s.pausedUntil + 100 });
+    else void chrome.alarms.clear(RESUME_ALARM);
+  })();
 }
 
 const hasOffscreen = async () =>
@@ -79,14 +132,49 @@ function runTeam(): Promise<void> {
 const TEAM_ALARM = 'sendsure-team';
 
 export default defineBackground(() => {
+  initPerfDebug();
   // Let content scripts read/write the per-conversation alias maps kept in session storage.
   void chrome.storage.session.setAccessLevel({ accessLevel: 'TRUSTED_AND_UNTRUSTED_CONTEXTS' });
 
-  chrome.runtime.onInstalled.addListener(() => void warmup());
+  // Page shown after uninstalling: optional anonymous feedback, no identifiers in the address (src/uninstall.ts).
+  try {
+    chrome.runtime.setUninstallURL(uninstallUrl());
+  } catch {
+    // not available: nothing to do
+  }
+  chrome.runtime.onInstalled.addListener((d) => {
+    void migrateOnUpdate(d.reason, d.previousVersion).catch(() => {}).then(warmup);
+    // First install: a short welcome with a safe playground (made-up data). Not in the browser-test build, whose tabs it would disturb.
+    if (shouldOpenWelcome(d.reason) && import.meta.env.MODE !== 'e2e') void chrome.tabs.create({ url: chrome.runtime.getURL(WELCOME_PAGE) });
+  });
   chrome.runtime.onStartup.addListener(() => void warmup());
 
   void chrome.alarms.create(TEAM_ALARM, { periodInMinutes: 360, delayInMinutes: 1 });
-  chrome.alarms.onAlarm.addListener((a) => a.name === TEAM_ALARM && void runTeam());
+  chrome.alarms.onAlarm.addListener((a) => {
+    if (a.name === TEAM_ALARM) void runTeam();
+    if (a.name === RESUME_ALARM) updateBadge();
+  });
+  // The keyboard shortcut (chrome://extensions/shortcuts): pause for 10 minutes, press again to resume.
+  chrome.commands.onCommand.addListener((cmd) => {
+    if (cmd === 'toggle-protection') void loadSettings().then((s) => saveSettings(togglePatch(s, Date.now())));
+  });
+  // Right-click on selected text, on any page: see what SendSure would find and copy a redacted version.
+  chrome.runtime.onInstalled.addListener(() => {
+    chrome.contextMenus.removeAll(() => chrome.contextMenus.create({ id: MENU_CHECK, title: menuTitle(), contexts: ['selection'] }));
+  });
+  chrome.contextMenus.onClicked.addListener((info) => {
+    if (info.menuItemId === MENU_CHECK && info.selectionText) void openCheckWindow(info.selectionText);
+  });
+  void loadSettings().then((s) => {
+    setLang(s.lang);
+    chrome.contextMenus.update(MENU_CHECK, { title: menuTitle() }, () => void chrome.runtime.lastError);
+  });
+  onSettingsChanged((s) => {
+    setLang(s.lang);
+    chrome.contextMenus.update(MENU_CHECK, { title: menuTitle() }, () => void chrome.runtime.lastError);
+    updateBadge();
+  });
+  updateBadge();
   // A licence pasted, removed or pushed by policy: sync now. (Changes the sync itself makes are skipped.)
   let lastLicence = '';
   onTeamChanged(() => {
@@ -183,11 +271,52 @@ export default defineBackground(() => {
         void hasOffscreen().then((open) => open && chrome.runtime.sendMessage({ target: 'offscreen', type: 'PDF_CLOSE', docId: msg.docId }).catch(() => {}));
         return false;
 
-      case 'ML_SCAN':
-        toOffscreen<MlScanResponse>({ target: 'offscreen', type: 'SCAN', text: msg.text, threshold: msg.threshold })
+      case 'OCR_IMAGE':
+        toOffscreen<OcrImageResponse>({ target: 'offscreen', type: 'OCR_IMAGE', data: msg.data, mime: msg.mime })
           .then(sendResponse)
+          .catch((e: unknown) => sendResponse({ ok: false, error: String(e) } satisfies OcrImageResponse));
+        return true;
+
+      case 'OCR_PDF':
+        toOffscreen<OcrPdfResponse>({ target: 'offscreen', type: 'OCR_PDF', docId: msg.docId })
+          .then(sendResponse)
+          .catch((e: unknown) => sendResponse({ ok: false, error: String(e) } satisfies OcrPdfResponse));
+        return true;
+
+      case 'OCR_REDACT_PDF':
+        toOffscreen<OcrPdfRedactResponse>({ target: 'offscreen', type: 'OCR_REDACT_PDF', docId: msg.docId, pages: msg.pages, forbidden: msg.forbidden })
+          .then(sendResponse)
+          .catch((e: unknown) => sendResponse({ ok: false, error: String(e) } satisfies OcrPdfRedactResponse));
+        return true;
+
+      case 'CHECK_SELECTION':
+        // Only from the extension's own pages: the right-click menu is the way in from a web page (a content script's
+        // sender URL is the web page's).
+        if (!_sender.url?.startsWith(chrome.runtime.getURL(''))) return false;
+        void openCheckWindow(msg.text);
+        return false;
+
+      case 'PERF_DUMP':
+        void (async () => {
+          const off = (await hasOffscreen()) ? await toOffscreen<unknown[]>({ target: 'offscreen', type: 'PERF' }).catch(() => []) : [];
+          sendResponse({ background: perfEntries(), offscreen: off });
+        })();
+        return true;
+
+      case 'ML_CANCEL':
+        void hasOffscreen().then((open) => open && chrome.runtime.sendMessage({ target: 'offscreen', type: 'CANCEL', scanId: msg.scanId }).catch(() => {}));
+        return false;
+
+      case 'ML_SCAN': {
+        const t0 = performance.now();
+        toOffscreen<MlScanResponse>({ target: 'offscreen', type: 'SCAN', text: msg.text, threshold: msg.threshold, scanId: msg.scanId })
+          .then((r) => {
+            perf('background.ml', performance.now() - t0, { chars: msg.text.length, ok: r.ok ? 1 : 0, infer: r.ok ? r.ms : 0 });
+            sendResponse(r);
+          })
           .catch((e: unknown) => sendResponse({ ok: false, error: String(e) } satisfies MlScanResponse));
         return true;
+      }
     }
     return false;
   });

@@ -8,7 +8,7 @@ test('production build: the overlay shadow root is closed, so page scripts canno
   const EXT = resolve('.output/chrome-mv3');
   const MOCK = readFileSync(resolve('tests/e2e/mock-chatgpt.html'), 'utf8');
   const context = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'tg-prod-')), {
-    channel: 'chromium',
+    channel: (process.env.SENDSURE_CHANNEL ?? 'chromium') as 'chromium',
     headless: true,
     args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, '--host-resolver-rules=MAP huggingface.co 127.0.0.1'],
   });

@@ -1,0 +1,159 @@
+{
+  "_help": "Edit this file to change the Supported sites page (/sites/). status: working | mock_tested | degraded | broken. lastLiveCheck: the date (YYYY-MM-DD) you last ran the extension's Test button on the REAL site, or null if never. After a check, set status to working and the date; if a site changed and the Test fails, set degraded or broken and explain in notes. Then run `npm run site:build` and deploy. Thai (th) and English (en) notes are both required.",
+  "updated": "2026-12-15",
+  "sites": [
+    {
+      "id": "chatgpt",
+      "name": "ChatGPT",
+      "url": "chatgpt.com",
+      "status": "mock_tested",
+      "lastLiveCheck": null,
+      "features": {
+        "typing": true,
+        "paste": true,
+        "files": true,
+        "partialMasking": false
+      },
+      "notes": {
+        "th": "พบบนเว็บจริงเมื่อ 15 ธ.ค. 2569 ว่าการคลิกปุ่มส่งด้วยเมาส์ไม่ถูกดักบนเว็บนี้ (Enter ถูกดักปกติ) แก้แล้ว (ดักตั้งแต่ตอนกด ไม่ขึ้นกับป้ายปุ่มหรือเวลาที่ปุ่มปรากฏ) รอตรวจซ้ำบนเว็บจริง จึงยังนับว่าทดสอบบนหน้าจำลองเท่านั้น",
+        "en": "On 15 Dec 2026 a mouse click on the send button was found NOT to be caught on the live site (Enter was caught). Fixed (caught at the press, whatever the button’s label or when it appears). Pending a re-test on the live site, so it still counts as tested on a mock page only."
+      }
+    },
+    {
+      "id": "claude",
+      "name": "Claude",
+      "url": "claude.ai",
+      "status": "working",
+      "lastLiveCheck": "2026-12-15",
+      "features": {
+        "typing": true,
+        "paste": true,
+        "files": true,
+        "partialMasking": false
+      },
+      "notes": {
+        "th": "ตรวจบนเว็บจริงเมื่อ 15 ธ.ค. 2569: ปุ่ม “ทดสอบ” ในส่วนขยายผ่านทั้งหมด ถ้าเว็บเปลี่ยนหน้าตา ให้กดปุ่ม “ทดสอบ” อีกครั้ง",
+        "en": "Checked on the live site on 15 Dec 2026: the extension’s Test button passed. If the site changes its layout, press Test again."
+      }
+    },
+    {
+      "id": "gemini",
+      "name": "Gemini",
+      "url": "gemini.google.com",
+      "status": "mock_tested",
+      "lastLiveCheck": null,
+      "features": {
+        "typing": true,
+        "paste": true,
+        "files": true,
+        "partialMasking": false
+      },
+      "notes": {
+        "th": "พบบนเว็บจริงเมื่อ 15 ธ.ค. 2569 ว่าการคลิกปุ่มส่งด้วยเมาส์ไม่ถูกดักบนเว็บนี้ (Enter ถูกดักปกติ) แก้แล้ว (ดักตั้งแต่ตอนกด ไม่ขึ้นกับป้ายปุ่มหรือเวลาที่ปุ่มปรากฏ) รอตรวจซ้ำบนเว็บจริง จึงยังนับว่าทดสอบบนหน้าจำลองเท่านั้น",
+        "en": "On 15 Dec 2026 a mouse click on the send button was found NOT to be caught on the live site (Enter was caught). Fixed (caught at the press, whatever the button’s label or when it appears). Pending a re-test on the live site, so it still counts as tested on a mock page only."
+      }
+    },
+    {
+      "id": "copilot",
+      "name": "Microsoft Copilot",
+      "url": "copilot.microsoft.com",
+      "status": "working",
+      "lastLiveCheck": "2026-12-15",
+      "features": {
+        "typing": true,
+        "paste": true,
+        "files": false,
+        "partialMasking": false
+      },
+      "notes": {
+        "th": "ตรวจบนเว็บจริงเมื่อ 15 ธ.ค. 2569: ปุ่ม “ทดสอบ” ในส่วนขยายผ่านทั้งหมด ถ้าเว็บเปลี่ยนหน้าตา ให้กดปุ่ม “ทดสอบ” อีกครั้ง",
+        "en": "Checked on the live site on 15 Dec 2026: the extension’s Test button passed. If the site changes its layout, press Test again."
+      }
+    },
+    {
+      "id": "perplexity",
+      "name": "Perplexity",
+      "url": "perplexity.ai",
+      "status": "mock_tested",
+      "lastLiveCheck": null,
+      "features": {
+        "typing": true,
+        "paste": true,
+        "files": false,
+        "partialMasking": false
+      },
+      "notes": {
+        "th": "พบบนเว็บจริงเมื่อ 15 ธ.ค. 2569 ว่าการคลิกปุ่มส่งด้วยเมาส์ไม่ถูกดักบนเว็บนี้ (Enter ถูกดักปกติ) แก้แล้ว (ดักตั้งแต่ตอนกด ไม่ขึ้นกับป้ายปุ่มหรือเวลาที่ปุ่มปรากฏ) รอตรวจซ้ำบนเว็บจริง จึงยังนับว่าทดสอบบนหน้าจำลองเท่านั้น",
+        "en": "On 15 Dec 2026 a mouse click on the send button was found NOT to be caught on the live site (Enter was caught). Fixed (caught at the press, whatever the button’s label or when it appears). Pending a re-test on the live site, so it still counts as tested on a mock page only."
+      }
+    },
+    {
+      "id": "deepseek",
+      "name": "DeepSeek",
+      "url": "chat.deepseek.com",
+      "status": "working",
+      "lastLiveCheck": "2026-12-15",
+      "features": {
+        "typing": true,
+        "paste": true,
+        "files": false,
+        "partialMasking": false
+      },
+      "notes": {
+        "th": "ตรวจบนเว็บจริงเมื่อ 15 ธ.ค. 2569: ปุ่ม “ทดสอบ” ในส่วนขยายผ่านทั้งหมด ถ้าเว็บเปลี่ยนหน้าตา ให้กดปุ่ม “ทดสอบ” อีกครั้ง",
+        "en": "Checked on the live site on 15 Dec 2026: the extension’s Test button passed. If the site changes its layout, press Test again."
+      }
+    },
+    {
+      "id": "facebook",
+      "name": "Facebook",
+      "url": "facebook.com",
+      "status": "working",
+      "lastLiveCheck": "2026-12-15",
+      "features": {
+        "typing": true,
+        "paste": true,
+        "files": false,
+        "partialMasking": true
+      },
+      "notes": {
+        "th": "ตรวจบนเว็บจริงเมื่อ 15 ธ.ค. 2569: ปุ่ม “ทดสอบ” ในส่วนขยายผ่านทั้งหมด ถ้าเว็บเปลี่ยนหน้าตา ให้กดปุ่ม “ทดสอบ” อีกครั้ง",
+        "en": "Checked on the live site on 15 Dec 2026: the extension’s Test button passed. If the site changes its layout, press Test again."
+      }
+    },
+    {
+      "id": "instagram",
+      "name": "Instagram",
+      "url": "instagram.com",
+      "status": "mock_tested",
+      "lastLiveCheck": null,
+      "features": {
+        "typing": true,
+        "paste": true,
+        "files": false,
+        "partialMasking": true
+      },
+      "notes": {
+        "th": "ตรวจคอมเมนต์และข้อความ ปิดบางส่วนแทนการใช้รหัส ทดสอบกับ editor ตัวจริง (Lexical) บนหน้าจำลอง",
+        "en": "Checks comments and messages, with partial masking. Tested with the real editor (Lexical) on a mock page."
+      }
+    },
+    {
+      "id": "messenger",
+      "name": "Messenger",
+      "url": "messenger.com",
+      "status": "mock_tested",
+      "lastLiveCheck": null,
+      "features": {
+        "typing": true,
+        "paste": true,
+        "files": false,
+        "partialMasking": true
+      },
+      "notes": {
+        "th": "ตรวจแชทบนเว็บ ปิดบางส่วนแทนการใช้รหัส",
+        "en": "Checks chats on the web, with partial masking."
+      }
+    }
+  ]
+}

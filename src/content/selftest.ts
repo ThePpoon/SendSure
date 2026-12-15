@@ -1,5 +1,7 @@
 import { detectLocal } from '../pipeline/detect';
-import { findComposer, findSendButton, getComposerText } from '../sites/adapter';
+import { tr } from '../i18n';
+import { findComposer, getComposerText } from '../sites/adapter';
+import { findSendButtonNear, waitForSendButton } from '../sites/send';
 import { ui } from '../ui/store';
 import { modelLabel, type Controller } from './controller';
 
@@ -64,22 +66,22 @@ export async function runSelfTest(c: Controller): Promise<SelfTestResult[]> {
   const add = (name: string, ok: boolean, detail?: string) => out.push({ name, ok, detail });
   const site = c.siteAdapter;
 
-  add('เว็บที่รองรับ', true, site.name);
-  add('SendSure เปิดอยู่', c.currentSettings.active, c.currentSettings.active ? undefined : 'เปิดสวิตช์ใน popup ก่อน');
+  add(tr('เว็บที่รองรับ', 'Supported site'), true, site.name);
+  add(tr('SendSure เปิดอยู่', 'SendSure is on'), c.on, c.on ? undefined : tr('เปิดสวิตช์ใน popup ก่อน (หรือเลิกหยุดชั่วคราว)', 'Turn it on in the popup first (or end the pause)'));
   const found = detectLocal(SAMPLE).length;
-  add('ตัวตรวจภาษาไทยทำงาน', found >= 3, `${found} รายการจากข้อความตัวอย่าง`);
+  add(tr('ตัวตรวจภาษาไทยทำงาน', 'Thai detectors work'), found >= 3, tr(`${found} รายการจากข้อความตัวอย่าง`, `${found} item${found === 1 ? '' : 's'} from the sample text`));
   const m = c.modelStatus;
-  add('โมเดล AI', m.state === 'ready', m.state === 'ready' ? modelLabel(m) : `${modelLabel(m)} (กฎไทยทำงานแทนไปก่อน)`);
+  add(tr('โมเดล AI', 'AI model'), m.state === 'ready', m.state === 'ready' ? modelLabel(m) : tr(`${modelLabel(m)} (กฎไทยทำงานแทนไปก่อน)`, `${modelLabel(m)} (the rules work meanwhile)`));
 
   const composer = findComposer(site);
   if (!composer) {
-    add('หาช่องพิมพ์เจอ', false, `ไม่ตรงกับ selector: ${site.composerSelectors.join(' , ')}`);
+    add(tr('หาช่องพิมพ์เจอ', 'Message box found'), false, tr(`ไม่ตรงกับ selector: ${site.composerSelectors.join(' , ')}`, `No match for selector: ${site.composerSelectors.join(' , ')}`));
     return out;
   }
-  add('หาช่องพิมพ์เจอ', true, describe(composer));
-  if (!c.currentSettings.active) return out;
+  add(tr('หาช่องพิมพ์เจอ', 'Message box found'), true, describe(composer));
+  if (!c.on) return out;
   if (getComposerText(composer).trim()) {
-    add('ทดสอบการทำงาน', false, 'ช่องพิมพ์มีข้อความอยู่ — ลบออกก่อน แล้วกดทดสอบใหม่ (จะไม่แตะข้อความของคุณ)');
+    add(tr('ทดสอบการทำงาน', 'Working test'), false, tr('ช่องพิมพ์มีข้อความอยู่ — ลบออกก่อน แล้วกดทดสอบใหม่ (จะไม่แตะข้อความของคุณ)', 'The message box has text: clear it and test again (your text is never touched)'));
     return out;
   }
 
@@ -97,7 +99,7 @@ export async function runSelfTest(c: Controller): Promise<SelfTestResult[]> {
       const held = ev.defaultPrevented && !getComposerText(composer).includes('0142');
       if (!s.autoRedactPaste) {
         const asked = await waitFor(() => !!ui.get().review, 4000);
-        add('วางข้อความ → ถามก่อนเข้าเว็บ', asked && held, asked ? (held ? `ถาม ${ui.get().review!.spans.length} รายการ` : 'ค่าจริงเข้าเว็บไปก่อนถาม') : 'ไม่ถาม');
+        add(tr('วางข้อความ → ถามก่อนเข้าเว็บ', 'Paste → asks before the site gets it'), asked && held, asked ? (held ? tr(`ถาม ${ui.get().review!.spans.length} รายการ`, `asked about ${ui.get().review!.spans.length} item${ui.get().review!.spans.length === 1 ? '' : 's'}`) : tr('ค่าจริงเข้าเว็บไปก่อนถาม', 'the real values reached the site before the question')) : tr('ไม่ถาม', 'did not ask'));
         const r = ui.get().review;
         if (r) r.resolve({ action: 'redact', selected: r.spans.map(() => true), send: true });
       }
@@ -110,26 +112,28 @@ export async function runSelfTest(c: Controller): Promise<SelfTestResult[]> {
         site.kind === 'social'
           ? after.includes('081-555-0142') || after.includes('1-1037-02071-81-1')
           : after.includes('0142') || after.includes('สมชาย') || after.includes('1037');
-      add('วางข้อความ → แทนที่ก่อนเว็บเห็น', replaced && !leaked, replaced ? (leaked ? 'ยังเหลือค่าจริงบางส่วน' : after.slice(0, 70)) : 'ข้อความไม่ถูกแทนที่');
+      add(tr('วางข้อความ → แทนที่ก่อนเว็บเห็น', 'Paste → replaced before the site sees it'), replaced && !leaked, replaced ? (leaked ? tr('ยังเหลือค่าจริงบางส่วน', 'some real values remain') : after.slice(0, 70)) : tr('ข้อความไม่ถูกแทนที่', 'the text was not replaced'));
       await waitFor(() => !c.isGating, 2000);
       clear(composer);
       await sleep(150);
     } else {
-      add('วางข้อความ → แทนที่ก่อนเว็บเห็น', true, 'ข้าม: ปิดการตรวจตอนวางไว้');
+      add(tr('วางข้อความ → แทนที่ก่อนเว็บเห็น', 'Paste → replaced before the site sees it'), true, tr('ข้าม: ปิดการตรวจตอนวางไว้', 'Skipped: checking on paste is off'));
     }
 
     // 2) The editor accepts our writes (needed to rewrite the message before sending)
     composer.focus();
     document.execCommand('insertText', false, SAMPLE);
     const wrote = await waitFor(() => getComposerText(composer).includes('0142'), 1500);
-    add('เขียนลงช่องพิมพ์ได้', wrote, wrote ? undefined : `editor (${describe(composer)}) ไม่รับ insertText`);
+    add(tr('เขียนลงช่องพิมพ์ได้', 'Can write into the message box'), wrote, wrote ? undefined : tr(`editor (${describe(composer)}) ไม่รับ insertText`, `the editor (${describe(composer)}) does not accept insertText`));
     if (!wrote) return out;
 
     if (site.kind === 'social') {
-      add('หาปุ่มส่งเจอ', true, 'โซเชียล: ตรวจปุ่ม Post/Send/Comment ที่อยู่ข้างช่องที่พิมพ์');
+      add(tr('หาปุ่มส่งเจอ', 'Send button found'), true, tr('โซเชียล: ตรวจปุ่ม Post/Send/Comment ที่อยู่ข้างช่องที่พิมพ์', 'Social: checks the Post/Send/Comment button next to the box'));
     } else {
-      const button = findSendButton(site);
-      add('หาปุ่มส่งเจอ', !!button, button ? undefined : 'ไม่เจอ — Enter ยังใช้ได้ แต่การคลิกปุ่มส่งจะไม่ถูกดัก');
+      // Many sites show a microphone while the box is empty and build the send button once there is text (and rebuild it
+      // on every keystroke): the text is already in the box, so wait for the button to appear.
+      const button = await waitForSendButton(site, composer, 4000);
+      add(tr('หาปุ่มส่งเจอ', 'Send button found'), !!button, button ? undefined : tr('ไม่เจอ — Enter ยังใช้ได้ แต่การคลิกปุ่มส่งจะไม่ถูกดัก', 'Not found: Enter still works, but clicks on the send button are not caught'));
     }
 
     // 3) Enter is caught before the site. The guard runs only if ThaiGuard let the key through, and then blocks it.
@@ -143,16 +147,49 @@ export async function runSelfTest(c: Controller): Promise<SelfTestResult[]> {
     window.addEventListener('keydown', guard, true);
     composer.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
     window.removeEventListener('keydown', guard, true);
-    add('ดักปุ่ม Enter ก่อนเว็บส่ง', !leakedEnter, leakedEnter ? 'SendSure ไม่ได้ดัก (ตัวกันของการทดสอบบล็อกไว้แล้ว ไม่มีอะไรถูกส่ง)' : undefined);
+    add(tr('ดักปุ่ม Enter ก่อนเว็บส่ง', 'Catches Enter before the site sends'), !leakedEnter, leakedEnter ? tr('SendSure ไม่ได้ดัก (ตัวกันของการทดสอบบล็อกไว้แล้ว ไม่มีอะไรถูกส่ง)', 'SendSure did not catch it (the test’s own guard blocked it, so nothing was sent)') : undefined);
 
     // 4) Review panel opens with the findings
     if (!leakedEnter) {
       const t0 = Date.now();
       const shown = await waitFor(() => !!ui.get().review, 6000);
       const review = ui.get().review;
-      add('หน้ารีวิวขึ้น', shown, shown ? `${review!.spans.length} รายการ ใน ${Date.now() - t0} ms` : 'ไม่ขึ้นภายใน 6 วินาที');
+      add(tr('หน้ารีวิวขึ้น', 'Review window appears'), shown, shown ? tr(`${review!.spans.length} รายการ ใน ${Date.now() - t0} ms`, `${review!.spans.length} item${review!.spans.length === 1 ? '' : 's'} in ${Date.now() - t0} ms`) : tr('ไม่ขึ้นภายใน 6 วินาที', 'did not appear within 6 seconds'));
       if (review) review.resolve({ action: 'cancel' });
       await waitFor(() => !c.isGating, 3000);
+    }
+
+    // 5) A click on the send button is caught too: the same text is still in the box. Synthetic events stand in for the mouse (the
+    // self-test counts them as the user's); a guard behind SendSure blocks anything that gets past it, so nothing is ever sent.
+    if (site.kind !== 'social') {
+      if (!getComposerText(composer).includes('0142')) {
+        composer.focus();
+        document.execCommand('insertText', false, SAMPLE);
+      }
+      const button = await waitForSendButton(site, composer, 4000);
+      if (!button) {
+        add(tr('ดักการคลิกปุ่มส่ง', 'Catches a click on the send button'), false, tr('ไม่มีปุ่มส่งให้ทดสอบ — Enter ยังใช้ได้', 'There was no send button to test. Enter still works'));
+      } else {
+        const passed: string[] = [];
+        const guard = (e: Event) => {
+          passed.push(e.type);
+          e.preventDefault();
+          e.stopImmediatePropagation();
+        };
+        const types = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'] as const;
+        for (const t of types) window.addEventListener(t, guard, true);
+        const target = findSendButtonNear(site, composer) ?? button; // it may have been rebuilt since
+        for (const t of types) {
+          const init = { bubbles: true, cancelable: true, composed: true, button: 0 };
+          target.dispatchEvent(t.startsWith('pointer') ? new PointerEvent(t, { ...init, pointerType: 'mouse', isPrimary: true }) : new MouseEvent(t, init));
+        }
+        for (const t of types) window.removeEventListener(t, guard, true);
+        const shown = passed.length === 0 && (await waitFor(() => !!ui.get().review, 6000));
+        add(tr('ดักการคลิกปุ่มส่งก่อนเว็บส่ง', 'Catches a click on the send button before the site sends'), passed.length === 0 && shown, passed.length ? tr(`SendSure ไม่ได้ดัก (${passed.join(', ')}) ตัวกันของการทดสอบบล็อกไว้แล้ว ไม่มีอะไรถูกส่ง`, `SendSure did not catch ${passed.join(', ')} (the test’s own guard blocked it, so nothing was sent)`) : shown ? undefined : tr('คลิกแล้วแต่หน้ารีวิวไม่ขึ้น', 'The click was caught but no review window appeared'));
+        const r = ui.get().review;
+        if (r) r.resolve({ action: 'cancel' });
+        await waitFor(() => !c.isGating, 3000);
+      }
     }
   } finally {
     clear(composer);
@@ -160,6 +197,6 @@ export async function runSelfTest(c: Controller): Promise<SelfTestResult[]> {
     await c.restoreMap(savedMap);
     c.selfTestActive = false;
   }
-  add('ล้างช่องพิมพ์หลังทดสอบ', getComposerText(composer).trim() === '');
+  add(tr('ล้างช่องพิมพ์หลังทดสอบ', 'Message box cleared after the test'), getComposerText(composer).trim() === '');
   return out;
 }

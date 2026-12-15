@@ -5,7 +5,7 @@ export default function NotFound() {
   return (
     <>
       <Nav />
-      <main id="main" className="page">
+      <main id="main" tabIndex={-1} className="page">
         <div className="wrap nf">
           <p className="nf-code">404</p>
           <h1>ไม่พบหน้านี้</h1>

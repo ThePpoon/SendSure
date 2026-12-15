@@ -9,6 +9,7 @@ playwright-report
 .profile
 public/fonts
 public/pdfjs
+public/ocr
 site/dist
 site/dist-ssr
 .env
@@ -18,3 +19,6 @@ site/dist-ssr
 # Supabase CLI local state
 supabase/.branches
 supabase/.temp
+
+# public test server state (scripts/public-test.sh)
+.public-test/

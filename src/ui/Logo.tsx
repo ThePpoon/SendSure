@@ -8,14 +8,16 @@ import wordLightSvg from '../../assets/brand/wordmark-light.svg?raw';
  * (popup hero, toasts). The SVGs are our own static files, so injecting them as markup is safe.
  */
 
+/* Layout of both marks lives in CSS (site/site.css, src/ui/overlay.css): the website's CSP allows no style attributes. */
+
 /** The S-arrow mark alone: small spots (review panel, toasts, icons). */
 export function Logo({ size = 20, light = false }: { size?: number; light?: boolean }) {
   const svg = (light ? lightSvg : darkSvg).replace('<svg', `<svg width="${size}" height="${size}" aria-hidden="true" focusable="false"`);
-  return <span className="tg-logo" style={{ display: 'inline-flex', width: size, height: size, flex: 'none' }} dangerouslySetInnerHTML={{ __html: svg }} />;
+  return <span className="tg-logo" dangerouslySetInnerHTML={{ __html: svg }} />;
 }
 
 /** The full "SendSure." wordmark: headers. */
 export function Wordmark({ height = 28, light = false }: { height?: number; light?: boolean }) {
-  const svg = (light ? wordLightSvg : wordDarkSvg).replace('<svg', `<svg height="${height}" style="width:auto;display:block" focusable="false"`);
-  return <span className="tg-wordmark" role="img" aria-label="SendSure" style={{ display: 'inline-flex', height, flex: 'none' }} dangerouslySetInnerHTML={{ __html: svg }} />;
+  const svg = (light ? wordLightSvg : wordDarkSvg).replace('<svg', `<svg height="${height}" focusable="false"`);
+  return <span className="tg-wordmark" role="img" aria-label="SendSure" dangerouslySetInnerHTML={{ __html: svg }} />;
 }

@@ -81,10 +81,10 @@ Chrome extension (MV3) ที่ปิดบังข้อมูลส่วน
 | M3 โค้ดหน้าเว็บสั่ง/อ่านหน้ารีวิวได้ | แก้ | closed shadow root (production) + รับเฉพาะ event จากผู้ใช้จริง (`isTrusted`) · E2E prod + synthetic Enter |
 | M4 ช่วง 0.3 วิ ไม่ตรวจ | แก้ | ลบ bypass ทิ้ง: การส่งซ้ำของเราเป็น synthetic event จึงผ่านเอง |
 | M5 "ไม่ต้องถามอีก" แก้ไม่ได้ | แก้ | popup แสดง (ปิดบางส่วน) + ลบทีละรายการ |
-| ต่ำ: โหลดโมเดล 809 MB เองตอนติดตั้ง | แก้ | โหลดเฉพาะเมื่อเปิด "ใช้โมเดล AI" · ปิด = unload |
+| ต่ำ: โหลดโมเดล 809 MB เองตอนติดตั้ง | แก้ | **ปิดอยู่ตอนติดตั้ง** (ตั้งแต่ 0.2.0) popup เสนอให้เปิดครั้งเดียว · โหลดเฉพาะเมื่อเปิด "ใช้โมเดล AI" · ปิด = unload · ผู้ใช้เดิมคงค่าเดิม |
 | ต่ำ: ONNX Runtime เป็น dev build | **ยังไม่แก้** | ผูกกับ Transformers.js 4.3.2 — อัปเกรดพร้อมกันเมื่อมีรุ่นเสถียร |
 | ต่ำ: รหัสบอกประเภทข้อมูลให้ AI รู้ (`[THAI_ID_1]`) | ธรรมชาติของวิธีนี้ | — |
-| ไม่ครอบคลุม | — | Canvas (sync อัตโนมัติ), เสียง, ข้อความในรูปภาพ/PDF สแกน (ต้อง OCR), Word/Excel, Claude/Gemini ทดสอบกับ editor จริงบนหน้าจำลอง ยังไม่ทดสอบเว็บจริง |
+| ไม่ครอบคลุม | — | Canvas (sync อัตโนมัติ), เสียง, ลายมือและรูปถ่ายเอียงมาก (OCR อ่านไม่ได้), รูปที่ฝังในไฟล์ Word/Excel, ไฟล์ .doc/.xls รุ่นเก่า · ตรวจบนเว็บจริงแล้ว (15 ธ.ค. 2569): Claude, Facebook, Copilot, DeepSeek · ChatGPT, Gemini, Perplexity: แก้การคลิกปุ่มส่งแล้ว รอตรวจซ้ำ · Instagram, Messenger: หน้าจำลองเท่านั้น |
 
 Build: `npm run build` = production (closed shadow root — ใช้กับ Chrome) · `wxt build --mode e2e` → `.output/chrome-mv3-e2e` (shadow root เปิด ให้ Playwright/สคริปต์ demo เข้าถึง)
 
@@ -145,6 +145,8 @@ content script (ทุกเว็บ AI)                  background SW        
  alias map (storage.session)    │                                        → filter ML (mlFilter.ts)
  rehydrate (MutationObserver)  ─┘
 ```
+
+**ONNX Runtime ส่งมา 2 build** (`public/ort/`, คัดลอกโดย `scripts/copy-ort.mjs`): เส้นทาง WebGPU ใช้ `ort-wasm-simd-threaded.asyncify.*` ส่วนเส้นทาง CPU (WASM) ใช้ build ธรรมดา `ort-wasm-simd-threaded.*` เพราะ build แบบ asyncify ไม่มี CPU kernel ของ `GatherBlockQuantized` ที่โมเดล q4 ต้องใช้ (ได้ error `Could not find an implementation for GatherBlockQuantized(1)`) · เลือกใน `src/detectors/ortBuild.ts` · ขนาดแพ็กเกจที่แตกแล้วเพิ่ม ~14.3 MB (`.output/chrome-mv3` จาก ~35.1 MB เป็น ~49.4 MB, +41%) · ไม่นับโมเดล ซึ่งโหลดแยกตอนใช้งาน
 
 Pipeline: `normalize (เลขไทย/zero-width) → L1 rules (checksum เลขบัตร, Luhn, เบอร์, บัญชี, secrets+entropy)
 → L2 ไทย (คำนำหน้าชื่อ, anchor ที่อยู่) → L3 ML (openai/privacy-filter) → ML sanity filter → merge (priority)`
@@ -210,6 +212,31 @@ stripe listen --forward-to localhost:8788/api/stripe/webhook   # Stripe CLI: ไ
 - งานรายวัน (แจ้งใกล้หมดอายุ + ลบสถิติที่เกิน 13 เดือน): `POST /api/cron/daily` พร้อม `Authorization: Bearer $CRON_SECRET` · production เรียกโดย GitHub Actions `.github/workflows/daily-jobs.yml` ทุกวัน 09:00 น. (ต้องตั้ง repository secrets `SENDSURE_API_URL` และ `CRON_SECRET`) · ในเครื่อง: `npm run cron:daily`
 - test ฐานข้อมูล (`tests/unit/db/`) รัน migration จริงใน PGlite (Postgres แบบ WASM) ไม่ต้องใช้ Docker · test API (`tests/unit/server/`) ใช้ Stripe/Supabase/Resend ปลอม
 
+- **ทดลองใช้ 14 วันไม่ใช้บัตร:** `POST /api/orgs/:id/trial` สร้างแถว `subscriptions` สถานะ `trialing` ที่ไม่มี Stripe subscription · วันสิ้นสุด = วันหมดอายุของใบอนุญาต (ไม่มี grace) · หนึ่งครั้งต่อองค์กรและต่อคน · งานรายวันส่งอีเมลเตือน 3 วันก่อน วันสุดท้าย และเมื่อหมด (`server/trial.ts`)
+
+- **แม่แบบกฎ:** `src/org/templates.ts` (โรงพยาบาล ธนาคาร โรงเรียน HR สำนักงานกฎหมาย ราชการ; ข้อมูลสมมติ) ใช้ร่วมกันโดยคอนโซล (นำเข้าคลิกเดียว) และหน้า `/templates/` (ตัวอย่างจากตัวตรวจจริง) · test ตรวจว่าทุกแม่แบบผ่านการตรวจกฎเดียวกับ API
+
+- **รายงาน PDPA รายเดือน:** `src/report/pdfReport.ts` (pdf-lib, ฟอนต์ Anuphan/Inter Tight แบบฝังเต็ม ไม่ใช้ shaping) สร้างในเบราว์เซอร์จาก `org_stats` ไทย/อังกฤษ · โหลดเฉพาะตอนกดดาวน์โหลด
+
+- **หน้าเว็บที่รองรับ (`/sites/`):** แก้ไฟล์เดียว `site/supported-sites.json` (สถานะ `working`/`mock_tested`/`degraded`/`broken` + วันที่ตรวจบนเว็บจริง + หมายเหตุไทย/อังกฤษ) แล้ว `npm run site:build` · build ล้มพร้อมข้อความที่อ่านได้ถ้าไฟล์ผิด · ห้ามใส่ `working` โดยไม่มีวันที่ตรวจ
+
+- **หน้าหลังถอนการติดตั้ง (`/uninstall/`):** `chrome.runtime.setUninstallURL` ตั้งที่ `src/uninstall.ts` (ไม่มี query ใดๆ ไม่ขอสิทธิ์เพิ่ม ไม่ส่งข้อมูลเอง) · ฟอร์มส่ง `POST /api/feedback` เหตุผลตายตัว + ข้อความสั้น ≤500 ตัวอักษร ไม่เก็บ IP · เจ้าหน้าที่ดู `GET /api/admin/feedback`
+
+- **บล็อก (`/blog/`):** เพิ่มบทความโดยเติมใน `site/blog/posts.ts` (ไทย+อังกฤษ) หน้า sitemap RSS (`/blog/rss.xml`, `/en/blog/rss.xml`) และ structured data (BlogPosting) ตามมาเอง · test ตรวจว่าตัวอย่างเป็นข้อมูลสมมติและมีข้อความ “ไม่ใช่คำปรึกษาทางกฎหมาย”
+
+- **การเข้าถึง (WCAG 2.2 AA):** `tests/site/a11y.spec.ts` รัน axe-core กับทุกหน้า (ไทย+อังกฤษ) และหน้าจอคอนโซลทุกแท็บ + ทดสอบ skip link, ลำดับ Tab/โฟกัสที่มองเห็น, reduced motion, zoom 200% · ปุ่มข้ามไปเนื้อหา, ตารางมีหัวคอลัมน์, สี `--faint` เข้มขึ้นให้ได้ 4.5:1 · ยังไม่ได้ทดสอบกับ screen reader จริง (ดูรายงานสรุป)
+
+### ความปลอดภัยของ API และคอนโซล (ตรวจ OWASP Top 10 + ASVS L2: [`docs/SECURITY-AUDIT.md`](docs/SECURITY-AUDIT.md))
+
+- **MFA (TOTP ผ่าน Supabase):** บังคับสำหรับ owner/admin/staff ทั้งใน API (`member()`, `staff()`), ในฐานข้อมูล (`is_aal2()` ใน RLS) และในคอนโซล (`site/pages/app/mfa.tsx`) · สมาชิกเปิดเองได้ · การแสดงคีย์ แก้ข้อมูลใบเสร็จ เปิด portal และลบองค์กรต้องมีรหัส TOTP ใหม่ภายใน 5 นาที (`requireFresh`)
+- **Audit log:** ตาราง `audit_log` (ใคร/ทำอะไร/เมื่อไร ห้ามมีเนื้อหา) เขียนโดย API และฟังก์ชัน SQL ของสมาชิก · แอดมินดูได้ในแท็บ "ประวัติการใช้งาน" · เก็บ 24 เดือน
+- **Rate limit:** ตัวนับต่อผู้ใช้/ใบอนุญาต (`rate_hit()`) ไม่เก็บ IP · ต่อ IP ตั้งที่ Cloudflare ดู [`docs/LAUNCH.md`](docs/LAUNCH.md) §12
+- **CORS:** `/api/ext/*` ตอบเฉพาะ origin ของส่วนขยาย ตั้ง `EXTENSION_ORIGINS=chrome-extension://<id>` (ว่าง = ปิด) · ทุก response ของ API มี security headers ในตัว
+- **CSP เข้ม:** ไม่มี `unsafe-inline`; `npm run test:site` โหลดทุกหน้าด้วย header จริงและล้มเมื่อมี violation
+- **คีย์ใบอนุญาตหลายดอก:** `PRODUCTION_KEYS` ใน `src/license/key.ts` ตาม key id หมุนคีย์ได้โดยใบอนุญาตเดิมไม่เสีย (ขั้นตอน: `docs/LAUNCH.md` §11) · build ร้านค้าไม่เชื่อ `dev1`
+- **สำรอง/กู้ข้อมูล:** `npm run db:drill` ทดสอบ dump → ลบ → restore กับ Postgres จริงใน Docker ด้วยข้อมูลสมมติ (ขั้นตอนจริง: `docs/LAUNCH.md` §15) · แผนรับมือเหตุละเมิดข้อมูลและแจ้ง PDPC ใน 72 ชั่วโมง: §14
+- **เส้นทางผู้ใช้ในเบราว์เซอร์:** `npm run test:site` (Playwright โปรเจกต์ `site`: เว็บที่ build แล้ว + API/Supabase จำลอง)
+
 ### แผน Team: ใบอนุญาต กฎจากคอนโซล สถิติ หลังบ้าน
 
 ส่วนขยายที่ **ไม่มีคีย์** ทำงานเหมือนเดิมทุกอย่างและไม่ติดต่อ server เลย · คีย์เปิดได้แค่ฟีเจอร์ Team
@@ -217,11 +244,11 @@ stripe listen --forward-to localhost:8788/api/stripe/webhook   # Stripe CLI: ไ
 | ส่วน | ที่อยู่ |
 |---|---|
 | รูปแบบคีย์ | `src/license/license.ts`: `SS1.<payload>.<ลายเซ็น Ed25519>` ตรวจในเครื่องด้วย public key ใน `src/license/key.ts` (ไม่ต้องต่อเน็ต) |
-| คีย์ลงนาม | `npx tsx scripts/license-keygen.ts [kid]` → private key ใส่ `.env` (`LICENSE_SIGNING_KEY`, `LICENSE_KEY_ID`) · public key ใส่ `key.ts` · **`dev1` เป็นคีย์พัฒนา: สร้างคีย์จริงก่อนเปิดตัวแล้วลบ dev1** |
+| คีย์ลงนาม | `npx tsx scripts/license-keygen.ts [kid]` → private key ใส่ `.env` (`LICENSE_SIGNING_KEY`, `LICENSE_KEY_ID`) · public key ใส่ `PRODUCTION_KEYS` ใน `key.ts` · **`dev1` เป็นคีย์พัฒนา: build ร้านค้าไม่เชื่อ dev1 อยู่แล้ว** (ใส่คีย์จริงก่อนเปิดตัว) |
 | ส่วนขยาย | `src/team/store.ts`: คีย์จาก Chrome policy (`license` ใน `managed_schema.json`) หรือวางในหน้าตั้งค่า → ซิงก์กฎทุก 6 ชม. (`alarms`, ไม่มีคำเตือนสิทธิ์) ผ่าน CORS ไม่ต้องขอ host permission · กฎที่ซิงก์ id ขึ้นต้น `team:` อ่านอย่างเดียว ใช้ได้ออฟไลน์ |
 | หมดอายุ | อายุ = สิ้นรอบบิล + 14 วัน · ซิงก์ได้คีย์ใหม่เองเมื่อต่ออายุ · หมดอายุ = หยุดซิงก์และสถิติ กฎที่ดาวน์โหลดไว้ยังใช้ |
 | สถิติ | เลือกเปิดโดยผู้ดูแลองค์กร · ส่งแค่ `{day, counts: {TYPE: n}}` นับเฉพาะหลังเปิด (`src/team/stats.ts`) · server รับเฉพาะวันที่/ประเภทที่รู้จัก/จำนวนเต็ม · ลบเมื่อเกิน 13 เดือนในงานรายวัน |
-| API | `PUT /api/orgs/:id/rules` (ตรวจด้วย `src/org/rules.ts` ตัวเดียวกับส่วนขยาย) · `POST /api/orgs/:id/license` · `POST /api/ext/sync` · `POST /api/ext/stats` · `/api/admin/*` |
+| API | `PUT /api/orgs/:id/rules` (ตรวจด้วย `src/org/rules.ts` ตัวเดียวกับส่วนขยาย) · `POST /api/orgs/:id/license` (`rotate`, `revoke`) · `PATCH`/`DELETE /api/orgs/:id` · `POST /api/ext/sync` · `POST /api/ext/stats` · `/api/admin/*` |
 | หลังบ้าน | คอนโซล `#/admin` เห็นเฉพาะ staff: MRR ลูกค้า คูปอง (Stripe promotion codes) คำขอเดโม · เพิ่ม staff: `insert into public.staff (user_id) select id from auth.users where email = 'you@…';` ใน Supabase Studio |
 
 **ทดสอบซิงก์ใบอนุญาตกับ Chrome ของคุณเอง (Linux):** `npm run build` → `chrome://extensions` เปิด Developer mode → Load unpacked `.output/chrome-mv3` → จด ID → ออกคีย์ในคอนโซลแท็บ "ติดตั้งให้ทีม" → สร้าง `/etc/opt/chrome/policies/managed/sendsure-dev.json` (Chromium: `/etc/chromium/policies/managed/`) เป็น `{"3rdparty":{"extensions":{"<ID>":{"apiBase":"http://localhost:8788","license":"SS1.…"}}}}` → `chrome://policy` กด Reload policies → หน้าตั้งค่าของ SendSure ต้องแสดงชื่อองค์กร · เลิกทดสอบ: ลบไฟล์แล้ว Reload policies · `apiBase` รับเฉพาะ https หรือ http://localhost
@@ -230,7 +257,7 @@ stripe listen --forward-to localhost:8788/api/stripe/webhook   # Stripe CLI: ไ
 
 ## โมเดลและโหมดออฟไลน์ (สำคัญสำหรับวันเดโม)
 
-ครั้งแรก extension โหลดโมเดลจาก Hugging Face (809 MB ถ้ามี GPU) — ระหว่างนั้น**กฎไทยทำงานเต็มที่แล้ว** (ไม่ fail-closed)
+เมื่อเปิดโมเดล AI extension โหลดโมเดลจาก Hugging Face (809 MB ถ้ามี GPU, 917 MB บน CPU) ครั้งเดียว — ระหว่างนั้น**กฎไทยทำงานเต็มที่แล้ว** (ไม่ fail-closed) ตอนติดตั้งใหม่โมเดลปิดอยู่
 Wi-Fi งานไม่น่าไว้ใจ → เตรียม mirror ในเครื่อง:
 
 ```bash
@@ -292,7 +319,7 @@ SHA-256 ที่ตรวจแล้ว: q4 data `f30998e2…4dbb496`, q4f16 d
 |---|---|---|
 | A — Extension/Sites | แก้ selector ChatGPT จาก smoke test, Claude adapter (`src/sites/sites.ts`) | Gemini adapter, ปุ่ม Copy ให้ค่าจริง (main-world clipboard — ระวังเปิดค่าจริงให้ JS ของเว็บ) |
 | B — Detection ไทย | ขยายรายชื่อ/ชื่อเล่น/นามสกุลจากข้อมูลจริง (ชุดภาษาไทยเชิงลึกทำแล้ว), เขียนประโยคทดสอบใหม่ที่ไม่ใช้จูน | allowlist "ไม่ใช่ข้อมูลส่วนตัว" ต่อ span, ลด FP เลขคำสั่งซื้อ |
-| C — ML/OCR | วัด latency WebGPU บนเครื่องเดโม, ปรับ threshold ด้วย `eval:ml --threshold` | OCR ไทย (AksonOCR-Lite `rec.onnx`) สำหรับภาพหน้าจอ — stretch |
+| C — ML/OCR | วัด latency WebGPU บนเครื่องเดโม, ปรับ threshold ด้วย `eval:ml --threshold` | ~~OCR ไทย~~ ทำแล้วด้วย tesseract.js (ดู `docs/OCR.md`) · PaddleOCR ยังเป็นทางเลือก |
 | D — Eval/Pitch | ข้อมูลทดสอบที่**คนเขียน** 50 ตัวอย่าง (ไม่ใช่ template) → ตัวเลขที่เชื่อได้กว่า | สไลด์ + สคริปต์เดโม 3 นาที + ซ้อม 3 รอบ |
 
 ## ข้อจำกัดที่รู้แล้ว
@@ -300,8 +327,63 @@ SHA-256 ที่ตรวจแล้ว: q4 data `f30998e2…4dbb496`, q4f16 d
 - Claude/Gemini: ทดสอบกับ editor library ตัวจริง (ProseMirror/Quill) บนหน้าจำลองแล้ว แต่ selector ของเว็บจริงอาจต่างไป → กด "ทดสอบ" ใน popup บนเว็บจริงก่อนเดโม
 - ชื่ออังกฤษ/โรมันที่ไม่มีคำนำหน้า พึ่ง ML — ถ้าโมเดลยังโหลดไม่เสร็จจะหลุด (หน้ารีวิวบอกสถานะ)
 - ข้อมูลใน alias map อยู่ใน `chrome.storage.session` (หน่วยความจำ, หายเมื่อปิด browser) → rehydrate ข้ามวันไม่ได้
-- ไฟล์แนบ: อ่าน PDF ที่มีข้อความ และไฟล์ข้อความได้ · PDF ที่ Chrome/Word สร้าง บางครั้งวรรณยุกต์ไทยหลุดตอนดึงข้อความ (ตัวเลข อีเมล ชื่อยังจับได้ แต่ป้ายคำอย่าง "ชื่อ" อาจเพี้ยน) · รูปภาพ, Word/Excel, PDF สแกน ยังไม่ตรวจ (แจ้งผู้ใช้) · การกักไฟล์ทดสอบบนหน้าจำลองแล้ว ยังไม่ได้ทดสอบกับปุ่มแนบของเว็บจริง → ลองแนบ PDF ปลอมบน ChatGPT ก่อนเดโม
+- ไฟล์แนบ: อ่าน PDF ที่มีข้อความ, ไฟล์ข้อความ, Word (.docx) และ Excel (.xlsx) ได้ · รูปภาพและ PDF สแกนอ่านได้เมื่อเปิด OCR (ปิดอยู่ตอนติดตั้ง) · PDF ที่ Chrome/Word สร้าง บางครั้งวรรณยุกต์ไทยหลุดตอนดึงข้อความ (ตัวเลข อีเมล ชื่อยังจับได้ แต่ป้ายคำอย่าง "ชื่อ" อาจเพี้ยน) · ไฟล์ที่อ่านไม่ได้ (.doc/.xls เก่า มีรหัสผ่าน) แจ้งผู้ใช้ว่ายังไม่ได้ตรวจ · การกักไฟล์ทดสอบบนหน้าจำลองแล้ว ยังไม่ได้ทดสอบกับปุ่มแนบของเว็บจริง → ลองแนบ PDF ปลอมบน ChatGPT ก่อนเดโม
 - ชื่อไทยไม่มีคำนำหน้า: จับได้เมื่อชื่ออยู่ในรายชื่อ หรือมีคำบอก (ให้/ถึง/พี่/น้อง…) + นามสกุลรูปชัด · นามสกุลที่เป็นคำทั่วไป (`ทองคำ`) และชื่อเล่นที่เป็นคำทั่วไป (ฝน ฟ้า ต้น) ตั้งใจไม่จับ · รายการคำที่ตามหลังชื่อได้ (`ครับ`, `ฝาก`, `เล่น`…) ไม่มีวันครบ
 - ค่าจริงในคำตอบแสดงเฉพาะตอนชี้เมาส์ ในกล่องของ SendSure (closed shadow root) — ไม่เขียนลงหน้าเว็บ แต่ปุ่ม Copy ของเว็บจะได้ข้อความที่มีรหัส ไม่ใช่ค่าจริง
 
 ลิขสิทธิ์และเครดิต: [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)
+
+## Public test server (Cloudflare quick tunnel)
+
+`scripts/public-test.sh` starts a public HTTPS test server from this machine, `scripts/public-test-stop.sh` stops it.
+Needs Docker, `cloudflared` (`~/.local/bin`), the Stripe CLI (logged in, test mode) and a filled `.env`.
+
+- **One port, one origin.** `scripts/public-server.ts` listens on `127.0.0.1:8790` only and serves the production site build, `/api/*`, and a narrow
+  proxy for `/auth/v1/*` and `/rest/v1/*` to local Supabase (the console's browser code talks to Supabase directly). Studio, Postgres, storage,
+  realtime, functions and `/auth/v1/admin` are not reachable. The tunnel points at this one port.
+- **Per-session URL settings.** The script builds the site with `VITE_SUPABASE_URL` = the tunnel URL, sets `SITE_URL` (Stripe success/cancel URLs, email links)
+  and starts Supabase from a throwaway work dir (`.public-test/work`, same `project_id`) with the auth site URL and redirect URLs set to the tunnel.
+  `supabase/config.toml` is never edited; the stop script restarts Supabase on the repo config.
+- **Stripe** stays in test mode (live keys are refused). Webhooks come through `stripe listen` (the script runs it and uses its signing secret).
+- **Sign-in links** are emailed to Mailpit (this machine only) with a `127.0.0.1:54321` host. `scripts/public-test-link.sh [address]` prints the newest one
+  rewritten to the tunnel URL, to open on any device.
+- **Extension:** set `EXTENSION_ORIGINS=chrome-extension://<id>` (in `.env`, then `scripts/public-test.sh restart-server`), and point the managed policy at the tunnel:
+  `{"3rdparty":{"extensions":{"<ID>":{"apiBase":"https://<name>.trycloudflare.com","license":"SS1.…"}}}}`, then `chrome://policy` → Reload policies.
+- **Limits:** the URL changes on every start; the server is down while the computer sleeps; Supabase's ports are bound to 127.0.0.1 only (`scripts/supabase-start.sh`, used by `npm run db:start` and by these scripts), so nothing
+  but the tunnel's one port is reachable from outside this machine.
+
+## Microsoft Edge
+
+Edge ใช้ Chromium เหมือน Chrome และ WXT สร้างแพ็กเกจ Manifest V3 ตัวเดียวกัน (`manifest.json` ของ Edge กับ Chrome **เหมือนกันทุกไบต์**) ส่วนที่ต่างคือการแพ็ก การส่งขึ้นสโตร์ และนโยบายองค์กร
+
+| | |
+|---|---|
+| สร้าง / แพ็ก | `npm run build:edge` → `.output/edge-mv3` · `npm run zip:edge` → `.output/sendsure-<version>-edge.zip` |
+| ลองใน Edge | `edge://extensions` → เปิด Developer mode → Load unpacked → `.output/edge-mv3` |
+| เวอร์ชันขั้นต่ำ | Edge 137 ขึ้นไป (เหมือน Chrome: ตรวจลายเซ็นใบอนุญาตด้วย Ed25519 ของเบราว์เซอร์) |
+| ทดสอบ | `npm run test:e2e:edge` สร้างบิลด์ Edge แล้วรันชุดทดสอบเบราว์เซอร์ทั้งชุดกับมัน **ในเครื่องมือ Chromium ของ Playwright ซึ่งเป็นเอนจินเดียวกับ Edge แต่ไม่ใช่ Microsoft Edge ตัวจริง** ตั้ง `SENDSURE_CHANNEL=msedge` เพื่อรันใน Edge บนเครื่องที่ติดตั้งไว้ (ยังไม่เคยรันแบบนั้น) |
+| ID ของส่วนขยาย | ต่างจากบน Chrome ใส่ทั้งสอง origin ใน `EXTENSION_ORIGINS` คั่นด้วยจุลภาค: `chrome-extension://<chrome id>,chrome-extension://<edge id>` |
+
+**ส่งขึ้น Microsoft Edge Add-ons:** สมัครบัญชีนักพัฒนาที่ Partner Center (ฟรี) อัปโหลดไฟล์ zip จาก `npm run zip:edge` ใช้ข้อความและคำอธิบายสิทธิ์ชุดเดียวกับ `docs/STORE.md` (ดูหัวข้อ Microsoft Edge ที่นั่น)
+
+**นโยบายองค์กรบน Edge** (กฎและใบอนุญาตผ่าน `chrome.storage.managed`): Edge อ่านจากเส้นทางของตัวเอง ไม่ใช่ของ Chrome ตามเอกสารของ Microsoft Windows: `HKLM\SOFTWARE\Policies\Microsoft\Edge\3rdparty\extensions\<id>\policy` · Linux: `/etc/opt/edge/policies/managed/*.json` (คีย์ `3rdparty.extensions.<id>`) · บังคับติดตั้งด้วย `ExtensionInstallForcelist` (`<id>;https://edge.microsoft.com/extensionwebstorebase/v1/crx`) **ยังไม่ได้ตรวจเส้นทางเหล่านี้กับ Edge จริงในเครื่องนี้** ตรวจกับเอกสารปัจจุบันของ Microsoft ก่อนแจก
+
+**ยังไม่ได้ตรวจ:** เส้นทาง WebGPU ของโมเดล AI บน Edge, โหมด Enhanced Security ของ Edge (อาจจำกัด WebAssembly บางเว็บ ซึ่งโมเดล AI และ OCR ต้องใช้), การติดตั้งผ่านสโตร์จริง
+
+## เวอร์ชัน 0.2.0: สิ่งที่เพิ่มและวิธีลอง
+
+| อะไร | อยู่ที่ไหน / ลองอย่างไร |
+|---|---|
+| แก้ “AI ตรวจไม่ทัน” (หลายเธรด ตรวจล่วงหน้า ยกเลิกงานค้าง) | `docs/perf/README.md` มีตัวเลขก่อน/หลัง · `node scripts/perf-ml.mjs <ชื่อ>` วัดเอง (ต้อง `npm run eval:ml` ก่อน) · ตั้ง `chrome.storage.local.perfDebug = true` เพื่อดูเวลา (ตัวเลขล้วน ไม่มีเนื้อหา) |
+| โมเดล AI ปิดอยู่สำหรับผู้ติดตั้งใหม่ | `src/storage/settings.ts` (`useMl`, `migrateOnUpdate`) · popup แสดงการ์ดเสนอครั้งเดียว |
+| หน้าต้อนรับ + สนามทดลอง | `entrypoints/welcome/` เปิดอัตโนมัติตอนติดตั้งครั้งแรก เปิดซ้ำได้จากปุ่ม “สนามทดลอง” ใน popup |
+| ค่าปลอมที่ดูสมจริง (ตัวเลือก) | `src/pipeline/fake.ts` · popup > รูปแบบการแทนที่ |
+| หยุดชั่วคราว / ปิดรายเว็บ / ปุ่มลัด | `src/storage/pause.ts` · Alt+Shift+S (เปลี่ยนที่ `chrome://extensions/shortcuts`) |
+| คลิกขวา “ตรวจข้อความที่เลือก” | `entrypoints/check/` · สิทธิ์ใหม่ `contextMenus` |
+| เว็บ AI เพิ่ม (Copilot, Perplexity, DeepSeek) | `src/sites/sites.ts` · ทดสอบบนหน้าจำลองเท่านั้น (`site/supported-sites.json`) |
+| Word (.docx) และ Excel (.xlsx) | `src/files/office.ts` · แสดงตัวอย่างข้อความพร้อมกรอบ และแนบไฟล์ชนิดเดิมที่ปิดข้อมูลแล้ว |
+| OCR ไทย+อังกฤษ (รูปภาพ, PDF สแกน) | `docs/OCR.md` · ปิดอยู่ตอนติดตั้ง · `scripts/copy-ocr.mjs` คัดลอกข้อมูล ~8 MB ตอน `npm install` |
+| ภาษาอังกฤษ | `src/i18n.ts` (`tr('ไทย', 'English')`) · popup > ภาษา |
+| สรุปสัปดาห์นี้ | `src/storage/summary.ts` · ตัวนับล้วน จากสถิติในเครื่อง |
+| Microsoft Edge | หัวข้อ “Microsoft Edge” ด้านบน |
+| รูปสโตร์ | `docs/STORE.md` · `node scripts/store-screenshots.mjs` |

@@ -1,0 +1,30 @@
+{
+  "label": "probe",
+  "device": "wasm-cpu",
+  "modelLoadSeconds": 19.278,
+  "cores": 8,
+  "scenarios": {
+    "dense 10000c (~400 findings)": {
+      "wallMs": 994,
+      "tooLate": false,
+      "failed": false,
+      "mlRoundTrip": []
+    },
+    "dense 20000c (~880 findings)": {
+      "wallMs": 2693,
+      "tooLate": false,
+      "failed": false,
+      "mlRoundTrip": []
+    },
+    "PDF attach while a 6000c scan runs": {
+      "wallMs": 849
+    },
+    "PDF attach (patient-th.pdf)": {
+      "wallMs": 282,
+      "perf": [
+        "files.read 152ms {\"bytes\":37820,\"chars\":185,\"pdf\":1}"
+      ]
+    }
+  },
+  "offscreen": []
+}

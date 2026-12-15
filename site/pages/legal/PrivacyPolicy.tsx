@@ -95,7 +95,7 @@ export default function PrivacyPolicy() {
               <td>{t('หน่วยความจำของเบราว์เซอร์ (chrome.storage.session) หายเมื่อปิดเบราว์เซอร์', 'Browser memory (chrome.storage.session), cleared when the browser closes')}</td>
             </tr>
             <tr>
-              <td>{t('การตั้งค่า และกฎขององค์กรที่คุณหรือผู้ดูแลกำหนด', 'Settings, and organisation rules set by you or your admin')}</td>
+              <td>{t('การตั้งค่า (รวมถึงการหยุดชั่วคราวและการปิดรายเว็บ) และกฎขององค์กรที่คุณหรือผู้ดูแลกำหนด', 'Settings (including pauses and per-site switches), and organisation rules set by you or your admin')}</td>
               <td>{t('chrome.storage.local จนกว่าคุณจะลบหรือถอนการติดตั้ง', 'chrome.storage.local, until you delete them or uninstall')}</td>
             </tr>
             <tr>
@@ -110,6 +110,28 @@ export default function PrivacyPolicy() {
           </tbody>
         </table>
         <p>{t('ข้อมูลเหล่านี้ไม่ถูกส่งมาที่เรา', 'None of this is sent to us.')}</p>
+        <h3>{t('สิ่งอื่นที่ส่วนขยายทำในเครื่องของคุณ', 'Other things the extension does on your device')}</h3>
+        <ul>
+          <li>
+            {t(
+              'ไฟล์ Word, Excel, PDF และรูปภาพที่คุณแนบ (รวมถึงข้อความในรูปที่อ่านด้วย OCR ถ้าคุณเปิดไว้) ถูกอ่านและตรวจในเบราว์เซอร์ OCR และโมเดลภาษาของมัน (ประมาณ 8 MB) มากับส่วนขยาย ไม่มีการดาวน์โหลดและไม่ส่งรูปไปที่ใด',
+              'Word, Excel, PDF and picture files you attach (and the text in pictures read by OCR, if you turned it on) are read and checked in the browser. The OCR engine and its language data (about 8 MB) ship inside the extension: nothing is downloaded and no picture is sent anywhere.',
+            )}
+          </li>
+          <li>
+            {t(
+              'เมนูคลิกขวา “ตรวจข้อความที่เลือก” ส่งข้อความที่คุณเลือกไปยังหน้าต่างของ SendSure ผ่านหน่วยความจำของเบราว์เซอร์ (chrome.storage.session) ใช้ครั้งเดียวแล้วลบ ไม่ผ่าน URL และไม่ออกจากเครื่อง',
+              'The right-click “Check selected text” item hands the text you selected to a SendSure window through browser memory (chrome.storage.session), read once and removed. It is not put in a web address and it does not leave your device.',
+            )}
+          </li>
+          <li>
+            {t(
+              'โมเดล AI ปิดอยู่หลังติดตั้ง ป๊อปอัปเสนอให้เปิดครั้งเดียว และจะดาวน์โหลดไฟล์โมเดลก็ต่อเมื่อคุณเปิดเท่านั้น',
+              'The AI model is off after install. The popup offers it once, and the model files are downloaded only if you turn it on.',
+            )}
+          </li>
+          <li>{t('หน้าต้อนรับและ “สรุปสัปดาห์นี้” อยู่ในเครื่องทั้งหมด สรุปคำนวณจากสถิติที่เป็นตัวนับในเครื่อง', 'The welcome page and the “this week” summary are fully local; the summary is worked out from the local counters.')}</li>
+        </ul>
         <h3>{t('การเชื่อมต่อเครือข่าย', 'Network connections')}</h3>
         <p>
           {t(
@@ -207,8 +229,8 @@ export default function PrivacyPolicy() {
         <h3 id="extension-team">{t('ส่วนขยายในแผน Team', 'The extension on a Team plan')}</h3>
         <p>
           {t(
-            'เมื่อใส่คีย์ใบอนุญาตของแผน Team ส่วนขยายจะติดต่อ SendSure เพื่อรับกฎขององค์กร โดยส่งคีย์ใบอนุญาตเท่านั้น ถ้าผู้ดูแลขององค์กรเปิดสถิติ ส่วนขยายจะส่งเพิ่มเฉพาะ วันที่ ประเภทข้อมูล (เช่น “เบอร์โทร”) และจำนวนครั้งที่ปิดข้อมูลก่อนส่ง เช่น “14 ธ.ค. · เบอร์โทร · 3” โดยนับเฉพาะตั้งแต่วันที่เปิด',
-            'With a Team licence key, the extension contacts SendSure to fetch the organisation’s rules, sending only the licence key. If the organisation’s admins turn stats on, it also sends a date, a data type (e.g. “phone number”) and how many times that type was hidden before sending, e.g. “14 Dec · phone numbers · 3”, counting only from the day stats were turned on.',
+            'เมื่อถอนการติดตั้ง Chrome จะเปิดหน้า “เสียดายที่คุณไป” บนเว็บไซต์ของเรา (ส่วนขยายไม่ได้ส่งอะไรไปเอง ที่อยู่หน้านั้นไม่มีรหัสใดๆ) ถ้าคุณเลือกส่งความคิดเห็น เราเก็บเหตุผลและข้อความสั้นๆ โดยไม่ระบุตัวตน เมื่อใส่คีย์ใบอนุญาตของแผน Team ส่วนขยายจะติดต่อ SendSure เพื่อรับกฎขององค์กร โดยส่งคีย์ใบอนุญาตกับรหัสสุ่มของการติดตั้ง (ใช้นับจำนวนเครื่อง) เท่านั้น ถ้าผู้ดูแลขององค์กรเปิดสถิติ ส่วนขยายจะส่งเพิ่มเฉพาะ วันที่ ประเภทข้อมูล (เช่น “เบอร์โทร”) และจำนวนครั้งที่ปิดข้อมูลก่อนส่ง เช่น “14 ธ.ค. · เบอร์โทร · 3” โดยนับเฉพาะตั้งแต่วันที่เปิด',
+            'When you uninstall, Chrome opens a “Sorry to see you go” page on our site (the extension sends nothing itself, and that address carries no identifier). If you choose to send feedback we keep the reason and a short comment, anonymously. With a Team licence key, the extension contacts SendSure to fetch the organisation’s rules, sending only the licence key and a random install id (used to count devices in the console). If the organisation’s admins turn stats on, it also sends a date, a data type (e.g. “phone number”) and how many times that type was hidden before sending, e.g. “14 Dec · phone numbers · 3”, counting only from the day stats were turned on.',
           )}
         </p>
         <p>
@@ -264,12 +286,23 @@ export default function PrivacyPolicy() {
           <li>{t('บัญชีและกฎขององค์กร: ตลอดการใช้บริการ และลบภายใน 90 วันหลังยกเลิก', 'Accounts and organisation rules: while you use the service, deleted within 90 days of cancelling')}</li>
           <li>{t('เอกสารการชำระเงินและภาษี: ตามที่กฎหมายภาษีและการบัญชีกำหนด (โดยทั่วไป 5 ปี)', 'Billing and tax records: as tax and accounting law requires (usually 5 years)')}</li>
           <li>{t('สถิติขององค์กร: 13 เดือน', 'Organisation stats: 13 months')}</li>
+          <li>
+            {t(
+              'ประวัติการใช้งานของผู้ดูแล (ใครเปลี่ยนกฎ คีย์ แผน สมาชิก เมื่อไร มีอีเมลของผู้ทำรายการ ไม่มีเนื้อหาที่ผู้ใช้พิมพ์): 24 เดือน',
+              'Admin activity log (who changed rules, keys, plan or members, and when, with the actor’s email, never anything users typed): 24 months',
+            )}
+          </li>
+          <li>{t('รหัสสุ่มของการติดตั้งส่วนขยายที่ใช้แผน Team (เก็บเป็นแฮชเฉพาะองค์กร ใช้นับจำนวนเครื่องในคอนโซล ไม่ระบุตัวบุคคล): ลบเมื่อไม่ซิงก์ 90 วัน', 'Random install ids of extensions using the Team plan (kept only as an organisation-specific hash, to count devices in the console; identifies no person): deleted after 90 days without a sync')}</li>
+          <li>{t('ความคิดเห็นตอนถอนการติดตั้ง (ไม่บังคับ ไม่ระบุตัวตน: เหตุผลที่เลือกและข้อความสั้นๆ ไม่มี IP หรือรหัสใดๆ): ไม่เกิน 12 เดือน', 'Uninstall feedback (optional and anonymous: the reason chosen and a short comment, no IP address or identifier): up to 12 months')}</li>
+          <li>{t('ตัวนับจำกัดอัตราการเรียก (ผูกกับรหัสผู้ใช้หรือใบอนุญาต ไม่ใช่ IP): 2 วัน', 'Rate-limit counters (tied to a user or licence ID, never an IP address): 2 days')}</li>
+          <li>{t('เมื่อลบองค์กร: สมาชิก กฎ ใบอนุญาต และสถิติถูกลบทันที ใบเสร็จและใบกำกับภาษีที่ออกแล้วเก็บไว้ตามกฎหมาย', 'When an organisation is deleted: members, rules, licences and stats are deleted at once; receipts and tax invoices already issued are kept as the law requires')}</li>
         </ul>
 
         <h2 id="security">{t('การรักษาความปลอดภัย', 'Security')}</h2>
         <p>
           {t('เราใช้มาตรการทางเทคนิคและการจัดการที่เหมาะสม รายละเอียดของส่วนขยายอยู่ที่หน้า', 'We use appropriate technical and organisational measures. Details for the extension are on the')}{' '}
           <A href="/security/">{t('ความปลอดภัย', 'Security page')}</A>
+          {t(' เจ้าของและผู้ดูแลองค์กรต้องยืนยันตัวตนสองชั้น (แอป Authenticator) ก่อนเข้าถึงคีย์ กฎ และการชำระเงิน ', ' Owners and admins must use two-step sign-in (an authenticator app) before they can reach keys, rules and billing. ')}
           {t(' หากเกิดการละเมิดข้อมูลส่วนบุคคล เราจะแจ้งสำนักงานคณะกรรมการคุ้มครองข้อมูลส่วนบุคคลภายใน 72 ชั่วโมงตามที่กฎหมายกำหนด', '. If a personal data breach occurs, we will notify the PDPC Office within 72 hours as the law requires.')}
         </p>
 

@@ -9,7 +9,8 @@ import { join, resolve } from 'node:path';
  * offscreen document. Model files come from eval/.cache through scripts/serve-model.mjs (the "model mirror"
  * setting); Hugging Face is resolved to nowhere, so nothing is downloaded from the internet.
  */
-const EXT = resolve('.output/chrome-mv3-e2e');
+// SENDSURE_EXT points the suite at another build (npm run test:e2e:edge uses the Edge one).
+const EXT = resolve(process.env.SENDSURE_EXT ?? '.output/chrome-mv3-e2e');
 const MOCK = readFileSync(resolve('tests/e2e/mock-chatgpt.html'), 'utf8');
 const PORT = 8799;
 
@@ -25,7 +26,7 @@ test('ML layer catches an English name the rules cannot', async () => {
   await new Promise((r) => setTimeout(r, 500));
 
   const context = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'tg-ml-')), {
-    channel: 'chromium',
+    channel: (process.env.SENDSURE_CHANNEL ?? 'chromium') as 'chromium',
     headless: true,
     args: [
       `--disable-extensions-except=${EXT}`,
@@ -43,7 +44,7 @@ test('ML layer catches an English name the rules cannot', async () => {
     await popup.goto(`chrome-extension://${extId}/popup.html`);
     await popup.evaluate(async (host) => {
       const got = await chrome.storage.local.get('settings');
-      await chrome.storage.local.set({ settings: { ...(got.settings ?? {}), modelHost: host } });
+      await chrome.storage.local.set({ settings: { ...(got.settings ?? {}), useMl: true, aiOfferSeen: true, modelHost: host } });
     }, `http://127.0.0.1:${PORT}/`);
     await popup.reload();
 

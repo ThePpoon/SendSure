@@ -8,6 +8,8 @@ export interface ReviewRequest {
   spans: Span[];
   /** Placeholder each span would get (same order as spans). */
   aliases: string[];
+  /** AI mode: what each replacement looks like in the prompt, a [TAG] or a realistic made-up value (same order). */
+  shown?: string[];
   mlNote?: string;
   trigger: 'send' | 'paste';
   /** ai: placeholders for an AI · social: partial masks for people (aliases then hold the masked text). */
@@ -27,7 +29,7 @@ export type ReviewDecision =
  */
 export interface FileFinding {
   name: string;
-  kind: 'text' | 'pdf' | 'unread';
+  kind: 'text' | 'pdf' | 'office' | 'image' | 'unread';
   pages?: number;
   /** Offset where each PDF page starts in `text`. */
   pageStarts?: number[];
@@ -38,6 +40,10 @@ export interface FileFinding {
   aliases: string[];
   /** Why it could not be read (kind 'unread'). */
   note?: string;
+  /** Word / Excel: where each finding is ("Sheet1!B3", "paragraph 4", same order as spans), and what could not be checked. */
+  office?: { format: 'docx' | 'xlsx'; places: string[]; warnings: Array<'images' | 'charts' | 'embedded' | 'macros' | 'links' | 'comments'> };
+  /** Pictures read by OCR: the boxes over each finding (0..1 of the picture, one list per span), and the picture itself. */
+  ocr?: { boxes: Array<Array<{ x: number; y: number; w: number; h: number }>>; page: number[]; size: Array<[number, number]>; bitmap(page: number): Promise<ImageBitmap | null> };
   /** PDF page previews: the document open in the offscreen page, page sizes and text layout. */
   pdf?: { docId: string; sizes: Array<[number, number]>; items: PdfItem[] };
 }
@@ -81,9 +87,11 @@ export interface UiState {
   peek: { alias: string; value: string; x: number; y: number } | null;
   /** The pointer is over the tooltip itself: keep it open. */
   peekHold: boolean;
+  /** Protection is off on this page: shown all the time, so nobody believes they are protected when they are not. */
+  paused: { why: 'off' | 'timed' | 'site'; site: string; until?: number } | null;
 }
 
-let state: UiState = { review: null, fileReview: null, toasts: [], pending: 0, scanning: false, modelLabel: '', peek: null, peekHold: false };
+let state: UiState = { review: null, fileReview: null, toasts: [], pending: 0, scanning: false, modelLabel: '', peek: null, peekHold: false, paused: null };
 const listeners = new Set<() => void>();
 let toastId = 0;
 

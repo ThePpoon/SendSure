@@ -83,3 +83,24 @@ describe('organisation stats from the local audit log', () => {
     expect(aggregateStats([e(t0, { PHONE: 1 })], t0)).toEqual({ days: [], until: t0 });
   });
 });
+
+describe('which public keys a build trusts', () => {
+  it('store (production) builds never trust the development key; dev, test and e2e builds do', async () => {
+    const { licencePublicKeys, DEVELOPMENT_KEYS, PRODUCTION_KEYS } = await import('../../src/license/key');
+    expect(Object.keys(licencePublicKeys('production'))).not.toContain('dev1');
+    expect(Object.keys(licencePublicKeys(undefined))).not.toContain('dev1'); // the server bundle has no mode
+    for (const mode of ['development', 'test', 'e2e']) expect(Object.keys(licencePublicKeys(mode))).toContain('dev1');
+    expect(Object.keys(PRODUCTION_KEYS).filter((k) => k in DEVELOPMENT_KEYS)).toEqual([]);
+  });
+
+  it('several keys are trusted at once, by key id', async () => {
+    const a = await keys();
+    const b = await keys();
+    const both = { t1: a.pub.t1, t2: b.pub.t1 };
+    const la = await signLicense(payload({ kid: 't1' }), a.priv);
+    const lb = await signLicense(payload({ kid: 't2' }), b.priv);
+    expect((await verifyLicense(la, both)).ok).toBe(true);
+    expect((await verifyLicense(lb, both)).ok).toBe(true);
+    expect(await verifyLicense(lb, a.pub)).toEqual({ ok: false, reason: 'unknown_key' }); // a key not shipped yet
+  });
+});

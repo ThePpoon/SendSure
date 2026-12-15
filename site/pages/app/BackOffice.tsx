@@ -204,7 +204,7 @@ export function BackOffice({ session }: { session: Session }) {
                   <th>{t('โค้ด', 'Code')}</th>
                   <th>{t('ส่วนลด', 'Discount')}</th>
                   <th className="num">{t('ใช้ไป', 'Used')}</th>
-                  <th aria-label={t('จัดการ', 'Actions')} />
+                  <th scope="col"><span className="sr-only">{t('จัดการ', 'Actions')}</span></th>
                 </tr>
               </thead>
               <tbody>

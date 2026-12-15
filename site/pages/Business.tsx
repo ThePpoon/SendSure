@@ -86,7 +86,7 @@ export default function Business() {
         'SendSure checks on each employee’s device, before personal data leaves the browser for ChatGPT, Claude or Gemini. No proxy to install, and nothing passes through anyone’s server.',
       )}
     >
-      <div className="wrap cta-row" style={{ marginTop: 0, marginBottom: 'clamp(40px, 6vw, 72px)' }}>
+      <div className="wrap cta-row cta-tight">
         <Btn href="/contact/?plan=demo">{t('ขอเดโม', 'Request a demo')}</Btn>
         <Btn kind="ghost" href="/pricing/">
           {t('ดูราคา', 'See pricing')}
@@ -184,7 +184,7 @@ export default function Business() {
                   <tr key={d}>
                     <td>{d}</td>
                     <td>
-                      <span className={y ? 'yes' : 'no'} aria-label={y ? t('เห็น', 'Yes') : t('ไม่เห็น', 'No')} />
+                      <span className={y ? 'yes' : 'no'} role="img" aria-label={y ? t('เห็น', 'Yes') : t('ไม่เห็น', 'No')} />
                     </td>
                   </tr>
                 ))}
@@ -193,8 +193,8 @@ export default function Business() {
           </div>
           <p className="note">
             {t(
-              'ข้อจำกัดที่ควรรู้: ใช้ได้บน Google Chrome บนคอมพิวเตอร์ ยังไม่รองรับแอปบนมือถือ ข้อความในรูปภาพและ PDF สแกน และไฟล์ Word/Excel SendSure ช่วยลดความเสี่ยง แต่ไม่ได้แทนนโยบายและการอบรมขององค์กร',
-              'Good to know: SendSure works in Google Chrome on desktop. It doesn’t cover mobile apps, text in images or scanned PDFs, or Word/Excel files yet. It reduces risk; it doesn’t replace your policies and training.',
+              'ข้อจำกัดที่ควรรู้: ใช้ได้บน Google Chrome และ Microsoft Edge บนคอมพิวเตอร์ ยังไม่รองรับแอปบนมือถือ OCR (ปิดอยู่ตอนติดตั้ง) อ่านลายมือไม่ได้ และรูปภาพที่ฝังอยู่ในไฟล์ Word/Excel ยังไม่ถูกตรวจ SendSure ช่วยลดความเสี่ยง แต่ไม่ได้แทนนโยบายและการอบรมขององค์กร',
+              'Good to know: SendSure works in Google Chrome and Microsoft Edge on desktop. It doesn’t cover mobile apps; OCR (off after install) can’t read handwriting; and pictures embedded in Word/Excel files are not checked. It reduces risk; it doesn’t replace your policies and training.',
             )}
           </p>
         </div>

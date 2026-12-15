@@ -1,30 +1,36 @@
 import { digitsOnly } from '../core/normalize';
 import { familyOf, isLocked, labelOf, type EntityType, type Span } from '../core/types';
-import { readFileText, isReadable, UNREAD_REASON_TH, type FileText } from '../files/read';
-import { applyChosen, planRedaction, propagate, type ManualBox } from '../files/redactPlan';
+import { readFileText, isImage, isReadable, MAX_IMAGE_SIZE, unreadReason, type FileText } from '../files/read';
+import { boxesFor, locate } from '../ocr/layout';
+import { burnBoxes } from '../ocr/burn';
+import { setLang, tr } from '../i18n';
+import { isProtecting, pauseState } from '../storage/pause';
+import { applyChosen, leftovers, planRedaction, propagate, type ManualBox } from '../files/redactPlan';
+import { OFFICE_MIME, readOffice, redactOffice } from '../files/office';
 import { maskText, maskValue, SOCIAL_TYPES } from '../pipeline/mask';
 import { canvasMeasure, fromBase64 } from '../files/pdf';
-import { aliasFor, aliasKey, findAliases, type AliasMap } from '../pipeline/alias';
+import { aliasFor, aliasKey, findAliases, placeholder, type AliasMap } from '../pipeline/alias';
 import { combine, detectLocal, filterEnabled } from '../pipeline/detect';
 import { redact, type Replacement } from '../pipeline/redact';
-import { requestPdfRedact, sendToBackground, type MlScanResponse, type ModelStatus } from '../messaging/protocol';
-import { editableFrom, findComposer, findMainComposer, findSendButton, getComposerText, type SiteAdapter } from '../sites/adapter';
+import { requestOcrPdfRedact, requestPdfRedact, requestPdfRender, sendToBackground, type MlScanResponse, type ModelStatus, type OcrBoxes } from '../messaging/protocol';
+import { editableFrom, findComposer, findMainComposer, getComposerText, type SiteAdapter } from '../sites/adapter';
+import { findSendButtonNear, isNear, isSendButton, isSubmitLike, pressButton } from '../sites/send';
 import { isSyntheticPaste, writeComposer } from '../sites/editor';
 import { loadAliasMap, loadKept, saveAliasMap, saveKept } from '../storage/aliasStore';
 import { appendAudit } from '../storage/audit';
 import { loadSettings, onSettingsChanged, type Settings } from '../storage/settings';
 import { compileOrg, type CompiledOrg } from '../org/rules';
 import { loadOrg, onOrgChanged } from '../org/store';
+import { initPerfDebug, perf } from '../perf';
+import { MlClient } from './mlClient';
 import { ensureHighlightStyle, highlightStrings, markAt, markPlaceholders, type PlaceholderMark } from '../ui/highlight';
 import { ui, type ReviewDecision } from '../ui/store';
 import { runSelfTest, type SelfTestResult } from './selftest';
 
 // Short on purpose: the user is waiting on Enter. Slower answers are treated as "AI could not check" (asked).
-const ML_TIMEOUT_MS = 3000;
 /** How long to watch for the sent message to appear in the thread, to verify what the site received. */
 const VERIFY_MS = 10_000;
 /** Words on a button that submits what was typed next to it ("Send" / "Save" under an edited message). */
-const SUBMIT_WORDS = /send|submit|save|update|post|share|comment|reply|publish|ส่ง|บันทึก|ตกลง|อัปเดต|โพสต์|แชร์|แสดงความคิดเห็น|ตอบกลับ|เผยแพร่/i;
 
 const fromOurUi = (e: Event) => e.composedPath().some((n) => (n as Element).tagName === 'THAIGUARD-UI');
 
@@ -70,16 +76,30 @@ export class Controller {
   /** While the self-test runs: no real send, no audit entries, and its synthetic events are accepted. */
   selfTestActive = false;
 
+  /** The AI scan: pre-scans while typing, estimates the wait from the text length, cancels abandoned scans. */
+  private ml = new MlClient({
+    send: (m) => sendToBackground<MlScanResponse>(m),
+    cancel: (scanId) => void sendToBackground({ type: 'ML_CANCEL', scanId }).catch(() => {}),
+    setTimer: (fn, ms) => window.setTimeout(fn, ms),
+    clearTimer: (t) => clearTimeout(t as number),
+    now: () => performance.now(),
+  });
+
   constructor(private site: SiteAdapter) {}
 
   async start() {
+    initPerfDebug();
     // Settings and organisation rules load together: every ms before the listeners exist is a window
     // in which a fast Enter would go out unchecked.
     const [settings, org] = await Promise.all([loadSettings(), loadOrg()]);
     this.settings = settings;
+    setLang(settings.lang);
+    this.refreshPaused();
     this.org = compileOrg(org);
     onSettingsChanged((s) => {
       this.settings = s;
+      setLang(s.lang);
+      this.refreshPaused();
       this.liveText = null; // switched off, or kinds of data changed: recount (or clear) the pill
       this.scheduleLiveCheck();
       this.scheduleReveal();
@@ -97,7 +117,9 @@ export class Controller {
     // Capture phase on window: we run before the site's own handlers.
     window.addEventListener('paste', (e) => this.onPaste(e), true);
     window.addEventListener('keydown', (e) => this.onKeydown(e), true);
-    window.addEventListener('click', (e) => this.onClick(e), true);
+    // The send button is caught at the moment of the press, whichever event the site acts on: pointer, mouse, touch or click.
+    for (const type of PRESS_EVENTS) window.addEventListener(type, (e) => this.onPress(e), true);
+    window.addEventListener('submit', (e) => this.onSubmit(e), true);
     document.addEventListener('input', (e) => this.onInput(e), true);
     document.addEventListener('focusin', (e) => {
       if (!e.isTrusted || fromOurUi(e)) return;
@@ -133,16 +155,40 @@ export class Controller {
     chrome.runtime.onMessage.addListener((msg: { type?: string }, _sender, sendResponse) => {
       if (msg?.type !== 'TG_SELFTEST') return false;
       void runSelfTest(this).then(sendResponse, (e: unknown) =>
-        sendResponse([{ name: 'การทดสอบ', ok: false, detail: String((e as Error)?.message ?? e) }] satisfies SelfTestResult[]),
+        sendResponse([{ name: tr('การทดสอบ', 'Self-test'), ok: false, detail: String((e as Error)?.message ?? e) }] satisfies SelfTestResult[]),
       );
       return true;
     });
+  }
+
+  /** While a press is being handled (and a moment after), the rest of it is swallowed. */
+  private pressUntil = 0;
+  /** Our own re-send (a click on the send button, which may submit a form) is let through until then. */
+  private passUntil = 0;
+  private resumeTimer = 0;
+
+  /** Shows (or clears) the "protection is paused" indicator, and schedules the end of a timed pause. */
+  private refreshPaused() {
+    clearTimeout(this.resumeTimer);
+    const st = pauseState(this.settings, this.site.id, Date.now());
+    ui.set({ paused: st.on ? null : { why: st.why, site: this.site.id, until: st.why === 'timed' ? st.until : undefined } });
+    if (!st.on && st.why === 'timed' && st.until) {
+      // When the pause ends, look again: the indicator goes away and the live count comes back.
+      this.resumeTimer = window.setTimeout(() => {
+        this.refreshPaused();
+        this.liveText = null;
+        this.scheduleLiveCheck();
+        ui.toast({ tone: 'info', message: tr('SendSure กลับมาปกป้องแล้ว', 'SendSure is protecting again') }, 4000);
+      }, Math.max(0, st.until - Date.now()) + 50);
+    }
   }
 
   // ---------------------------------------------------------------- hooks for the self-test
 
   get siteAdapter() { return this.site; }
   get currentSettings() { return this.settings; }
+  /** Protection is on for this page right now (master switch, timed pause and per-site switch all considered). */
+  get on() { return isProtecting(this.settings, this.site.id, Date.now()); }
   get modelStatus() { return this.model; }
   get isGating() { return this.gating; }
   snapshotMap(): AliasMap { return structuredClone(this.map); }
@@ -223,14 +269,20 @@ export class Controller {
 
   private async scanMl(text: string): Promise<{ spans: Span[]; note?: string; incomplete?: boolean }> {
     if (!this.settings.useMl) return { spans: [] };
-    if (this.model.state !== 'ready') return { spans: [], note: `โมเดล AI ยังไม่พร้อม (${modelLabel(this.model)}) — ใช้กฎภาษาไทยอย่างเดียว` };
-    const res = await Promise.race([
-      sendToBackground<MlScanResponse>({ type: 'ML_SCAN', text, threshold: this.settings.mlThreshold }),
-      new Promise<MlScanResponse>((r) => setTimeout(() => r({ ok: false, error: 'timeout' }), ML_TIMEOUT_MS)),
-    ]).catch((e: unknown) => ({ ok: false as const, error: String(e) }));
+    if (this.model.state !== 'ready') return { spans: [], note: tr(`โมเดล AI ยังไม่พร้อม (${modelLabel(this.model)}) — ใช้กฎภาษาไทยอย่างเดียว`, `The AI model is not ready (${modelLabel(this.model)}). Using the rules only`) };
+    // A long text takes a while on-device: say so (the "checking…" pill) instead of looking frozen.
+    const slow = this.ml.isSlow(text.length);
+    if (slow) ui.set({ scanning: true });
+    let res: MlScanResponse;
+    try {
+      res = await this.ml.scan(text, this.settings.mlThreshold);
+    } finally {
+      if (slow) ui.set({ scanning: false });
+    }
     if (!res.ok) {
-      const why = res.error === 'timeout' ? 'ตรวจไม่ทันใน 3 วินาที' : 'ตรวจไม่สำเร็จ';
-      return { spans: [], note: `โมเดล AI ${why} — ผลด้านล่างมาจากกฎภาษาไทยอย่างเดียว`, incomplete: true };
+      const secs = Math.round(this.ml.timeoutMs(text.length) / 1000);
+      const why = res.error === 'timeout' ? tr(`ตรวจไม่ทันใน ${secs} วินาที`, `did not finish in ${secs} seconds`) : tr('ตรวจไม่สำเร็จ', 'failed');
+      return { spans: [], note: tr(`โมเดล AI ${why} — ผลด้านล่างมาจากกฎภาษาไทยอย่างเดียว`, `The AI model ${why}. The results below come from the rules only`), incomplete: true };
     }
     return { spans: res.spans };
   }
@@ -252,7 +304,7 @@ export class Controller {
 
   /** Placeholders (AI sites) or partial masks (social sites) for the chosen spans. */
   private replace(text: string, chosen: Span[]) {
-    return this.social ? maskText(text, chosen) : redact(text, chosen, this.map);
+    return this.social ? maskText(text, chosen) : redact(text, chosen, this.map, undefined, this.settings.replaceStyle);
   }
 
   /** Rules only, merged: instant, for decisions that must be made inside an event handler. */
@@ -263,7 +315,9 @@ export class Controller {
   /** All layers (the AI model only on AI sites: on social sites the rules decide, instantly). */
   private async detectAll(text: string, withMlIn: boolean) {
     const withMl = withMlIn && !this.social;
+    const tl = performance.now();
     const local = detectLocal(text, { enabled: this.settings.enabled, org: this.org });
+    perf('content.rules', performance.now() - tl, { chars: text.length, spans: local.length });
     const ml = withMl ? await this.scanMl(text) : { spans: [] as Span[] };
     const spans = this.notAsked(this.scope(filterEnabled(combine(local, ml.spans, text, { org: this.org }), this.settings.enabled)), text);
     return { spans, note: ml.note, usedMl: ml.spans.length > 0 || (withMl && !ml.note), mlIncomplete: !!ml.incomplete };
@@ -274,14 +328,15 @@ export class Controller {
     const preview: AliasMap = structuredClone(this.map);
     const aliases = this.social
       ? spans.map((s) => maskValue(s.type, text.slice(s.start, s.end)))
-      : spans.map((s) => aliasFor(preview, s.type, text.slice(s.start, s.end), s.tag));
-    return ui.review({ text, spans, aliases, mlNote: note, trigger, mlIncomplete, mode: this.site.kind });
+      : spans.map((s) => aliasFor(preview, s.type, text.slice(s.start, s.end), s.tag, this.settings.replaceStyle));
+    const shown = this.social ? undefined : aliases.map((a) => placeholder(a, preview));
+    return ui.review({ text, spans, aliases, shown, mlNote: note, trigger, mlIncomplete, mode: this.site.kind });
   }
 
   // ---------------------------------------------------------------- paste: ask before it enters the page
 
   private onPaste(e: ClipboardEvent) {
-    if (this.resumingFiles || !this.settings.active || isSyntheticPaste() || fromOurUi(e)) return;
+    if (this.resumingFiles || !this.on || isSyntheticPaste() || fromOurUi(e)) return;
     const pasted = [...(e.clipboardData?.files ?? [])];
     if (pasted.length && this.shouldHold(pasted)) {
       e.preventDefault();
@@ -340,7 +395,7 @@ export class Controller {
       insert(r.text);
     } catch (err) {
       console.warn('[SendSure] paste check failed:', (err as Error)?.message ?? err); // no content
-      ui.toast({ tone: 'warn', message: 'SendSure ตรวจข้อความที่วางไม่สำเร็จ ยังไม่ได้วาง ลองวางอีกครั้ง' }, 6000);
+      ui.toast({ tone: 'warn', message: tr('SendSure ตรวจข้อความที่วางไม่สำเร็จ ยังไม่ได้วาง ลองวางอีกครั้ง', 'SendSure could not check the pasted text. Nothing was pasted. Try pasting again') }, 6000);
     } finally {
       this.gating = false;
     }
@@ -353,7 +408,7 @@ export class Controller {
     await writeComposer(editor, r.text, 'insert');
     await this.persistMap();
     void this.audit({ ts: Date.now(), site: this.site.id, trigger: 'paste', action: 'redacted', counts: countTypes(spans), usedMl });
-    ui.toast({ tone: 'success', message: `แทนที่ข้อมูลส่วนตัว ${r.replacements.length} รายการก่อนวาง`, detail: r.replacements.map((x) => x.alias).join(' · ') });
+    ui.toast({ tone: 'success', message: tr(`แทนที่ข้อมูลส่วนตัว ${r.replacements.length} รายการก่อนวาง`, `Replaced ${r.replacements.length} item${r.replacements.length === 1 ? '' : 's'} of personal data before pasting`), detail: r.replacements.map((x) => x.alias).join(' · ') });
   }
 
   // ---------------------------------------------------------------- attachments: hold, read, ask, release
@@ -363,11 +418,16 @@ export class Controller {
   /** Files the user already decided about: a page re-dispatching its own events is not asked again. */
   private decidedFiles = new WeakSet<File>();
 
+  /** Worth holding back: a file we can read. Pictures only if the user turned OCR on (and not on social sites, where photos are what the site is for). */
+  private holdable(f: File): boolean {
+    return isReadable(f) || (this.settings.useOcr && !this.social && isImage(f) && f.size <= MAX_IMAGE_SIZE);
+  }
+
   private shouldHold(files: File[]): boolean {
     if (files.every((f) => this.decidedFiles.has(f))) return false;
-    if (files.some(isReadable)) return true;
+    if (files.some((f) => this.holdable(f))) return true;
     // Photos and videos are what social sites are for: no "not checked" notice on every upload there.
-    if (!this.social) this.noteUnread(files.map((f) => ({ name: f.name, kind: 'unread', reason: 'type' })));
+    if (!this.social) this.noteUnread(files.map((f) => ({ name: f.name, kind: 'unread', reason: isImage(f) ? 'ocr_off' : 'type' })));
     files.forEach((f) => this.decidedFiles.add(f));
     return false;
   }
@@ -380,10 +440,10 @@ export class Controller {
   private onFileInput(e: Event) {
     const input = e.target;
     if (!(input instanceof HTMLInputElement) || input.type !== 'file' || !input.files?.length) return;
-    if (this.resumingFiles || !this.settings.active) return;
+    if (this.resumingFiles || !this.on) return;
     const files = [...input.files];
     if (e.type === 'input') {
-      if (files.some(isReadable) && !files.every((f) => this.decidedFiles.has(f))) e.stopImmediatePropagation();
+      if (files.some((f) => this.holdable(f)) && !files.every((f) => this.decidedFiles.has(f))) e.stopImmediatePropagation();
       return;
     }
     if (!this.shouldHold(files)) return;
@@ -392,7 +452,7 @@ export class Controller {
   }
 
   private onDrop(e: DragEvent) {
-    if (this.resumingFiles || !this.settings.active || fromOurUi(e)) return;
+    if (this.resumingFiles || !this.on || fromOurUi(e)) return;
     const files = [...(e.dataTransfer?.files ?? [])];
     if (!files.length || !this.shouldHold(files)) return;
     e.preventDefault();
@@ -406,7 +466,9 @@ export class Controller {
     try {
       checked = await Promise.all(
         files.map(async (file) => {
-          const read = await readFileText(file);
+          const tf = performance.now();
+          const read = await readFileText(file, { ocr: this.settings.useOcr });
+          perf('files.read', performance.now() - tf, { bytes: file.size, chars: read.kind === 'unread' ? 0 : read.text.length, pdf: read.kind === 'pdf' ? 1 : 0 });
           return { file, read, spans: read.kind === 'unread' ? [] : this.localSpans(read.text) };
         }),
       );
@@ -416,13 +478,17 @@ export class Controller {
     files.forEach((f) => this.decidedFiles.add(f));
     // PDFs stay open in the offscreen page for the previews; close them once the user has decided.
     const closePdfs = () => {
-      for (const c of checked) if (c.read.kind === 'pdf') void sendToBackground({ type: 'PDF_CLOSE', docId: c.read.docId }).catch(() => {});
+      for (const c of checked) {
+        const docId = c.read.kind === 'pdf' ? c.read.docId : c.read.kind === 'image' ? c.read.pdf?.docId : undefined;
+        if (docId) void sendToBackground({ type: 'PDF_CLOSE', docId }).catch(() => {});
+      }
     };
     const flagged = checked.filter((c) => c.spans.length > 0);
     const unread = checked.filter((c) => c.read.kind === 'unread');
     if (unread.length) this.noteUnread(unread.map((c) => c.read));
     if (!flagged.length) {
       closePdfs();
+      this.noteOfficeLimits(checked.map((c) => c.read));
       return this.releaseFiles(origin, files);
     }
 
@@ -438,13 +504,15 @@ export class Controller {
         return {
           name: file.name,
           kind: read.kind,
-          pages: read.kind === 'pdf' ? read.pages : undefined,
-          pageStarts: read.kind === 'pdf' ? read.pageStarts : undefined,
+          pages: read.kind === 'pdf' ? read.pages : read.kind === 'image' && read.pdf ? read.pages.length : undefined,
+          pageStarts: read.kind === 'pdf' ? read.pageStarts : read.kind === 'image' && read.pdf ? read.pageStarts : undefined,
           text,
           spans,
           aliases: spans.map((sp) => aliasFor(preview, sp.type, text.slice(sp.start, sp.end), sp.tag)),
-          note: read.kind === 'unread' ? UNREAD_REASON_TH[read.reason] : undefined,
+          note: read.kind === 'unread' ? unreadReason(read.reason) : undefined,
           pdf: read.kind === 'pdf' ? { docId: read.docId, sizes: read.sizes, items: read.items } : undefined,
+          ocr: read.kind === 'image' ? this.ocrView(read, spans) : undefined,
+          office: read.kind === 'office' ? { format: read.format, places: spans.map((sp) => read.doc.placeAt(sp.start)), warnings: read.warnings } : undefined,
         };
       }),
     });
@@ -467,8 +535,10 @@ export class Controller {
         ui.toast(
           {
             tone: 'warn',
-            message: 'สร้างไฟล์ที่ปิดข้อมูลไม่สำเร็จ ยังไม่ได้แนบไฟล์นั้น',
-            detail: why.startsWith('verify') ? 'ตรวจซ้ำแล้วยังพบค่าจริงในไฟล์ใหม่ จึงไม่แนบ — ลองเลือก "วางเป็นข้อความแทน"' : `(${why.slice(0, 80)}) ลองแนบใหม่ หรือเลือก "วางเป็นข้อความแทน"`,
+            message: tr('สร้างไฟล์ที่ปิดข้อมูลไม่สำเร็จ ยังไม่ได้แนบไฟล์นั้น', 'Could not create the redacted file. The file was not attached'),
+            detail: why.startsWith('verify')
+              ? tr('ตรวจซ้ำแล้วยังพบค่าจริงในไฟล์ใหม่ จึงไม่แนบ — ลองเลือก "วางเป็นข้อความแทน"', 'The re-check still found real values in the new file, so it was not attached. Try "Paste as text instead"')
+              : tr(`(${why.slice(0, 80)}) ลองแนบใหม่ หรือเลือก "วางเป็นข้อความแทน"`, `(${why.slice(0, 80)}) Try attaching again, or choose "Paste as text instead"`),
           },
           12000,
         );
@@ -489,11 +559,11 @@ export class Controller {
         if (left.length) await this.keep(left, c.read.text); // asked once: not asked again at send
         const r = redact(c.read.text, chosen, this.map);
         replaced += r.replacements.length;
-        blocks.push(`[ไฟล์ ${c.file.name}]\n${r.text}`);
+        blocks.push(`[${tr('ไฟล์', 'file')} ${c.file.name}]\n${r.text}`);
       }
       await this.persistMap();
       await writeComposer(composer, `${blocks.join('\n\n')}\n`, 'insert');
-      ui.toast({ tone: 'success', message: `วางเนื้อหาไฟล์แบบแทนที่แล้ว ${replaced} ตำแหน่ง`, detail: 'ไฟล์ต้นฉบับไม่ได้ถูกแนบ' });
+      ui.toast({ tone: 'success', message: tr(`วางเนื้อหาไฟล์แบบแทนที่แล้ว ${replaced} ตำแหน่ง`, `Pasted the file’s content with ${replaced} place${replaced === 1 ? '' : 's'} replaced`), detail: tr('ไฟล์ต้นฉบับไม่ได้ถูกแนบ', 'The original file was not attached') });
       if (!this.selfTestActive) void this.audit({ ...base, action: 'redacted' });
     } else if (!this.selfTestActive) {
       void this.audit({ ...base, action: 'cancelled' });
@@ -509,7 +579,7 @@ export class Controller {
    */
   private async redactFiles(files: File[], checked: Array<{ file: File; read: FileText; spans: Span[] }>, selected: boolean[][], manual: ManualBox[][] = []): Promise<File[]> {
     const progress = ++this.fileJob;
-    ui.toast({ tone: 'info', message: 'กำลังสร้างไฟล์ที่ปิดข้อมูล…', detail: 'ทำในเครื่อง ไฟล์ยังไม่ถูกส่ง' }, 4000);
+    ui.toast({ tone: 'info', message: tr('กำลังสร้างไฟล์ที่ปิดข้อมูล…', 'Creating the redacted file…'), detail: tr('ทำในเครื่อง ไฟล์ยังไม่ถูกส่ง', 'Done on this device. The file has not been sent') }, 4000);
     const out: File[] = [];
     let replaced = 0;
     for (const file of files) {
@@ -534,11 +604,38 @@ export class Controller {
       const ext = dot > 0 ? file.name.slice(dot) : '';
       let made: File;
       if (c.read.kind === 'pdf') {
-        if (c.read.sizes.length !== c.read.pages) throw new Error('ไฟล์ยาวเกินกว่าที่ตรวจได้ทั้งหมด');
+        if (c.read.sizes.length !== c.read.pages) throw new Error(tr('ไฟล์ยาวเกินกว่าที่ตรวจได้ทั้งหมด', 'The file is too long to check in full'));
         const plan = planRedaction(text, c.read.items, c.read.pages, chosen, canvasMeasure(), drawn);
         const r = await requestPdfRedact(c.read.docId, plan);
         if (!r.ok) throw new Error(r.error);
         made = new File([fromBase64(r.data)], `${stem}-redacted${ext || '.pdf'}`, { type: 'application/pdf' });
+      } else if (c.read.kind === 'image') {
+        // A picture: the same picture as a PNG with a black box burned over every chosen place (this also drops
+        // the metadata: GPS position, camera, time), then read again to check the values are not legible any more.
+        const forbidden = [...new Set(chosen.map((s) => text.slice(s.start, s.end)))];
+        const perPage: OcrBoxes[] = c.read.pages.map(() => []);
+        for (const s of chosen) {
+          const { page, local } = locate(c.read.pageStarts, s.start);
+          for (const b of boxesFor(c.read.pages[page]!, local, local + (s.end - s.start))) perPage[page]!.push({ ...b, alias: s.alias });
+        }
+        if (c.read.pdf) {
+          // A scanned PDF: rebuilt in the offscreen page, which also reads each redrawn page again to check.
+          const r = await requestOcrPdfRedact(c.read.pdf.docId, perPage, forbidden);
+          if (!r.ok) throw new Error(r.error);
+          made = new File([fromBase64(r.data)], `${stem}-redacted.pdf`, { type: 'application/pdf' });
+        } else {
+          const png = await burnBoxes(c.read.file, perPage[0]!);
+          const again = await readFileText(new File([png], 'check.png', { type: 'image/png' }), { ocr: true });
+          const left = again.kind === 'image' ? leftovers(again.text, forbidden) : ['unread'];
+          if (left.length) throw new Error(`verify: ${left.length} value(s) still legible`);
+          made = new File([png], `${stem}-redacted.png`, { type: 'image/png' });
+        }
+      } else if (c.read.kind === 'office') {
+        // Word / Excel: the same file with the chosen text replaced inside its XML, then read back to prove it is gone.
+        const bytes = await redactOffice(c.read.doc, chosen.map((s) => ({ start: s.start, end: s.end, text: `[${s.alias}]` })));
+        const left = leftovers((await readOffice(bytes, c.read.format)).text, [...new Set(chosen.map((s) => text.slice(s.start, s.end)))]);
+        if (left.length) throw new Error(`verify: ${left.length} value(s) remain`);
+        made = new File([new Uint8Array(bytes)], `${stem}-redacted${ext || `.${c.read.format}`}`, { type: OFFICE_MIME[c.read.format] });
       } else {
         made = new File([applyChosen(text, chosen)], `${stem}-redacted${ext}`, { type: file.type || 'text/plain' });
       }
@@ -547,7 +644,7 @@ export class Controller {
     }
     await this.persistMap();
     if (progress === this.fileJob)
-      ui.toast({ tone: 'success', message: `แนบไฟล์ที่ปิดข้อมูลแล้ว ${replaced} ตำแหน่ง`, detail: 'ไฟล์ต้นฉบับไม่ได้ถูกส่ง' });
+      ui.toast({ tone: 'success', message: tr(`แนบไฟล์ที่ปิดข้อมูลแล้ว ${replaced} ตำแหน่ง`, `Attached the redacted file (${replaced} place${replaced === 1 ? '' : 's'} hidden)`), detail: tr('ไฟล์ต้นฉบับไม่ได้ถูกส่ง', 'The original file was not sent') });
     return out;
   }
   private fileJob = 0;
@@ -585,18 +682,67 @@ export class Controller {
     }
   }
 
+  /** What the review window needs to draw the findings on a picture read by OCR. */
+  private ocrView(read: Extract<FileText, { kind: 'image' }>, spans: Span[]): NonNullable<import('../ui/store').FileFinding['ocr']> {
+    const placed = spans.map((sp) => {
+      const { page, local } = locate(read.pageStarts, sp.start);
+      return { page, boxes: boxesFor(read.pages[page]!, local, local + (sp.end - sp.start)) };
+    });
+    const bitmaps = new Map<number, Promise<ImageBitmap | null>>();
+    const load = (page: number): Promise<ImageBitmap | null> =>
+      read.pdf
+        ? // a scanned PDF: the page as the offscreen page draws it
+          requestPdfRender(read.pdf.docId, page, 1100).then((r) => (r.ok ? createImageBitmap(new Blob([fromBase64(r.data)], { type: r.mime })) : null)).catch(() => null)
+        : createImageBitmap(read.file).catch(() => null);
+    return {
+      boxes: placed.map((p) => p.boxes),
+      page: placed.map((p) => p.page),
+      size: read.pages.map((p) => [p.width, p.height] as [number, number]),
+      // Decoded when first drawn, in this page's own memory (never sent anywhere).
+      bitmap: (page) => {
+        if (!bitmaps.has(page)) bitmaps.set(page, load(page));
+        return bitmaps.get(page)!;
+      },
+    };
+  }
+
+  /** A Word or Excel file with nothing found, but with parts we cannot read (pictures, charts...): say so. */
+  private noteOfficeLimits(reads: FileText[]) {
+    const pics = reads.filter((r): r is Extract<FileText, { kind: 'image' }> => r.kind === 'image');
+    if (pics.length && this.on) {
+      ui.toast(
+        {
+          tone: 'info',
+          message: tr(`อ่านข้อความในรูป ${pics.map((r) => r.name).join(', ')} แล้ว ไม่พบข้อมูลส่วนตัว`, `Read the text in ${pics.map((r) => r.name).join(', ')}: no personal data found`),
+          detail: tr('OCR อ่านลายมือและข้อความเอียงหรือเบลอมากไม่ได้ ดูรูปเองด้วย', 'OCR can miss handwriting and text that is very tilted or blurred. Look at the picture yourself too'),
+        },
+        8000,
+      );
+    }
+    const lim = reads.filter((r): r is Extract<FileText, { kind: 'office' }> => r.kind === 'office' && r.warnings.some((w) => w !== 'links' && w !== 'comments'));
+    if (!lim.length || !this.on) return;
+    ui.toast(
+      {
+        tone: 'info',
+        message: tr(`ตรวจข้อความใน ${lim.map((r) => r.name).join(', ')} แล้ว ไม่พบข้อมูลส่วนตัว`, `Checked the text in ${lim.map((r) => r.name).join(', ')}: no personal data found`),
+        detail: tr('รูปภาพ แผนภูมิ และวัตถุฝังในไฟล์ไม่ได้ถูกตรวจ', 'Pictures, charts and embedded objects in the file are not checked'),
+      },
+      8000,
+    );
+  }
+
   private noteUnread(files: FileText[]) {
     const unread = files.filter((f): f is Extract<FileText, { kind: 'unread' }> => f.kind === 'unread');
-    if (!unread.length || !this.settings.active) return;
-    const reasons = [...new Set(unread.map((f) => UNREAD_REASON_TH[f.reason]))];
-    ui.toast({ tone: 'info', message: `ยังไม่ได้ตรวจ ${unread.map((f) => f.name).join(', ')}`, detail: `${reasons.join(' · ')} — ตรวจเองว่าไม่มีข้อมูลส่วนตัวก่อนส่ง` }, 9000);
+    if (!unread.length || !this.on) return;
+    const reasons = [...new Set(unread.map((f) => unreadReason(f.reason)))];
+    ui.toast({ tone: 'info', message: tr(`ยังไม่ได้ตรวจ ${unread.map((f) => f.name).join(', ')}`, `Not checked: ${unread.map((f) => f.name).join(', ')}`), detail: `${reasons.join(' · ')} — ${tr('ตรวจเองว่าไม่มีข้อมูลส่วนตัวก่อนส่ง', 'check yourself that it holds no personal data before sending')}` }, 9000);
   }
 
   // ---------------------------------------------------------------- send gate (every box on the page)
 
   private onKeydown(e: KeyboardEvent) {
     if (e.key !== 'Enter' || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
-    if (!this.settings.active || !this.trusted(e)) return; // our own re-sends are synthetic, so they pass
+    if (!this.on || !this.trusted(e)) return; // our own re-sends are synthetic, so they pass
     if (ui.get().review) {
       // Enter inside our own review panel confirms it (the focused button); anywhere else it must not send.
       if (fromOurUi(e)) return;
@@ -617,28 +763,63 @@ export class Controller {
     void this.gate(editor, { main });
   }
 
-  private onClick(e: MouseEvent) {
-    if (!this.settings.active || !this.trusted(e) || fromOurUi(e)) return;
-    const target = e.target as Element | null;
+  /**
+   * A press on a button, in any of the events a site may act on. If it is the send button of a box that holds text, the press is stopped
+   * before the site sees it and the message is checked (the review window opens). The decision is made from the element that was
+   * hit, now: the button may not have existed a moment ago, and may be replaced on every keystroke. The rest of the same press
+   * (mouse up, click) is swallowed too, so the site cannot send on a later event of the same press, and the message is
+   * checked once.
+   */
+  private onPress(e: Event) {
+    if (!this.on || !this.trusted(e) || fromOurUi(e)) return;
+    const target = (e.composedPath()[0] ?? e.target) as Element | null;
     const button = target?.closest?.<HTMLElement>('button, [role="button"], input[type="submit"]');
     if (!button) return;
+    const holding = this.gating || !!ui.get().review || Date.now() < this.pressUntil;
 
-    if (this.site.sendButtonSelectors.length && button.matches(this.site.sendButtonSelectors.join(','))) {
-      const editor = findMainComposer(this.site) ?? findComposer(this.site);
-      if (!editor || !getComposerText(editor).trim()) return;
+    const main = this.social ? null : (findMainComposer(this.site) ?? findComposer(this.site));
+    if (main && isSendButton(this.site, button, main)) {
+      if (!holding && !getComposerText(main).trim()) return; // nothing to send: the button is a microphone or does nothing
       e.preventDefault();
       e.stopImmediatePropagation();
-      void this.gate(editor, { main: true });
+      if (!holding) {
+        this.pressUntil = Date.now() + PRESS_MS;
+        void this.gate(main, { main: true });
+      }
       return;
     }
-    // A Send/Save button next to another box the user typed in (e.g. under an edited message).
+
+    // A Send/Save button next to another box the user typed in (e.g. under an edited message, or a social comment box).
     const editor = this.lastEditable;
     if (!editor?.isConnected || editor === findMainComposer(this.site) || !isSubmitLike(button) || !isNear(button, editor, this.social ? 12 : 6)) return;
+    if (holding) {
+      if (this.gating || ui.get().review || Date.now() < this.pressUntil) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
+      return;
+    }
     const text = getComposerText(editor);
     if (!text.trim() || this.localSpans(text).length === 0) return;
     e.preventDefault();
     e.stopImmediatePropagation();
+    this.pressUntil = Date.now() + PRESS_MS;
     void this.gate(editor, { main: false, button });
+  }
+
+  /** A form submitted by the user (the button may carry no label at all): if its box holds text, it is checked first. */
+  private onSubmit(e: Event) {
+    if (!this.on || !this.trusted(e) || Date.now() < this.passUntil) return; // our own re-send passes
+    const form = e.target;
+    if (!(form instanceof HTMLFormElement) || fromOurUi(e)) return;
+    const main = this.social ? null : (findMainComposer(this.site) ?? findComposer(this.site));
+    if (!main || !form.contains(main) || !getComposerText(main).trim()) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (!this.gating && !ui.get().review && Date.now() >= this.pressUntil) {
+      this.pressUntil = Date.now() + PRESS_MS;
+      void this.gate(main, { main: true });
+    }
   }
 
   private async gate(editor: HTMLElement, route: SendRoute) {
@@ -679,7 +860,7 @@ export class Controller {
       }
       const r = this.replace(text, chosen);
       if (!(await writeComposer(editor, r.text, 'replace'))) {
-        ui.toast({ tone: 'warn', message: 'แทนที่ข้อความในช่องพิมพ์ไม่สำเร็จ — ยังไม่ได้ส่ง กรุณาตรวจข้อความก่อนส่งเอง' }, 8000);
+        ui.toast({ tone: 'warn', message: tr('แทนที่ข้อความในช่องพิมพ์ไม่สำเร็จ — ยังไม่ได้ส่ง กรุณาตรวจข้อความก่อนส่งเอง', 'Could not replace the text in the message box. Nothing was sent. Please check the text before sending') }, 8000);
         return;
       }
       await this.persistMap();
@@ -689,7 +870,7 @@ export class Controller {
     } catch (e) {
       // Never fail silently, and never fall back to sending the original: tell the user instead.
       console.warn('[SendSure] send check failed:', (e as Error)?.message ?? e); // no prompt content
-      ui.toast({ tone: 'warn', message: 'SendSure ตรวจข้อความไม่สำเร็จ ยังไม่ได้ส่ง ลองกดส่งอีกครั้ง' }, 6000);
+      ui.toast({ tone: 'warn', message: tr('SendSure ตรวจข้อความไม่สำเร็จ ยังไม่ได้ส่ง ลองกดส่งอีกครั้ง', 'SendSure could not check the message. Nothing was sent. Try sending again') }, 6000);
     } finally {
       this.gating = false;
       ui.set({ scanning: false });
@@ -700,15 +881,19 @@ export class Controller {
   private resend(editor: HTMLElement, route: SendRoute, replacements: Replacement[]) {
     if (this.selfTestActive) return; // the self-test never sends anything
     if (!route.main) {
-      if (route.button) setTimeout(() => route.button!.click(), 80);
-      else ui.toast({ tone: 'info', message: 'ตรวจแล้ว กด Enter อีกครั้งเพื่อส่ง' }, 4000);
+      if (route.button) {
+        this.passUntil = Date.now() + 1500; // the button may submit a form: our own, not to be caught again
+        setTimeout(() => pressButton(route.button!), 80);
+      }
+      else ui.toast({ tone: 'info', message: tr('ตรวจแล้ว กด Enter อีกครั้งเพื่อส่ง', 'Checked. Press Enter again to send') }, 4000);
       return;
     }
     const userSel = this.site.userMessageSelectors.join(',');
     const before = userSel ? document.querySelectorAll(userSel).length : 0;
     setTimeout(() => {
-      const button = findSendButton(this.site);
-      if (button && !button.disabled) button.click();
+      const button = findSendButtonNear(this.site, editor);
+      this.passUntil = Date.now() + 1500; // a form submitted by our own click is ours: it must not be caught again
+      if (button && !(button as HTMLButtonElement).disabled) pressButton(button);
       else {
         editor.focus();
         for (const type of ['keydown', 'keypress', 'keyup'] as const) {
@@ -745,8 +930,8 @@ export class Controller {
         ui.toast(
           {
             tone: 'warn',
-            message: 'ข้อมูลจริงอาจหลุดไปกับข้อความที่ส่ง',
-            detail: `${leaked.map((x) => x.alias).join(' · ')} — ควรลบข้อความนั้นในแชท และแจ้งทีม SendSure`,
+            message: tr('ข้อมูลจริงอาจหลุดไปกับข้อความที่ส่ง', 'Real data may have gone out with the message you sent'),
+            detail: `${leaked.map((x) => x.alias).join(' · ')} — ${tr('ควรลบข้อความนั้นในแชท และแจ้งทีม SendSure', 'delete that message in the chat and tell the SendSure team')}`,
           },
           20000,
         );
@@ -778,7 +963,7 @@ export class Controller {
 
   private liveCheck() {
     const composer = findComposer(this.site);
-    const text = composer && this.settings.active ? getComposerText(composer) : '';
+    const text = composer && this.on ? getComposerText(composer) : '';
     if (text === this.liveText) return; // nothing changed (most page mutations are the reply streaming in)
     this.liveText = text;
     if (!composer || !text.trim()) {
@@ -790,6 +975,8 @@ export class Controller {
     const live = this.localSpans(text);
     highlightStrings(composer, live.map((s) => text.slice(s.start, s.end)));
     ui.set({ pending: live.length });
+    // Typing paused: scan with the AI now, so the answer is already there when Enter is pressed.
+    if (this.settings.useMl && this.model.state === 'ready' && !this.social) this.ml.prefetch(text, this.settings.mlThreshold);
   }
 
   // ---------------------------------------------------------------- real values in replies, in our own layer
@@ -822,30 +1009,15 @@ export class Controller {
   }
 }
 
+const PRESS_EVENTS = ['pointerdown', 'mousedown', 'touchstart', 'pointerup', 'mouseup', 'touchend', 'click'] as const;
+const PRESS_MS = 1000;
+
 const sessionId = Math.random().toString(36).slice(2, 8);
 
 function countTypes(spans: Span[]): Partial<Record<EntityType, number>> {
   const c: Partial<Record<EntityType, number>> = {};
   for (const s of spans) c[s.type] = (c[s.type] ?? 0) + 1;
   return c;
-}
-
-function isSubmitLike(b: HTMLElement): boolean {
-  const label = `${b.getAttribute('aria-label') ?? ''} ${b.getAttribute('data-testid') ?? ''} ${b.textContent ?? ''}`;
-  return (b as HTMLButtonElement).type === 'submit' || SUBMIT_WORDS.test(label);
-}
-
-/** The button sits within a few levels of the box (same edit form), not anywhere on the page. */
-function isNear(button: Element, editor: Element, levels = 6): boolean {
-  // In the same dialog (a Facebook post composer: the Post button sits in the dialog's footer).
-  const dialog = editor.closest('[role="dialog"]');
-  if (dialog && dialog.contains(button)) return true;
-  let a: Element | null = editor;
-  for (let i = 0; i < levels && a; i++) {
-    a = a.parentElement;
-    if (a?.contains(button)) return true;
-  }
-  return false;
 }
 
 type Caret = { start: number; end: number } | Range | null;
@@ -869,8 +1041,8 @@ function restoreCaret(el: HTMLElement, caret: Caret) {
 }
 
 export function modelLabel(m: ModelStatus): string {
-  if (m.state === 'ready') return `AI พร้อม · ${m.device === 'webgpu' ? 'GPU' : 'CPU'}`;
-  if (m.state === 'loading') return `กำลังโหลดโมเดล ${Math.round(m.progress)}%`;
-  if (m.state === 'error') return 'โมเดลโหลดไม่สำเร็จ';
-  return 'โมเดลยังไม่เริ่ม';
+  if (m.state === 'ready') return `${tr('AI พร้อม', 'AI ready')} · ${m.device === 'webgpu' ? 'GPU' : 'CPU'}`;
+  if (m.state === 'loading') return tr(`กำลังโหลดโมเดล ${Math.round(m.progress)}%`, `Loading the model ${Math.round(m.progress)}%`);
+  if (m.state === 'error') return tr('โมเดลโหลดไม่สำเร็จ', 'Model failed to load');
+  return tr('โมเดลยังไม่เริ่ม', 'Model not started');
 }

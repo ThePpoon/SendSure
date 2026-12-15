@@ -3,7 +3,7 @@
  * when something breaks, fix the selectors here (and nowhere else).
  */
 export interface SiteAdapter {
-  id: 'chatgpt' | 'claude' | 'gemini' | 'facebook' | 'instagram' | 'messenger' | 'generic';
+  id: 'chatgpt' | 'claude' | 'gemini' | 'copilot' | 'perplexity' | 'deepseek' | 'facebook' | 'instagram' | 'messenger' | 'generic';
   name: string;
   /**
    * ai: an AI chat — values become placeholders the AI answers with, revealed on hover.
@@ -41,15 +41,6 @@ export function findComposer(a: SiteAdapter): HTMLElement | null {
   if (active && (active.isContentEditable || active instanceof HTMLTextAreaElement)) return active;
   for (const sel of a.fallbackComposerSelectors ?? []) {
     const el = document.querySelector<HTMLElement>(sel);
-    if (el && el.isConnected) return el;
-  }
-  return null;
-}
-
-export function findSendButton(a: SiteAdapter): HTMLButtonElement | null {
-  if (!a.sendButtonSelectors.length) return null;
-  for (const sel of a.sendButtonSelectors) {
-    const el = document.querySelector<HTMLButtonElement>(sel);
     if (el && el.isConnected) return el;
   }
   return null;

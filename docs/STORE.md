@@ -32,8 +32,8 @@ Found while writing this file. The first four can get the listing rejected or ma
 3. **Placeholders are still in the code and policy.** `DEFAULT_API_BASE = 'https://sendsure.example'` (`src/team/store.ts`),
    `SITE.url`, the four `@sendsure.example` addresses, the seller's legal name, address and tax ID (`site/config.ts`), and
    the policy itself is marked DRAFT for lawyer review. The Privacy policy URL below only works once the real domain is live.
-4. **Only ChatGPT has been tested by hand on the real site.** `docs/SendSure.md` says Claude, Gemini, Facebook and
-   Instagram were tested on mock pages built on the sites' real editors (ProseMirror, Quill, Lexical), not on the real sites;
+4. **No site is verified on its real page since the timing fix.** All six are `mock_tested` in `site/supported-sites.json`: ChatGPT was checked
+   by hand on an earlier build, and Claude, Gemini, Facebook and Instagram only on mock pages built on the sites' real editors (ProseMirror, Quill, Lexical);
    Messenger has no browser test at all (it shares Facebook's adapter; only the masking has a unit test). The listing names all six. Run the popup's "ทดสอบ" self-test on each real site first,
    and cut any site that fails from the listing (and from `host_permissions`).
 5. **The CPU fix must be in the build you submit.** Without PR #4 (`ton-fix-ort-cpu`), the AI model cannot load on a machine without

@@ -53,11 +53,13 @@ test('the monthly report downloads as a PDF in the chosen language, from stats o
 test('the supported-sites page lists every site with an honest status, in both languages', async ({ page }) => {
   await page.goto(`${h.url}/sites/`);
   await expect(page.locator('tbody tr')).toHaveCount(9); // six originally, plus Copilot, Perplexity and DeepSeek in 0.2.0
-  await expect(page.locator('#copilot').getByText('Tested on a mock page').or(page.locator('#copilot').getByText('ผ่านการทดสอบบนหน้าจำลอง'))).toBeVisible(); // new sites are never listed as live-checked
+  await expect(page.locator('#perplexity').getByText('ผ่านการทดสอบบนหน้าจำลอง')).toBeVisible(); // a site with a fix pending a live re-test is not listed as live-checked
+  await expect(page.locator('#claude').getByText('ใช้งานได้')).toBeVisible(); // checked live on 2026-12-15
   await expect(page.locator('#chatgpt').getByText('ผ่านการทดสอบบนหน้าจำลอง')).toBeVisible();
   await expect(page.locator('#chatgpt').getByText('ยังไม่ได้ตรวจ')).toBeVisible();
   await page.goto(`${h.url}/en/sites/`);
-  await expect(page.locator('#facebook').getByText('Tested on a mock page')).toBeVisible();
+  await expect(page.locator('#instagram').getByText('Tested on a mock page')).toBeVisible();
+  await expect(page.locator('#facebook').getByText('Working (checked on the live site)')).toBeVisible();
 });
 
 test('the uninstall page works with no consent banner, no cookies and no identifiers, and sends only what is typed', async ({ page, context }) => {

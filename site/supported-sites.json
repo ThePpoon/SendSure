@@ -15,16 +15,16 @@
         "partialMasking": false
       },
       "notes": {
-        "th": "ทดสอบกับ editor แบบเดียวกับของจริงบนหน้าจำลอง ขั้นตอนทดสอบบนเว็บจริงอยู่ในคู่มือผู้พัฒนา ยังไม่ได้ลงวันที่ตรวจจริง",
-        "en": "Tested with the same kind of editor as the real site, on a mock page. The live-site test procedure is in the developer notes; no live check date is recorded yet."
+        "th": "พบบนเว็บจริงเมื่อ 15 ธ.ค. 2569 ว่าการคลิกปุ่มส่งด้วยเมาส์ไม่ถูกดักบนเว็บนี้ (Enter ถูกดักปกติ) แก้แล้ว (ดักตั้งแต่ตอนกด ไม่ขึ้นกับป้ายปุ่มหรือเวลาที่ปุ่มปรากฏ) รอตรวจซ้ำบนเว็บจริง จึงยังนับว่าทดสอบบนหน้าจำลองเท่านั้น",
+        "en": "On 15 Dec 2026 a mouse click on the send button was found NOT to be caught on the live site (Enter was caught). Fixed (caught at the press, whatever the button’s label or when it appears). Pending a re-test on the live site, so it still counts as tested on a mock page only."
       }
     },
     {
       "id": "claude",
       "name": "Claude",
       "url": "claude.ai",
-      "status": "mock_tested",
-      "lastLiveCheck": null,
+      "status": "working",
+      "lastLiveCheck": "2026-12-15",
       "features": {
         "typing": true,
         "paste": true,
@@ -32,8 +32,8 @@
         "partialMasking": false
       },
       "notes": {
-        "th": "ทดสอบกับ editor ตัวจริง (ProseMirror) บนหน้าจำลอง ถ้าเว็บเปลี่ยนหน้าตา ปุ่ม “ทดสอบ” ในส่วนขยายจะบอกได้",
-        "en": "Tested with the real editor (ProseMirror) on a mock page. If the site changes, the extension’s Test button will show it."
+        "th": "ตรวจบนเว็บจริงเมื่อ 15 ธ.ค. 2569: ปุ่ม “ทดสอบ” ในส่วนขยายผ่านทั้งหมด ถ้าเว็บเปลี่ยนหน้าตา ให้กดปุ่ม “ทดสอบ” อีกครั้ง",
+        "en": "Checked on the live site on 15 Dec 2026: the extension’s Test button passed. If the site changes its layout, press Test again."
       }
     },
     {
@@ -49,16 +49,16 @@
         "partialMasking": false
       },
       "notes": {
-        "th": "ทดสอบกับ editor ตัวจริง (Quill) บนหน้าจำลอง",
-        "en": "Tested with the real editor (Quill) on a mock page."
+        "th": "พบบนเว็บจริงเมื่อ 15 ธ.ค. 2569 ว่าการคลิกปุ่มส่งด้วยเมาส์ไม่ถูกดักบนเว็บนี้ (Enter ถูกดักปกติ) แก้แล้ว (ดักตั้งแต่ตอนกด ไม่ขึ้นกับป้ายปุ่มหรือเวลาที่ปุ่มปรากฏ) รอตรวจซ้ำบนเว็บจริง จึงยังนับว่าทดสอบบนหน้าจำลองเท่านั้น",
+        "en": "On 15 Dec 2026 a mouse click on the send button was found NOT to be caught on the live site (Enter was caught). Fixed (caught at the press, whatever the button’s label or when it appears). Pending a re-test on the live site, so it still counts as tested on a mock page only."
       }
     },
     {
       "id": "copilot",
       "name": "Microsoft Copilot",
       "url": "copilot.microsoft.com",
-      "status": "mock_tested",
-      "lastLiveCheck": null,
+      "status": "working",
+      "lastLiveCheck": "2026-12-15",
       "features": {
         "typing": true,
         "paste": true,
@@ -66,8 +66,8 @@
         "partialMasking": false
       },
       "notes": {
-        "th": "เพิ่มใหม่ ทดสอบกับช่องพิมพ์แบบ textareaบนหน้าจำลองเท่านั้น ยังไม่ได้ตรวจบนเว็บจริง กดปุ่ม \"ทดสอบ\" ใน popup บนหน้านั้นก่อนใช้งาน ไฟล์แนบใช้โค้ดตรวจชุดเดียวกับเว็บอื่น แต่ยังไม่ได้ทดสอบบนเว็บนี้",
-        "en": "New. Tested only on a mock page with a plain textarea, not on the live site. Press \"Test\" in the popup on the real page first. Attachments go through the same checking code as on other sites, but that was not tested on this one."
+        "th": "ตรวจบนเว็บจริงเมื่อ 15 ธ.ค. 2569: ปุ่ม “ทดสอบ” ในส่วนขยายผ่านทั้งหมด ถ้าเว็บเปลี่ยนหน้าตา ให้กดปุ่ม “ทดสอบ” อีกครั้ง",
+        "en": "Checked on the live site on 15 Dec 2026: the extension’s Test button passed. If the site changes its layout, press Test again."
       }
     },
     {
@@ -83,16 +83,16 @@
         "partialMasking": false
       },
       "notes": {
-        "th": "เพิ่มใหม่ ทดสอบกับช่องพิมพ์แบบ contenteditableบนหน้าจำลองเท่านั้น ยังไม่ได้ตรวจบนเว็บจริง กดปุ่ม \"ทดสอบ\" ใน popup บนหน้านั้นก่อนใช้งาน ไฟล์แนบใช้โค้ดตรวจชุดเดียวกับเว็บอื่น แต่ยังไม่ได้ทดสอบบนเว็บนี้",
-        "en": "New. Tested only on a mock page with a contenteditable editor, not on the live site. Press \"Test\" in the popup on the real page first. Attachments go through the same checking code as on other sites, but that was not tested on this one."
+        "th": "พบบนเว็บจริงเมื่อ 15 ธ.ค. 2569 ว่าการคลิกปุ่มส่งด้วยเมาส์ไม่ถูกดักบนเว็บนี้ (Enter ถูกดักปกติ) แก้แล้ว (ดักตั้งแต่ตอนกด ไม่ขึ้นกับป้ายปุ่มหรือเวลาที่ปุ่มปรากฏ) รอตรวจซ้ำบนเว็บจริง จึงยังนับว่าทดสอบบนหน้าจำลองเท่านั้น",
+        "en": "On 15 Dec 2026 a mouse click on the send button was found NOT to be caught on the live site (Enter was caught). Fixed (caught at the press, whatever the button’s label or when it appears). Pending a re-test on the live site, so it still counts as tested on a mock page only."
       }
     },
     {
       "id": "deepseek",
       "name": "DeepSeek",
       "url": "chat.deepseek.com",
-      "status": "mock_tested",
-      "lastLiveCheck": null,
+      "status": "working",
+      "lastLiveCheck": "2026-12-15",
       "features": {
         "typing": true,
         "paste": true,
@@ -100,16 +100,16 @@
         "partialMasking": false
       },
       "notes": {
-        "th": "เพิ่มใหม่ ทดสอบกับช่องพิมพ์แบบ textareaบนหน้าจำลองเท่านั้น ยังไม่ได้ตรวจบนเว็บจริง กดปุ่ม \"ทดสอบ\" ใน popup บนหน้านั้นก่อนใช้งาน ไฟล์แนบใช้โค้ดตรวจชุดเดียวกับเว็บอื่น แต่ยังไม่ได้ทดสอบบนเว็บนี้",
-        "en": "New. Tested only on a mock page with a plain textarea, not on the live site. Press \"Test\" in the popup on the real page first. Attachments go through the same checking code as on other sites, but that was not tested on this one."
+        "th": "ตรวจบนเว็บจริงเมื่อ 15 ธ.ค. 2569: ปุ่ม “ทดสอบ” ในส่วนขยายผ่านทั้งหมด ถ้าเว็บเปลี่ยนหน้าตา ให้กดปุ่ม “ทดสอบ” อีกครั้ง",
+        "en": "Checked on the live site on 15 Dec 2026: the extension’s Test button passed. If the site changes its layout, press Test again."
       }
     },
     {
       "id": "facebook",
       "name": "Facebook",
       "url": "facebook.com",
-      "status": "mock_tested",
-      "lastLiveCheck": null,
+      "status": "working",
+      "lastLiveCheck": "2026-12-15",
       "features": {
         "typing": true,
         "paste": true,
@@ -117,8 +117,8 @@
         "partialMasking": true
       },
       "notes": {
-        "th": "ตรวจโพสต์และคอมเมนต์ ปิดบางส่วนแทนการใช้รหัส ทดสอบกับ editor ตัวจริง (Lexical) บนหน้าจำลอง",
-        "en": "Checks posts and comments, with partial masking instead of placeholders. Tested with the real editor (Lexical) on a mock page."
+        "th": "ตรวจบนเว็บจริงเมื่อ 15 ธ.ค. 2569: ปุ่ม “ทดสอบ” ในส่วนขยายผ่านทั้งหมด ถ้าเว็บเปลี่ยนหน้าตา ให้กดปุ่ม “ทดสอบ” อีกครั้ง",
+        "en": "Checked on the live site on 15 Dec 2026: the extension’s Test button passed. If the site changes its layout, press Test again."
       }
     },
     {

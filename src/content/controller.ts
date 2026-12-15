@@ -13,7 +13,8 @@ import { aliasFor, aliasKey, findAliases, placeholder, type AliasMap } from '../
 import { combine, detectLocal, filterEnabled } from '../pipeline/detect';
 import { redact, type Replacement } from '../pipeline/redact';
 import { requestOcrPdfRedact, requestPdfRedact, requestPdfRender, sendToBackground, type MlScanResponse, type ModelStatus, type OcrBoxes } from '../messaging/protocol';
-import { editableFrom, findComposer, findMainComposer, findSendButton, getComposerText, type SiteAdapter } from '../sites/adapter';
+import { editableFrom, findComposer, findMainComposer, getComposerText, type SiteAdapter } from '../sites/adapter';
+import { findSendButtonNear, isNear, isSendButton, isSubmitLike, pressButton } from '../sites/send';
 import { isSyntheticPaste, writeComposer } from '../sites/editor';
 import { loadAliasMap, loadKept, saveAliasMap, saveKept } from '../storage/aliasStore';
 import { appendAudit } from '../storage/audit';
@@ -30,7 +31,6 @@ import { runSelfTest, type SelfTestResult } from './selftest';
 /** How long to watch for the sent message to appear in the thread, to verify what the site received. */
 const VERIFY_MS = 10_000;
 /** Words on a button that submits what was typed next to it ("Send" / "Save" under an edited message). */
-const SUBMIT_WORDS = /send|submit|save|update|post|share|comment|reply|publish|ส่ง|บันทึก|ตกลง|อัปเดต|โพสต์|แชร์|แสดงความคิดเห็น|ตอบกลับ|เผยแพร่/i;
 
 const fromOurUi = (e: Event) => e.composedPath().some((n) => (n as Element).tagName === 'THAIGUARD-UI');
 
@@ -117,7 +117,9 @@ export class Controller {
     // Capture phase on window: we run before the site's own handlers.
     window.addEventListener('paste', (e) => this.onPaste(e), true);
     window.addEventListener('keydown', (e) => this.onKeydown(e), true);
-    window.addEventListener('click', (e) => this.onClick(e), true);
+    // The send button is caught at the moment of the press, whichever event the site acts on: pointer, mouse, touch or click.
+    for (const type of PRESS_EVENTS) window.addEventListener(type, (e) => this.onPress(e), true);
+    window.addEventListener('submit', (e) => this.onSubmit(e), true);
     document.addEventListener('input', (e) => this.onInput(e), true);
     document.addEventListener('focusin', (e) => {
       if (!e.isTrusted || fromOurUi(e)) return;
@@ -159,6 +161,10 @@ export class Controller {
     });
   }
 
+  /** While a press is being handled (and a moment after), the rest of it is swallowed. */
+  private pressUntil = 0;
+  /** Our own re-send (a click on the send button, which may submit a form) is let through until then. */
+  private passUntil = 0;
   private resumeTimer = 0;
 
   /** Shows (or clears) the "protection is paused" indicator, and schedules the end of a timed pause. */
@@ -757,28 +763,63 @@ export class Controller {
     void this.gate(editor, { main });
   }
 
-  private onClick(e: MouseEvent) {
+  /**
+   * A press on a button, in any of the events a site may act on. If it is the send button of a box that holds text, the press is stopped
+   * before the site sees it and the message is checked (the review window opens). The decision is made from the element that was
+   * hit, now: the button may not have existed a moment ago, and may be replaced on every keystroke. The rest of the same press
+   * (mouse up, click) is swallowed too, so the site cannot send on a later event of the same press, and the message is
+   * checked once.
+   */
+  private onPress(e: Event) {
     if (!this.on || !this.trusted(e) || fromOurUi(e)) return;
-    const target = e.target as Element | null;
+    const target = (e.composedPath()[0] ?? e.target) as Element | null;
     const button = target?.closest?.<HTMLElement>('button, [role="button"], input[type="submit"]');
     if (!button) return;
+    const holding = this.gating || !!ui.get().review || Date.now() < this.pressUntil;
 
-    if (this.site.sendButtonSelectors.length && button.matches(this.site.sendButtonSelectors.join(','))) {
-      const editor = findMainComposer(this.site) ?? findComposer(this.site);
-      if (!editor || !getComposerText(editor).trim()) return;
+    const main = this.social ? null : (findMainComposer(this.site) ?? findComposer(this.site));
+    if (main && isSendButton(this.site, button, main)) {
+      if (!holding && !getComposerText(main).trim()) return; // nothing to send: the button is a microphone or does nothing
       e.preventDefault();
       e.stopImmediatePropagation();
-      void this.gate(editor, { main: true });
+      if (!holding) {
+        this.pressUntil = Date.now() + PRESS_MS;
+        void this.gate(main, { main: true });
+      }
       return;
     }
-    // A Send/Save button next to another box the user typed in (e.g. under an edited message).
+
+    // A Send/Save button next to another box the user typed in (e.g. under an edited message, or a social comment box).
     const editor = this.lastEditable;
     if (!editor?.isConnected || editor === findMainComposer(this.site) || !isSubmitLike(button) || !isNear(button, editor, this.social ? 12 : 6)) return;
+    if (holding) {
+      if (this.gating || ui.get().review || Date.now() < this.pressUntil) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
+      return;
+    }
     const text = getComposerText(editor);
     if (!text.trim() || this.localSpans(text).length === 0) return;
     e.preventDefault();
     e.stopImmediatePropagation();
+    this.pressUntil = Date.now() + PRESS_MS;
     void this.gate(editor, { main: false, button });
+  }
+
+  /** A form submitted by the user (the button may carry no label at all): if its box holds text, it is checked first. */
+  private onSubmit(e: Event) {
+    if (!this.on || !this.trusted(e) || Date.now() < this.passUntil) return; // our own re-send passes
+    const form = e.target;
+    if (!(form instanceof HTMLFormElement) || fromOurUi(e)) return;
+    const main = this.social ? null : (findMainComposer(this.site) ?? findComposer(this.site));
+    if (!main || !form.contains(main) || !getComposerText(main).trim()) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (!this.gating && !ui.get().review && Date.now() >= this.pressUntil) {
+      this.pressUntil = Date.now() + PRESS_MS;
+      void this.gate(main, { main: true });
+    }
   }
 
   private async gate(editor: HTMLElement, route: SendRoute) {
@@ -840,15 +881,19 @@ export class Controller {
   private resend(editor: HTMLElement, route: SendRoute, replacements: Replacement[]) {
     if (this.selfTestActive) return; // the self-test never sends anything
     if (!route.main) {
-      if (route.button) setTimeout(() => route.button!.click(), 80);
+      if (route.button) {
+        this.passUntil = Date.now() + 1500; // the button may submit a form: our own, not to be caught again
+        setTimeout(() => pressButton(route.button!), 80);
+      }
       else ui.toast({ tone: 'info', message: tr('ตรวจแล้ว กด Enter อีกครั้งเพื่อส่ง', 'Checked. Press Enter again to send') }, 4000);
       return;
     }
     const userSel = this.site.userMessageSelectors.join(',');
     const before = userSel ? document.querySelectorAll(userSel).length : 0;
     setTimeout(() => {
-      const button = findSendButton(this.site);
-      if (button && !button.disabled) button.click();
+      const button = findSendButtonNear(this.site, editor);
+      this.passUntil = Date.now() + 1500; // a form submitted by our own click is ours: it must not be caught again
+      if (button && !(button as HTMLButtonElement).disabled) pressButton(button);
       else {
         editor.focus();
         for (const type of ['keydown', 'keypress', 'keyup'] as const) {
@@ -964,30 +1009,15 @@ export class Controller {
   }
 }
 
+const PRESS_EVENTS = ['pointerdown', 'mousedown', 'touchstart', 'pointerup', 'mouseup', 'touchend', 'click'] as const;
+const PRESS_MS = 1000;
+
 const sessionId = Math.random().toString(36).slice(2, 8);
 
 function countTypes(spans: Span[]): Partial<Record<EntityType, number>> {
   const c: Partial<Record<EntityType, number>> = {};
   for (const s of spans) c[s.type] = (c[s.type] ?? 0) + 1;
   return c;
-}
-
-function isSubmitLike(b: HTMLElement): boolean {
-  const label = `${b.getAttribute('aria-label') ?? ''} ${b.getAttribute('data-testid') ?? ''} ${b.textContent ?? ''}`;
-  return (b as HTMLButtonElement).type === 'submit' || SUBMIT_WORDS.test(label);
-}
-
-/** The button sits within a few levels of the box (same edit form), not anywhere on the page. */
-function isNear(button: Element, editor: Element, levels = 6): boolean {
-  // In the same dialog (a Facebook post composer: the Post button sits in the dialog's footer).
-  const dialog = editor.closest('[role="dialog"]');
-  if (dialog && dialog.contains(button)) return true;
-  let a: Element | null = editor;
-  for (let i = 0; i < levels && a; i++) {
-    a = a.parentElement;
-    if (a?.contains(button)) return true;
-  }
-  return false;
 }
 
 type Caret = { start: number; end: number } | Range | null;

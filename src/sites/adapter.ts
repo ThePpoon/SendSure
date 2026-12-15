@@ -46,15 +46,6 @@ export function findComposer(a: SiteAdapter): HTMLElement | null {
   return null;
 }
 
-export function findSendButton(a: SiteAdapter): HTMLButtonElement | null {
-  if (!a.sendButtonSelectors.length) return null;
-  for (const sel of a.sendButtonSelectors) {
-    const el = document.querySelector<HTMLButtonElement>(sel);
-    if (el && el.isConnected) return el;
-  }
-  return null;
-}
-
 export function getComposerText(el: HTMLElement): string {
   if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) return el.value;
   // innerText keeps paragraph breaks the way the user sees them.

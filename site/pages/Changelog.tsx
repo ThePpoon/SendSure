@@ -15,6 +15,7 @@ export default function Changelog() {
           [
             t('“AI ตรวจไม่ทัน” บนข้อความยาว: โมเดลทำงานหลายเธรด (เร็วขึ้นประมาณ 2.7 เท่า) ตรวจล่วงหน้าตอนหยุดพิมพ์ จึงตอบทันทีเมื่อกด Enter ประมาณเวลารอตามความยาวข้อความ และยกเลิกงานที่ไม่มีใครรอแล้ว', '“AI check did not finish” on long text: the model now runs on several threads (about 2.7× faster), checks while you pause typing so Enter answers at once, waits as long as the text needs, and cancels work nobody waits for'),
             t('โมเดล AI ทำงานบน CPU ที่ไม่มี GPU ได้ (build ONNX Runtime ที่ถูกต้อง)', 'The AI model runs on a CPU without a GPU (the right ONNX Runtime build)'),
+            t('การคลิกปุ่มส่งด้วยเมาส์ถูกดักไม่ครบบน ChatGPT, Gemini และ Perplexity (Enter ถูกดักปกติ): ตอนนี้ดักตั้งแต่ตอนกด ไม่ขึ้นกับป้ายปุ่ม ภาษา หรือเวลาที่ปุ่มปรากฏ และดักการส่งฟอร์มด้วย', 'A mouse click on the send button was not always caught on ChatGPT, Gemini and Perplexity (Enter was): it is now caught at the press, whatever the button’s label, language or when it appears, and form submits are caught too'),
             t('ไฟล์แรกที่แนบอ่านไม่ได้เมื่อหน้า offscreen ต้องถูกสร้างตอนนั้น', 'The first attachment could fail to read when the offscreen page had to be created on demand'),
           ],
         ],

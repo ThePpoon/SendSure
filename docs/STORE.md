@@ -28,10 +28,10 @@ Found while writing this file; updated for 0.2.0. Items 2–4 can get the listin
 3. **Placeholders are still in the code and policy.** `DEFAULT_API_BASE = 'https://sendsure.example'` (`src/team/store.ts`),
    `SITE.url`, the four `@sendsure.example` addresses, the seller's legal name, address and tax ID (`site/config.ts`), and
    the policy itself is marked DRAFT for lawyer review. The Privacy policy URL below only works once the real domain is live.
-4. **No site is verified on its real page since the timing fix.** All nine are `mock_tested` in `site/supported-sites.json`: ChatGPT was checked
-   by hand on an earlier build; Claude, Gemini, Facebook and Instagram only on mock pages built on the sites' real editors; and Microsoft Copilot, Perplexity
-   and DeepSeek (new in 0.2.0) only on mock pages written from what those sites are known to render. Messenger has no browser test at all (it shares Facebook's
-   adapter; only the masking has a unit test). Run the popup's "ทดสอบ" self-test on each real site first, and cut any site that fails from the listing and from `host_permissions`.
+4. **Live-site status (see `site/supported-sites.json`).** Checked on the real sites on 2026-12-15: Claude, Facebook, Microsoft Copilot and DeepSeek (the Test button
+   passed). On ChatGPT, Gemini and Perplexity a real mouse click on the send button was found **not** to be caught (Enter was); that is fixed (the click is caught at the
+   press, whatever the button's label or when it appears) and **awaits a live re-test**, so those three stay `mock_tested`. Instagram and Messenger are still mock-only
+   (Messenger has no browser test; it shares Facebook's adapter). Do not list a site you have not re-checked, and cut any that fails the Test button from the listing and from `host_permissions`.
 5. **The CPU fix must be in the build you submit.** Without PR #4 (`ton-fix-ort-cpu`) the AI model cannot load on a machine without a real GPU
    (`GatherBlockQuantized` error). The 0.2.0 branch contains that fix; make sure it, or PR #4, is merged before you build the package.
 6. **Screenshots:** the interface is Thai by default with an English option (0.2.0). `STORE_LANG=en node scripts/store-screenshots.mjs` writes an English set to

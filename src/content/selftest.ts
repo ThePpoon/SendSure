@@ -1,6 +1,7 @@
 import { detectLocal } from '../pipeline/detect';
 import { tr } from '../i18n';
-import { findComposer, findSendButton, getComposerText } from '../sites/adapter';
+import { findComposer, getComposerText } from '../sites/adapter';
+import { findSendButtonNear, waitForSendButton } from '../sites/send';
 import { ui } from '../ui/store';
 import { modelLabel, type Controller } from './controller';
 
@@ -129,7 +130,9 @@ export async function runSelfTest(c: Controller): Promise<SelfTestResult[]> {
     if (site.kind === 'social') {
       add(tr('หาปุ่มส่งเจอ', 'Send button found'), true, tr('โซเชียล: ตรวจปุ่ม Post/Send/Comment ที่อยู่ข้างช่องที่พิมพ์', 'Social: checks the Post/Send/Comment button next to the box'));
     } else {
-      const button = findSendButton(site);
+      // Many sites show a microphone while the box is empty and build the send button once there is text (and rebuild it
+      // on every keystroke): the text is already in the box, so wait for the button to appear.
+      const button = await waitForSendButton(site, composer, 4000);
       add(tr('หาปุ่มส่งเจอ', 'Send button found'), !!button, button ? undefined : tr('ไม่เจอ — Enter ยังใช้ได้ แต่การคลิกปุ่มส่งจะไม่ถูกดัก', 'Not found: Enter still works, but clicks on the send button are not caught'));
     }
 
@@ -154,6 +157,39 @@ export async function runSelfTest(c: Controller): Promise<SelfTestResult[]> {
       add(tr('หน้ารีวิวขึ้น', 'Review window appears'), shown, shown ? tr(`${review!.spans.length} รายการ ใน ${Date.now() - t0} ms`, `${review!.spans.length} item${review!.spans.length === 1 ? '' : 's'} in ${Date.now() - t0} ms`) : tr('ไม่ขึ้นภายใน 6 วินาที', 'did not appear within 6 seconds'));
       if (review) review.resolve({ action: 'cancel' });
       await waitFor(() => !c.isGating, 3000);
+    }
+
+    // 5) A click on the send button is caught too: the same text is still in the box. Synthetic events stand in for the mouse (the
+    // self-test counts them as the user's); a guard behind SendSure blocks anything that gets past it, so nothing is ever sent.
+    if (site.kind !== 'social') {
+      if (!getComposerText(composer).includes('0142')) {
+        composer.focus();
+        document.execCommand('insertText', false, SAMPLE);
+      }
+      const button = await waitForSendButton(site, composer, 4000);
+      if (!button) {
+        add(tr('ดักการคลิกปุ่มส่ง', 'Catches a click on the send button'), false, tr('ไม่มีปุ่มส่งให้ทดสอบ — Enter ยังใช้ได้', 'There was no send button to test. Enter still works'));
+      } else {
+        const passed: string[] = [];
+        const guard = (e: Event) => {
+          passed.push(e.type);
+          e.preventDefault();
+          e.stopImmediatePropagation();
+        };
+        const types = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'] as const;
+        for (const t of types) window.addEventListener(t, guard, true);
+        const target = findSendButtonNear(site, composer) ?? button; // it may have been rebuilt since
+        for (const t of types) {
+          const init = { bubbles: true, cancelable: true, composed: true, button: 0 };
+          target.dispatchEvent(t.startsWith('pointer') ? new PointerEvent(t, { ...init, pointerType: 'mouse', isPrimary: true }) : new MouseEvent(t, init));
+        }
+        for (const t of types) window.removeEventListener(t, guard, true);
+        const shown = passed.length === 0 && (await waitFor(() => !!ui.get().review, 6000));
+        add(tr('ดักการคลิกปุ่มส่งก่อนเว็บส่ง', 'Catches a click on the send button before the site sends'), passed.length === 0 && shown, passed.length ? tr(`SendSure ไม่ได้ดัก (${passed.join(', ')}) ตัวกันของการทดสอบบล็อกไว้แล้ว ไม่มีอะไรถูกส่ง`, `SendSure did not catch ${passed.join(', ')} (the test’s own guard blocked it, so nothing was sent)`) : shown ? undefined : tr('คลิกแล้วแต่หน้ารีวิวไม่ขึ้น', 'The click was caught but no review window appeared'));
+        const r = ui.get().review;
+        if (r) r.resolve({ action: 'cancel' });
+        await waitFor(() => !c.isGating, 3000);
+      }
     }
   } finally {
     clear(composer);

@@ -30,9 +30,23 @@ jwt_expiry = 3600
 enable_refresh_token_rotation = true
 enable_signup = true
 
+# Sign-in limits (Supabase counts per IP address; we store none). The hosted project has the same settings under
+# Authentication → Rate Limits. Values are per hour unless noted; see docs/LAUNCH.md.
+[auth.rate_limit]
+email_sent = 4
+sign_in_sign_ups = 30
+token_verifications = 30
+token_refresh = 150
+
+# Two-step sign-in with an authenticator app (TOTP). Required in the console for owners, admins and staff.
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
+
 [auth.email]
 enabled = true
-enable_confirmations = false
+# An address must be confirmed before it can sign in: nobody can sign up as someone else and use their invites.
+enable_confirmations = true
 otp_expiry = 3600
 
 [auth.external.google]

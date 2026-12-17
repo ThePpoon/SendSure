@@ -29,12 +29,14 @@ export class ApiError extends Error {
 }
 
 /** Calls our API as the signed-in user (POST by default). Throws ApiError(code) on failure; `detail` keeps the body. */
-export async function api<T = Record<string, unknown>>(session: Session, path: string, body: unknown = {}, method: 'GET' | 'POST' | 'PUT' = 'POST'): Promise<T> {
+export async function api<T = Record<string, unknown>>(session: Session, path: string, body: unknown = {}, method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' = 'POST'): Promise<T> {
   let r: Response;
   try {
+    // The newest token: after a second-factor check the session carries a fresh one.
+    const token = (await sb().auth.getSession()).data.session?.access_token ?? session.access_token;
     r = await fetch(`/api${path}`, {
       method,
-      headers: { ...(method === 'GET' ? {} : { 'content-type': 'application/json' }), authorization: `Bearer ${session.access_token}` },
+      headers: { ...(method === 'GET' ? {} : { 'content-type': 'application/json' }), authorization: `Bearer ${token}` },
       body: method === 'GET' ? undefined : JSON.stringify(body),
     });
   } catch {
@@ -71,6 +73,8 @@ export interface Invite {
   expires_at: string;
 }
 export interface Subscription {
+  /** null for the card-less trial. */
+  stripe_subscription_id: string | null;
   status: string;
   billing_interval: 'month' | 'year' | null;
   seats: number;

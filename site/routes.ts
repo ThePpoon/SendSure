@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react';
+import { POSTS, postPath } from './blog/posts';
 import type { Lang } from './i18n';
 
 /**
@@ -102,11 +103,38 @@ export const ROUTES: Route[] = [
     load: () => import('./pages/docs/Admin'),
   },
   {
+    path: '/uninstall/',
+    noindex: true,
+    meta: {
+      th: { title: 'เสียดายที่คุณไป — SendSure', description: 'ถอนการติดตั้ง SendSure แล้ว บอกเหตุผลให้เราได้ถ้าต้องการ ไม่ระบุตัวตน' },
+      en: { title: 'Sorry to see you go — SendSure', description: 'SendSure was uninstalled. Tell us why if you like: anonymous and optional.' },
+    },
+    load: () => import('./pages/Uninstall'),
+  },
+  {
+    path: '/sites/',
+    priority: 0.7,
+    meta: {
+      th: { title: 'เว็บไซต์ที่รองรับ — SendSure', description: 'SendSure ใช้ได้กับ ChatGPT, Claude, Gemini, Facebook, Instagram และ Messenger หรือไม่ พร้อมสถานะและวันที่ตรวจล่าสุด' },
+      en: { title: 'Supported sites — SendSure', description: 'Whether SendSure works on ChatGPT, Claude, Gemini, Facebook, Instagram and Messenger, with the status and date of the last check.' },
+    },
+    load: () => import('./pages/Sites'),
+  },
+  {
+    path: '/templates/',
+    priority: 0.7,
+    meta: {
+      th: { title: 'แม่แบบกฎสำหรับองค์กรไทย — SendSure', description: 'แม่แบบกฎสำหรับโรงพยาบาล ธนาคาร โรงเรียน ฝ่ายบุคคล สำนักงานกฎหมาย และหน่วยงานราชการ ดูตัวอย่างว่ากฎปิดข้อมูลอะไรบ้าง' },
+      en: { title: 'Rule templates for Thai organisations — SendSure', description: 'Starter rules for hospitals, banks, schools, HR, law firms and government agencies. Preview exactly what each rule hides.' },
+    },
+    load: () => import('./pages/Templates'),
+  },
+  {
     path: '/changelog/',
     priority: 0.5,
     meta: {
       th: { title: 'มีอะไรใหม่ — SendSure', description: 'บันทึกการเปลี่ยนแปลงของ SendSure ในแต่ละรุ่น' },
-      en: { title: 'Changelog — SendSure', description: 'What changed in each SendSure release.' },
+      en: { title: 'Changelog — SendSure', description: 'What changed in each SendSure release: new features, security improvements and fixes, newest first.' },
     },
     load: () => import('./pages/Changelog'),
   },
@@ -155,6 +183,23 @@ export const ROUTES: Route[] = [
     },
     load: () => import('./pages/app/Console'),
   },
+  {
+    path: '/blog/',
+    priority: 0.7,
+    meta: {
+      th: { title: 'บล็อก: ใช้ AI อย่างปลอดภัยและเรื่อง PDPA — SendSure', description: 'บทความสั้นเรื่อง PDPA การใช้ AI ที่ทำงาน และสิ่งที่ไม่ควรวางลงแชตบอต พร้อมตัวอย่างสมมติ' },
+      en: { title: 'Blog: using AI safely and the PDPA — SendSure', description: 'Short articles on the PDPA, using AI at work, and what not to paste into a chatbot, with fabricated examples.' },
+    },
+    load: () => import('./pages/Blog'),
+  },
+  ...POSTS.map(
+    (p): Route => ({
+      path: postPath(p.slug),
+      priority: 0.6,
+      meta: { th: { title: `${p.th.title} — SendSure`, description: p.th.summary }, en: { title: `${p.en.title} — SendSure`, description: p.en.summary } },
+      load: () => import('./pages/BlogPost'),
+    }),
+  ),
 ];
 
 export const NOT_FOUND: Omit<Route, 'path'> = {

@@ -210,6 +210,31 @@ stripe listen --forward-to localhost:8788/api/stripe/webhook   # Stripe CLI: ไ
 - งานรายวัน (แจ้งใกล้หมดอายุ + ลบสถิติที่เกิน 13 เดือน): `POST /api/cron/daily` พร้อม `Authorization: Bearer $CRON_SECRET` · production เรียกโดย GitHub Actions `.github/workflows/daily-jobs.yml` ทุกวัน 09:00 น. (ต้องตั้ง repository secrets `SENDSURE_API_URL` และ `CRON_SECRET`) · ในเครื่อง: `npm run cron:daily`
 - test ฐานข้อมูล (`tests/unit/db/`) รัน migration จริงใน PGlite (Postgres แบบ WASM) ไม่ต้องใช้ Docker · test API (`tests/unit/server/`) ใช้ Stripe/Supabase/Resend ปลอม
 
+- **ทดลองใช้ 14 วันไม่ใช้บัตร:** `POST /api/orgs/:id/trial` สร้างแถว `subscriptions` สถานะ `trialing` ที่ไม่มี Stripe subscription · วันสิ้นสุด = วันหมดอายุของใบอนุญาต (ไม่มี grace) · หนึ่งครั้งต่อองค์กรและต่อคน · งานรายวันส่งอีเมลเตือน 3 วันก่อน วันสุดท้าย และเมื่อหมด (`server/trial.ts`)
+
+- **แม่แบบกฎ:** `src/org/templates.ts` (โรงพยาบาล ธนาคาร โรงเรียน HR สำนักงานกฎหมาย ราชการ; ข้อมูลสมมติ) ใช้ร่วมกันโดยคอนโซล (นำเข้าคลิกเดียว) และหน้า `/templates/` (ตัวอย่างจากตัวตรวจจริง) · test ตรวจว่าทุกแม่แบบผ่านการตรวจกฎเดียวกับ API
+
+- **รายงาน PDPA รายเดือน:** `src/report/pdfReport.ts` (pdf-lib, ฟอนต์ Anuphan/Inter Tight แบบฝังเต็ม ไม่ใช้ shaping) สร้างในเบราว์เซอร์จาก `org_stats` ไทย/อังกฤษ · โหลดเฉพาะตอนกดดาวน์โหลด
+
+- **หน้าเว็บที่รองรับ (`/sites/`):** แก้ไฟล์เดียว `site/supported-sites.json` (สถานะ `working`/`mock_tested`/`degraded`/`broken` + วันที่ตรวจบนเว็บจริง + หมายเหตุไทย/อังกฤษ) แล้ว `npm run site:build` · build ล้มพร้อมข้อความที่อ่านได้ถ้าไฟล์ผิด · ห้ามใส่ `working` โดยไม่มีวันที่ตรวจ
+
+- **หน้าหลังถอนการติดตั้ง (`/uninstall/`):** `chrome.runtime.setUninstallURL` ตั้งที่ `src/uninstall.ts` (ไม่มี query ใดๆ ไม่ขอสิทธิ์เพิ่ม ไม่ส่งข้อมูลเอง) · ฟอร์มส่ง `POST /api/feedback` เหตุผลตายตัว + ข้อความสั้น ≤500 ตัวอักษร ไม่เก็บ IP · เจ้าหน้าที่ดู `GET /api/admin/feedback`
+
+- **บล็อก (`/blog/`):** เพิ่มบทความโดยเติมใน `site/blog/posts.ts` (ไทย+อังกฤษ) หน้า sitemap RSS (`/blog/rss.xml`, `/en/blog/rss.xml`) และ structured data (BlogPosting) ตามมาเอง · test ตรวจว่าตัวอย่างเป็นข้อมูลสมมติและมีข้อความ “ไม่ใช่คำปรึกษาทางกฎหมาย”
+
+- **การเข้าถึง (WCAG 2.2 AA):** `tests/site/a11y.spec.ts` รัน axe-core กับทุกหน้า (ไทย+อังกฤษ) และหน้าจอคอนโซลทุกแท็บ + ทดสอบ skip link, ลำดับ Tab/โฟกัสที่มองเห็น, reduced motion, zoom 200% · ปุ่มข้ามไปเนื้อหา, ตารางมีหัวคอลัมน์, สี `--faint` เข้มขึ้นให้ได้ 4.5:1 · ยังไม่ได้ทดสอบกับ screen reader จริง (ดูรายงานสรุป)
+
+### ความปลอดภัยของ API และคอนโซล (ตรวจ OWASP Top 10 + ASVS L2: [`docs/SECURITY-AUDIT.md`](docs/SECURITY-AUDIT.md))
+
+- **MFA (TOTP ผ่าน Supabase):** บังคับสำหรับ owner/admin/staff ทั้งใน API (`member()`, `staff()`), ในฐานข้อมูล (`is_aal2()` ใน RLS) และในคอนโซล (`site/pages/app/mfa.tsx`) · สมาชิกเปิดเองได้ · การแสดงคีย์ แก้ข้อมูลใบเสร็จ เปิด portal และลบองค์กรต้องมีรหัส TOTP ใหม่ภายใน 5 นาที (`requireFresh`)
+- **Audit log:** ตาราง `audit_log` (ใคร/ทำอะไร/เมื่อไร ห้ามมีเนื้อหา) เขียนโดย API และฟังก์ชัน SQL ของสมาชิก · แอดมินดูได้ในแท็บ "ประวัติการใช้งาน" · เก็บ 24 เดือน
+- **Rate limit:** ตัวนับต่อผู้ใช้/ใบอนุญาต (`rate_hit()`) ไม่เก็บ IP · ต่อ IP ตั้งที่ Cloudflare ดู [`docs/LAUNCH.md`](docs/LAUNCH.md) §12
+- **CORS:** `/api/ext/*` ตอบเฉพาะ origin ของส่วนขยาย ตั้ง `EXTENSION_ORIGINS=chrome-extension://<id>` (ว่าง = ปิด) · ทุก response ของ API มี security headers ในตัว
+- **CSP เข้ม:** ไม่มี `unsafe-inline`; `npm run test:site` โหลดทุกหน้าด้วย header จริงและล้มเมื่อมี violation
+- **คีย์ใบอนุญาตหลายดอก:** `PRODUCTION_KEYS` ใน `src/license/key.ts` ตาม key id หมุนคีย์ได้โดยใบอนุญาตเดิมไม่เสีย (ขั้นตอน: `docs/LAUNCH.md` §11) · build ร้านค้าไม่เชื่อ `dev1`
+- **สำรอง/กู้ข้อมูล:** `npm run db:drill` ทดสอบ dump → ลบ → restore กับ Postgres จริงใน Docker ด้วยข้อมูลสมมติ (ขั้นตอนจริง: `docs/LAUNCH.md` §15) · แผนรับมือเหตุละเมิดข้อมูลและแจ้ง PDPC ใน 72 ชั่วโมง: §14
+- **เส้นทางผู้ใช้ในเบราว์เซอร์:** `npm run test:site` (Playwright โปรเจกต์ `site`: เว็บที่ build แล้ว + API/Supabase จำลอง)
+
 ### แผน Team: ใบอนุญาต กฎจากคอนโซล สถิติ หลังบ้าน
 
 ส่วนขยายที่ **ไม่มีคีย์** ทำงานเหมือนเดิมทุกอย่างและไม่ติดต่อ server เลย · คีย์เปิดได้แค่ฟีเจอร์ Team
@@ -217,11 +242,11 @@ stripe listen --forward-to localhost:8788/api/stripe/webhook   # Stripe CLI: ไ
 | ส่วน | ที่อยู่ |
 |---|---|
 | รูปแบบคีย์ | `src/license/license.ts`: `SS1.<payload>.<ลายเซ็น Ed25519>` ตรวจในเครื่องด้วย public key ใน `src/license/key.ts` (ไม่ต้องต่อเน็ต) |
-| คีย์ลงนาม | `npx tsx scripts/license-keygen.ts [kid]` → private key ใส่ `.env` (`LICENSE_SIGNING_KEY`, `LICENSE_KEY_ID`) · public key ใส่ `key.ts` · **`dev1` เป็นคีย์พัฒนา: สร้างคีย์จริงก่อนเปิดตัวแล้วลบ dev1** |
+| คีย์ลงนาม | `npx tsx scripts/license-keygen.ts [kid]` → private key ใส่ `.env` (`LICENSE_SIGNING_KEY`, `LICENSE_KEY_ID`) · public key ใส่ `PRODUCTION_KEYS` ใน `key.ts` · **`dev1` เป็นคีย์พัฒนา: build ร้านค้าไม่เชื่อ dev1 อยู่แล้ว** (ใส่คีย์จริงก่อนเปิดตัว) |
 | ส่วนขยาย | `src/team/store.ts`: คีย์จาก Chrome policy (`license` ใน `managed_schema.json`) หรือวางในหน้าตั้งค่า → ซิงก์กฎทุก 6 ชม. (`alarms`, ไม่มีคำเตือนสิทธิ์) ผ่าน CORS ไม่ต้องขอ host permission · กฎที่ซิงก์ id ขึ้นต้น `team:` อ่านอย่างเดียว ใช้ได้ออฟไลน์ |
 | หมดอายุ | อายุ = สิ้นรอบบิล + 14 วัน · ซิงก์ได้คีย์ใหม่เองเมื่อต่ออายุ · หมดอายุ = หยุดซิงก์และสถิติ กฎที่ดาวน์โหลดไว้ยังใช้ |
 | สถิติ | เลือกเปิดโดยผู้ดูแลองค์กร · ส่งแค่ `{day, counts: {TYPE: n}}` นับเฉพาะหลังเปิด (`src/team/stats.ts`) · server รับเฉพาะวันที่/ประเภทที่รู้จัก/จำนวนเต็ม · ลบเมื่อเกิน 13 เดือนในงานรายวัน |
-| API | `PUT /api/orgs/:id/rules` (ตรวจด้วย `src/org/rules.ts` ตัวเดียวกับส่วนขยาย) · `POST /api/orgs/:id/license` · `POST /api/ext/sync` · `POST /api/ext/stats` · `/api/admin/*` |
+| API | `PUT /api/orgs/:id/rules` (ตรวจด้วย `src/org/rules.ts` ตัวเดียวกับส่วนขยาย) · `POST /api/orgs/:id/license` (`rotate`, `revoke`) · `PATCH`/`DELETE /api/orgs/:id` · `POST /api/ext/sync` · `POST /api/ext/stats` · `/api/admin/*` |
 | หลังบ้าน | คอนโซล `#/admin` เห็นเฉพาะ staff: MRR ลูกค้า คูปอง (Stripe promotion codes) คำขอเดโม · เพิ่ม staff: `insert into public.staff (user_id) select id from auth.users where email = 'you@…';` ใน Supabase Studio |
 
 **ทดสอบซิงก์ใบอนุญาตกับ Chrome ของคุณเอง (Linux):** `npm run build` → `chrome://extensions` เปิด Developer mode → Load unpacked `.output/chrome-mv3` → จด ID → ออกคีย์ในคอนโซลแท็บ "ติดตั้งให้ทีม" → สร้าง `/etc/opt/chrome/policies/managed/sendsure-dev.json` (Chromium: `/etc/chromium/policies/managed/`) เป็น `{"3rdparty":{"extensions":{"<ID>":{"apiBase":"http://localhost:8788","license":"SS1.…"}}}}` → `chrome://policy` กด Reload policies → หน้าตั้งค่าของ SendSure ต้องแสดงชื่อองค์กร · เลิกทดสอบ: ลบไฟล์แล้ว Reload policies · `apiBase` รับเฉพาะ https หรือ http://localhost

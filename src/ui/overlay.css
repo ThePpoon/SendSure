@@ -196,3 +196,7 @@
 .tg-panel.tg-max.tg-files .tg-fbody { flex: 1 1 auto; }
 .tg-panel.tg-max .tg-pdf-stage { max-height: none; }
 @media (max-width: 560px) { .tg-mac { padding-left: 14px; padding-right: 14px; } .tg-mac .tg-model { display: none; } }
+
+/* Logo layout (was an inline style) */
+.tg-logo, .tg-wordmark { display: inline-flex; flex: none; }
+.tg-wordmark svg { width: auto; display: block; }

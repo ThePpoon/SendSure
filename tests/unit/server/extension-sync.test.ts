@@ -100,7 +100,7 @@ describe('extension Team sync, end to end', () => {
 
     const cache = await team.syncTeam(w.clock.now);
     expect(cache).toMatchObject({ name: 'บริษัท ตัวอย่าง จำกัด', stats: true, version: 1 });
-    expect(sent).toEqual([{ path: '/api/ext/sync', body: { license: key } }]); // only the key
+    expect(sent).toEqual([{ path: '/api/ext/sync', body: { license: key, device: expect.stringMatching(/^[0-9a-f]{32}$/) } }]); // the key and a random install id
 
     const cfg = await orgStore.loadOrg();
     expect(cfg.rules.map((r) => r.id)).toEqual(['team:p']);
@@ -156,5 +156,113 @@ describe('extension Team sync, end to end', () => {
     await team.setUserLicense(key);
     await team.removeUserLicense();
     expect(await orgStore.loadOrg()).toEqual({ rules: [], allow: [] });
+  });
+
+  describe('deployment status (device counts)', () => {
+    it('the install id is made only when a licence syncs, is stable, and the server keeps only an org-specific hash', async () => {
+      await trustTestKey();
+      expect(await team.syncTeam(w.clock.now)).toBeNull(); // no licence: nothing sent, nothing created
+      expect(c.local.installId).toBeUndefined();
+      await team.setUserLicense(await issue());
+      await team.syncTeam(w.clock.now);
+      const id = c.local.installId as string;
+      expect(id).toMatch(/^[0-9a-f]{32}$/);
+      await team.syncTeam(w.clock.now);
+      expect(c.local.installId).toBe(id);
+      expect(w.db.devices.size).toBe(1); // the same install counts once
+      const [key] = [...w.db.devices.keys()];
+      expect(key).not.toContain(id);
+      expect(key!.split('|')[1]).toMatch(/^[0-9a-f]{64}$/);
+    });
+
+    it('a second install counts separately; a malformed id is refused; the same id in another organisation is a different hash', async () => {
+      await trustTestKey();
+      const lic = await issue();
+      const call = (device: unknown) => handle(req('POST', '/api/ext/sync', { body: { license: lic, device }, headers: { origin: 'chrome-extension://abc' } }), w.deps);
+      expect((await call('a'.repeat(32))).status).toBe(200);
+      expect((await call('b'.repeat(32))).status).toBe(200);
+      expect(w.db.devices.size).toBe(2);
+      for (const bad of ['short', 5, 'Z'.repeat(32), 'a'.repeat(33)]) expect((await call(bad)).status, String(bad)).toBe(400);
+      const other = await w.db.createOrg('Other', 'th', { id: 'u-admin', email: 'admin@example.com' });
+      const { sha256Hex } = await import('../../../server/http');
+      expect(await sha256Hex(`${orgId}:${'a'.repeat(32)}`)).not.toBe(await sha256Hex(`${other.id}:${'a'.repeat(32)}`));
+    });
+
+    it('the daily job forgets devices not seen for 90 days', async () => {
+      await trustTestKey();
+      const lic = await issue();
+      await handle(req('POST', '/api/ext/sync', { body: { license: lic, device: 'a'.repeat(32) }, headers: { origin: 'chrome-extension://abc' } }), w.deps);
+      w.clock.now += 91 * 86_400_000;
+      await handle(req('POST', '/api/cron/daily', { headers: { authorization: 'Bearer cron-secret' } }), w.deps);
+      expect(w.db.devices.size).toBe(0);
+    });
+  });
+
+  describe('revoking and rotating', () => {
+    /** A second signing key, as after a rotation of the server's key. */
+    async function newKey(kid: string) {
+      const pair = (await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify'])) as CryptoKeyPair;
+      const pkcs8 = Buffer.from(new Uint8Array(await crypto.subtle.exportKey('pkcs8', pair.privateKey))).toString('base64');
+      const jwk = await crypto.subtle.exportKey('jwk', pair.publicKey);
+      return { kid, pkcs8, pub: jwk.x! };
+    }
+
+    it('"rotate key" in the console: the old key can no longer sync but still verifies offline; the new one works', async () => {
+      await trustTestKey();
+      const oldKey = await issue();
+      await team.setUserLicense(oldKey);
+      await team.syncTeam(w.clock.now);
+      const fresh = (await (await handle(req('POST', `/api/orgs/${orgId}/license`, { token: 'tok-owner', body: { rotate: true } }), w.deps)).json()) as { license: string };
+      expect(fresh.license).not.toBe(oldKey);
+
+      expect((await team.syncTeam(w.clock.now))?.error).toBe('revoked'); // the server refuses the old key…
+      expect((await team.currentLicense())?.check).toMatchObject({ ok: true, expired: false }); // …but it still verifies offline
+      expect((await orgStore.loadOrg()).rules).toHaveLength(1); // and the rules already downloaded keep protecting
+
+      await team.setUserLicense(fresh.license);
+      expect((await team.syncTeam(w.clock.now))?.error).toBeUndefined();
+    });
+
+    it('"revoke all keys" without a new one: every device stops syncing, nothing new is shown', async () => {
+      await trustTestKey();
+      await team.setUserLicense(await issue());
+      await team.syncTeam(w.clock.now);
+      const r = await handle(req('POST', `/api/orgs/${orgId}/license`, { token: 'tok-owner', body: { revoke: true } }), w.deps);
+      expect(await r.json()).toEqual({ revoked: true });
+      expect((await team.syncTeam(w.clock.now))?.error).toBe('revoked');
+      expect(w.db.auditLog.map((e) => e.action)).toContain('licence.revoke');
+    });
+
+    it('rotating the signing key: licences from the old key keep working, and sync re-signs them under the new key', async () => {
+      await trustTestKey();
+      const oldKey = await issue();
+      await team.setUserLicense(oldKey);
+      const next = await newKey('test2');
+      const { LICENSE_PUBLIC_KEYS } = await import('../../../src/license/key');
+      LICENSE_PUBLIC_KEYS.test2 = next.pub; // step 1: the new public key ships in the extension
+      w.env.LICENSE_SIGNING_KEY = next.pkcs8; // step 2: the server switches to the new private key
+      w.env.LICENSE_KEY_ID = 'test2';
+
+      expect((await team.currentLicense())?.check).toMatchObject({ ok: true }); // old licence still verifies
+      const cache = await team.syncTeam(w.clock.now);
+      expect(cache?.error).toBeUndefined();
+      expect((await import('../../../src/license/license')).parseLicense(cache!.license)?.payload.kid).toBe('test2');
+      expect((await team.currentLicense())?.check).toMatchObject({ ok: true }); // …and the renewal is the one in force or equal
+      delete (LICENSE_PUBLIC_KEYS as Record<string, string>).test2;
+    });
+
+    it('a renewal signed by a key this extension does not know yet never replaces a working licence', async () => {
+      await trustTestKey();
+      const oldKey = await issue();
+      await team.setUserLicense(oldKey);
+      const next = await newKey('test3'); // the server rotated before this extension was updated
+      w.env.LICENSE_SIGNING_KEY = next.pkcs8;
+      w.env.LICENSE_KEY_ID = 'test3';
+      await team.syncTeam(w.clock.now);
+      const lic = await team.currentLicense();
+      expect(lic?.key).toBe(oldKey);
+      expect(lic?.check).toMatchObject({ ok: true, expired: false });
+      expect((await orgStore.loadOrg()).rules).toHaveLength(1);
+    });
   });
 });

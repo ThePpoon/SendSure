@@ -1,6 +1,6 @@
 import { SITE } from '../site/config';
 import type { Db, Org, Subscription } from './db';
-import { graceEndsAt, isEntitled } from './entitlement';
+import { graceEndsAt, isCardlessTrial, isEntitled } from './entitlement';
 import { money, sendMail, templates } from './email';
 import type { Env } from './env';
 import { HttpError } from './http';
@@ -49,7 +49,8 @@ async function ensureCustomer(d: Deps, org: Org, fallbackEmail: string): Promise
 
 export async function startCheckout(d: Deps, org: Org, user: { email: string }, interval: Interval, seats: number, method: Method): Promise<{ url: string }> {
   const sub = await d.db.getSubscription(org.id);
-  if (sub && isEntitled(sub, d.now())) throw new HttpError(409, 'already_subscribed');
+  // A card-less trial can be upgraded to a paid plan; anything else that's live can't be bought twice.
+  if (sub && isEntitled(sub, d.now()) && !isCardlessTrial(sub)) throw new HttpError(409, 'already_subscribed');
   if (!org.billing_name || !org.billing_address) throw new HttpError(400, 'billing_details_required');
   const members = await d.db.countMembers(org.id);
   if (seats < members) throw new HttpError(400, 'seats_below_members');
@@ -89,10 +90,11 @@ export async function startCheckout(d: Deps, org: Org, user: { email: string }, 
   return { url: inv.hosted_invoice_url };
 }
 
-async function requireSub(d: Deps, orgId: string): Promise<Subscription> {
+async function requireSub(d: Deps, orgId: string): Promise<Subscription & { stripe_subscription_id: string }> {
   const sub = await d.db.getSubscription(orgId);
   if (!sub || sub.status === 'canceled') throw new HttpError(409, 'no_subscription');
-  return sub;
+  if (!sub.stripe_subscription_id) throw new HttpError(409, 'trial_no_billing'); // a card-less trial has nothing to change in Stripe
+  return sub as Subscription & { stripe_subscription_id: string };
 }
 
 export async function changeSeats(d: Deps, orgId: string, seats: number): Promise<void> {
@@ -152,7 +154,7 @@ export async function syncSubscription(d: Deps, subscriptionId: string, knownOrg
   if (!orgId) return null;
   const prev = await d.db.getSubscription(orgId);
   // Another (older) subscription of the same org finishing must not overwrite the current one.
-  if (prev && prev.stripe_subscription_id !== s.id && isEntitled(prev, d.now()) && s.status === 'canceled') return prev;
+  if (prev && prev.stripe_subscription_id && prev.stripe_subscription_id !== s.id && isEntitled(prev, d.now()) && s.status === 'canceled') return prev;
   const item = s.items.data[0];
   // Invoice-billed (PromptPay) subscriptions are "active" in Stripe from the moment they're created. Until
   // the first invoice is paid we keep them "incomplete", so Team features start only once paid.
@@ -173,6 +175,9 @@ export async function syncSubscription(d: Deps, subscriptionId: string, knownOrg
     currency: item?.price?.currency ?? null,
   };
   await d.db.upsertSubscription(row);
+  if (!prev || prev.status !== row.status || prev.seats !== row.seats || prev.cancel_at_period_end !== row.cancel_at_period_end) {
+    await d.db.audit({ org_id: orgId, actor_id: null, action: 'plan.change', meta: { from: prev?.status ?? 'none', to: row.status, seats: row.seats, cancel_at_period_end: row.cancel_at_period_end } });
+  }
   return { ...row, expiring_notice_for: prev?.expiring_notice_for ?? null };
 }
 

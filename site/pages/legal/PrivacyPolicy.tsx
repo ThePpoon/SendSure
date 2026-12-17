@@ -207,8 +207,8 @@ export default function PrivacyPolicy() {
         <h3 id="extension-team">{t('ส่วนขยายในแผน Team', 'The extension on a Team plan')}</h3>
         <p>
           {t(
-            'เมื่อใส่คีย์ใบอนุญาตของแผน Team ส่วนขยายจะติดต่อ SendSure เพื่อรับกฎขององค์กร โดยส่งคีย์ใบอนุญาตเท่านั้น ถ้าผู้ดูแลขององค์กรเปิดสถิติ ส่วนขยายจะส่งเพิ่มเฉพาะ วันที่ ประเภทข้อมูล (เช่น “เบอร์โทร”) และจำนวนครั้งที่ปิดข้อมูลก่อนส่ง เช่น “14 ธ.ค. · เบอร์โทร · 3” โดยนับเฉพาะตั้งแต่วันที่เปิด',
-            'With a Team licence key, the extension contacts SendSure to fetch the organisation’s rules, sending only the licence key. If the organisation’s admins turn stats on, it also sends a date, a data type (e.g. “phone number”) and how many times that type was hidden before sending, e.g. “14 Dec · phone numbers · 3”, counting only from the day stats were turned on.',
+            'เมื่อถอนการติดตั้ง Chrome จะเปิดหน้า “เสียดายที่คุณไป” บนเว็บไซต์ของเรา (ส่วนขยายไม่ได้ส่งอะไรไปเอง ที่อยู่หน้านั้นไม่มีรหัสใดๆ) ถ้าคุณเลือกส่งความคิดเห็น เราเก็บเหตุผลและข้อความสั้นๆ โดยไม่ระบุตัวตน เมื่อใส่คีย์ใบอนุญาตของแผน Team ส่วนขยายจะติดต่อ SendSure เพื่อรับกฎขององค์กร โดยส่งคีย์ใบอนุญาตกับรหัสสุ่มของการติดตั้ง (ใช้นับจำนวนเครื่อง) เท่านั้น ถ้าผู้ดูแลขององค์กรเปิดสถิติ ส่วนขยายจะส่งเพิ่มเฉพาะ วันที่ ประเภทข้อมูล (เช่น “เบอร์โทร”) และจำนวนครั้งที่ปิดข้อมูลก่อนส่ง เช่น “14 ธ.ค. · เบอร์โทร · 3” โดยนับเฉพาะตั้งแต่วันที่เปิด',
+            'When you uninstall, Chrome opens a “Sorry to see you go” page on our site (the extension sends nothing itself, and that address carries no identifier). If you choose to send feedback we keep the reason and a short comment, anonymously. With a Team licence key, the extension contacts SendSure to fetch the organisation’s rules, sending only the licence key and a random install id (used to count devices in the console). If the organisation’s admins turn stats on, it also sends a date, a data type (e.g. “phone number”) and how many times that type was hidden before sending, e.g. “14 Dec · phone numbers · 3”, counting only from the day stats were turned on.',
           )}
         </p>
         <p>
@@ -264,12 +264,23 @@ export default function PrivacyPolicy() {
           <li>{t('บัญชีและกฎขององค์กร: ตลอดการใช้บริการ และลบภายใน 90 วันหลังยกเลิก', 'Accounts and organisation rules: while you use the service, deleted within 90 days of cancelling')}</li>
           <li>{t('เอกสารการชำระเงินและภาษี: ตามที่กฎหมายภาษีและการบัญชีกำหนด (โดยทั่วไป 5 ปี)', 'Billing and tax records: as tax and accounting law requires (usually 5 years)')}</li>
           <li>{t('สถิติขององค์กร: 13 เดือน', 'Organisation stats: 13 months')}</li>
+          <li>
+            {t(
+              'ประวัติการใช้งานของผู้ดูแล (ใครเปลี่ยนกฎ คีย์ แผน สมาชิก เมื่อไร มีอีเมลของผู้ทำรายการ ไม่มีเนื้อหาที่ผู้ใช้พิมพ์): 24 เดือน',
+              'Admin activity log (who changed rules, keys, plan or members, and when, with the actor’s email, never anything users typed): 24 months',
+            )}
+          </li>
+          <li>{t('รหัสสุ่มของการติดตั้งส่วนขยายที่ใช้แผน Team (เก็บเป็นแฮชเฉพาะองค์กร ใช้นับจำนวนเครื่องในคอนโซล ไม่ระบุตัวบุคคล): ลบเมื่อไม่ซิงก์ 90 วัน', 'Random install ids of extensions using the Team plan (kept only as an organisation-specific hash, to count devices in the console; identifies no person): deleted after 90 days without a sync')}</li>
+          <li>{t('ความคิดเห็นตอนถอนการติดตั้ง (ไม่บังคับ ไม่ระบุตัวตน: เหตุผลที่เลือกและข้อความสั้นๆ ไม่มี IP หรือรหัสใดๆ): ไม่เกิน 12 เดือน', 'Uninstall feedback (optional and anonymous: the reason chosen and a short comment, no IP address or identifier): up to 12 months')}</li>
+          <li>{t('ตัวนับจำกัดอัตราการเรียก (ผูกกับรหัสผู้ใช้หรือใบอนุญาต ไม่ใช่ IP): 2 วัน', 'Rate-limit counters (tied to a user or licence ID, never an IP address): 2 days')}</li>
+          <li>{t('เมื่อลบองค์กร: สมาชิก กฎ ใบอนุญาต และสถิติถูกลบทันที ใบเสร็จและใบกำกับภาษีที่ออกแล้วเก็บไว้ตามกฎหมาย', 'When an organisation is deleted: members, rules, licences and stats are deleted at once; receipts and tax invoices already issued are kept as the law requires')}</li>
         </ul>
 
         <h2 id="security">{t('การรักษาความปลอดภัย', 'Security')}</h2>
         <p>
           {t('เราใช้มาตรการทางเทคนิคและการจัดการที่เหมาะสม รายละเอียดของส่วนขยายอยู่ที่หน้า', 'We use appropriate technical and organisational measures. Details for the extension are on the')}{' '}
           <A href="/security/">{t('ความปลอดภัย', 'Security page')}</A>
+          {t(' เจ้าของและผู้ดูแลองค์กรต้องยืนยันตัวตนสองชั้น (แอป Authenticator) ก่อนเข้าถึงคีย์ กฎ และการชำระเงิน ', ' Owners and admins must use two-step sign-in (an authenticator app) before they can reach keys, rules and billing. ')}
           {t(' หากเกิดการละเมิดข้อมูลส่วนบุคคล เราจะแจ้งสำนักงานคณะกรรมการคุ้มครองข้อมูลส่วนบุคคลภายใน 72 ชั่วโมงตามที่กฎหมายกำหนด', '. If a personal data breach occurs, we will notify the PDPC Office within 72 hours as the law requires.')}
         </p>
 

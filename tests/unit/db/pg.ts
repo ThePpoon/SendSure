@@ -15,6 +15,9 @@ create schema auth;
 create table auth.users (id uuid primary key, email text);
 create function auth.uid() returns uuid language sql stable as
   $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+-- Like Supabase: the whole claim set, from which policies read the authentication level (aal).
+create function auth.jwt() returns jsonb language sql stable as
+  $$ select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$;
 grant usage on schema auth to anon, authenticated, service_role;
 grant usage on schema public to anon, authenticated, service_role;
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
@@ -42,12 +45,13 @@ export async function freshDb(): Promise<PGlite> {
 }
 
 /** Run as a signed-in user (role authenticated, JWT subject = userId), like PostgREST does. */
-export async function asUser<T>(db: PGlite, userId: string | null, fn: () => Promise<T>): Promise<T> {
-  await db.exec(`set role ${userId ? 'authenticated' : 'anon'}; select set_config('request.jwt.claim.sub', '${userId ?? ''}', false);`);
+export async function asUser<T>(db: PGlite, userId: string | null, fn: () => Promise<T>, aal: 'aal1' | 'aal2' = 'aal2'): Promise<T> {
+  const claims = JSON.stringify({ sub: userId ?? '', aal });
+  await db.exec(`set role ${userId ? 'authenticated' : 'anon'}; select set_config('request.jwt.claim.sub', '${userId ?? ''}', false); select set_config('request.jwt.claims', '${claims}', false);`);
   try {
     return await fn();
   } finally {
-    await db.exec(`reset role; select set_config('request.jwt.claim.sub', '', false);`);
+    await db.exec(`reset role; select set_config('request.jwt.claim.sub', '', false); select set_config('request.jwt.claims', '', false);`);
   }
 }
 

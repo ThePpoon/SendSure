@@ -27,6 +27,61 @@ export default function Changelog() {
           ],
         ],
         [
+          t('คอนโซลใช้ง่ายขึ้น', 'Console usability'),
+          [t('กล่องยืนยันก่อนทำสิ่งที่ย้อนยาก (นำสมาชิกออก ยกเลิกแผน ออก/ยกเลิกคีย์) หน้าว่างที่บอกว่าควรทำอะไร และหน้าแจ้งข้อผิดพลาดพร้อมปุ่มลองอีกครั้ง', 'Confirmation dialogs before hard-to-undo actions (removing members, cancelling the plan, rotating or revoking keys), empty states that say what to do, and error screens with a retry button')],
+        ],
+        [
+          t('การเข้าถึง', 'Accessibility'),
+          [t('ปรับให้ตรง WCAG 2.2 AA: ปุ่มข้ามไปเนื้อหา คอนทราสต์สี หัวตาราง ลำดับหัวข้อ และตรวจอัตโนมัติทุกหน้า', 'Aligned with WCAG 2.2 AA: skip link, colour contrast, table headers, heading order, and automatic checks on every page')],
+        ],
+        [
+          t('บล็อก', 'Blog'),
+          [t('บล็อกเรื่อง PDPA และการใช้ AI อย่างปลอดภัย 3 บทความแรก (ไทย/อังกฤษ) พร้อม RSS', 'A blog on the PDPA and using AI safely, with three first articles (Thai and English) and RSS')],
+        ],
+        [
+          t('ถอนการติดตั้ง', 'Uninstall'),
+          [t('หลังถอนการติดตั้ง Chrome เปิดหน้าขอความคิดเห็นแบบไม่บังคับและไม่ระบุตัวตน (ไม่มีรหัสหรือคุกกี้)', 'After uninstalling, Chrome opens an optional, anonymous feedback page (no identifiers, no cookies)')],
+        ],
+        [
+          t('หน้าสถานะ', 'Status'),
+          [t('หน้า “เว็บที่รองรับ” แสดงสถานะของ ChatGPT, Claude, Gemini, Facebook, Instagram และ Messenger พร้อมวันที่ตรวจล่าสุด', 'A “Supported sites” page shows the status of ChatGPT, Claude, Gemini, Facebook, Instagram and Messenger, with the date of the last check')],
+        ],
+        [
+          t('รายงาน', 'Reports'),
+          [
+            t('รายงานประจำเดือนแบบ PDF (ไทย/อังกฤษ) สำหรับ DPO และผู้บริหาร สร้างในเบราว์เซอร์จากสถิติที่ไม่มีเนื้อหา', 'Monthly PDF report (Thai or English) for DPOs and management, made in the browser from content-free stats'),
+          ],
+        ],
+        [
+          t('แม่แบบกฎ', 'Rule templates'),
+          [
+            t('แม่แบบกฎสำหรับโรงพยาบาล ธนาคาร โรงเรียน ฝ่ายบุคคล สำนักงานกฎหมาย และหน่วยงานราชการ นำเข้าในคอนโซลได้ในคลิกเดียว และดูตัวอย่างบนเว็บไซต์', 'Rule templates for hospitals, banks, schools, HR, law firms and government agencies: one-click import in the console, preview on the website'),
+          ],
+        ],
+        [
+          t('การติดตั้งในองค์กร', 'Rollout'),
+          [
+            t('สถานะการติดตั้งในคอนโซล: จำนวนเครื่องที่ซิงก์และเวลาซิงก์ล่าสุด (นับอย่างเดียว ไม่ระบุตัวบุคคล)', 'Deployment status in the console: devices synced and last sync time (counts only, never who)'),
+            t('ตัวช่วยติดตั้งทีละขั้น: Google Admin, Windows (Registry/GPO), JSON พร้อมขั้นตอนตรวจสอบ', 'Step-by-step rollout wizard: Google Admin, Windows (Registry/GPO) and plain JSON, with a verify step'),
+          ],
+        ],
+        [
+          t('ทดลองใช้แผน Team', 'Team trial'),
+          [
+            t('ทดลองใช้แผน Team ฟรี 14 วัน ไม่ต้องใช้บัตร (สูงสุด 5 ที่นั่ง) พร้อมอีเมลเตือนก่อนหมดเวลา ครบแล้วหยุดเอง ไม่มีการเรียกเก็บเงิน', 'Free 14-day Team trial with no card (up to 5 seats), with reminder emails before it ends. It stops on its own and nothing is charged'),
+          ],
+        ],
+        [
+          t('ความปลอดภัย', 'Security'),
+          [
+            t('ผู้ดูแลต้องยืนยันตัวตนสองชั้น (แอป Authenticator) และต้องยืนยันซ้ำก่อนแสดงคีย์ แก้ข้อมูลใบเสร็จ หรือลบองค์กร', 'Admins use two-step sign-in (authenticator app), with a fresh check before showing the key, changing receipt details or deleting the organisation'),
+            t('ประวัติการใช้งานของผู้ดูแล: ใครทำอะไรเมื่อไร ไม่มีเนื้อหา', 'Admin activity log: who did what and when, never content'),
+            t('ออกคีย์ใหม่และยกเลิกคีย์ทั้งหมดจากคอนโซล เปลี่ยนคีย์ลงนามได้โดยใบอนุญาตเดิมไม่เสีย', 'Rotate or revoke keys from the console; the signing key can change without breaking existing licences'),
+            t('CSP แบบเข้ม ไม่มี unsafe-inline, จำกัดอัตราการเรียก, CORS เฉพาะส่วนขยายของเรา', 'Strict CSP with no unsafe-inline, rate limits, CORS limited to our extension'),
+            t('รายงานผลตรวจความปลอดภัย (OWASP Top 10, ASVS ระดับ 2), นโยบายการแจ้งช่องโหว่, security.txt', 'Security audit report (OWASP Top 10, ASVS level 2), vulnerability disclosure policy, security.txt'),
+          ],
+        ],
+        [
           t('ส่วนขยาย', 'Extension'),
           [
             t('หน้าตั้งค่ามีส่วน “แผน Team” สำหรับใส่คีย์ ไม่ใส่ = ทำงานเหมือนเดิมทุกอย่าง ไม่ติดต่อ server', 'Settings gain a “Team plan” section for the key. Without one everything works as before and nothing contacts a server'),
@@ -80,7 +135,7 @@ export default function Changelog() {
 
   return (
     <Page eyebrow={t('มีอะไรใหม่', 'Changelog')} title={t('มีอะไรใหม่ใน SendSure', 'What’s new in SendSure')}>
-      <div className="wrap" style={{ paddingBottom: 'clamp(72px, 10vw, 120px)' }}>
+      <div className="wrap pad-end">
         {releases.map((r) => (
           <section className="release" key={r.date || r.version}>
             <div className="release-side">
@@ -90,7 +145,7 @@ export default function Changelog() {
             <div>
               {r.groups.map(([h, items]) => (
                 <div key={h}>
-                  <h3>{h}</h3>
+                  <h2 className="h-sm">{h}</h2>
                   <ul>
                     {items.map((i) => (
                       <li key={i}>{i}</li>

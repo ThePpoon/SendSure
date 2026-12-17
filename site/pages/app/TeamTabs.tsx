@@ -1,10 +1,17 @@
 import type { Session } from '@supabase/supabase-js';
 import { useEffect, useRef, useState } from 'react';
-import { TYPE_LABEL_TH, type EntityType } from '../../../src/core/types';
+import { TYPE_LABEL_EN, TYPE_LABEL_TH, type EntityType } from '../../../src/core/types';
 import { parseOrg, sanitizeTag, termError, type CustomRule, type RuleKind } from '../../../src/org/rules';
 import { useLang, useT } from '../../i18n';
 import { A } from '../../ui';
 import { ApiError, api, sb, type Org, type Role, type Subscription } from './client';
+import { useConfirm } from './confirm';
+import { useReauth } from './mfa';
+import { isLive } from './plan';
+import { ReportCard } from './Report';
+import { addTemplate, TEMPLATES, type RuleTemplate } from '../../../src/org/templates';
+import { Preview, RuleList } from '../../TemplateList';
+import { DeployWizard, DeploymentStatus } from './Wizard';
 import { Msg, useDate, useErrorText } from './shared';
 
 /**
@@ -27,7 +34,7 @@ interface OrgRulesRow {
   updated_at: string;
 }
 
-const live = (s: Subscription | null) => !!s && ['active', 'trialing', 'past_due'].includes(s.status);
+const live = (s: Subscription | null) => isLive(s);
 
 function useOrgRules(orgId: string) {
   const [row, setRow] = useState<OrgRulesRow | null | undefined>(undefined);
@@ -63,6 +70,7 @@ const newId = () => (crypto.randomUUID?.() ?? Math.random().toString(36).slice(2
 
 export function RulesTab({ d }: { d: TeamData }) {
   const t = useT();
+  const { lang } = useLang();
   const date = useDate();
   const errText = useErrorText();
   const { row, reload } = useOrgRules(d.org.id);
@@ -72,6 +80,7 @@ export function RulesTab({ d }: { d: TeamData }) {
   const [problems, setProblems] = useState<Array<{ rule: number; term?: string; message: string }>>([]);
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [showTpl, setShowTpl] = useState(false);
   const canEdit = d.role !== 'member' && live(d.sub);
   const kindLabel: Record<RuleKind, string> = { words: t('คำ / รายชื่อ', 'Words / names'), pattern: t('รูปแบบเลข', 'Number pattern'), regex: 'Regex' };
 
@@ -104,6 +113,19 @@ export function RulesTab({ d }: { d: TeamData }) {
     }
   }
 
+  function addTpl(tpl: RuleTemplate) {
+    const { config, added } = addTemplate({ rules: rules ?? [], allow: allowText.split('\n').map((s) => s.trim()).filter(Boolean) }, tpl, lang);
+    setRules(config.rules);
+    setAllowText(config.allow.join('\n'));
+    setShowTpl(false);
+    setMsg({
+      kind: 'ok',
+      text: added
+        ? t(`เพิ่ม ${added} กฎจาก “${tpl.name.th}” แล้ว ตรวจและแก้ให้ตรงกับองค์กร แล้วกด “บันทึก” เพื่อใช้`, `Added ${added} rules from “${tpl.name.en}”. Check them against your formats, then press Save to apply.`)
+        : t('เพิ่มแม่แบบนี้ไว้แล้ว', 'That template is already added'),
+    });
+  }
+
   async function importJson(f: File) {
     try {
       const cfg = parseOrg(JSON.parse(await f.text()), true);
@@ -127,6 +149,29 @@ export function RulesTab({ d }: { d: TeamData }) {
       </p>
       {msg && <Msg kind={msg.kind}>{msg.text}</Msg>}
 
+      {rules.length === 0 && (
+        <div className="empty-state" role="status">
+          <h2 className="h-card">{t('ยังไม่มีกฎขององค์กร', 'No organisation rules yet')}</h2>
+          <p>
+            {t(
+              'กฎคือคำหรือรูปแบบเลขที่เฉพาะองค์กรคุณ เช่น ชื่อโครงการลับ หรือรหัสพนักงาน SendSure ปิดข้อมูลส่วนบุคคลทั่วไปให้อยู่แล้วโดยไม่ต้องมีกฎ เริ่มจากแม่แบบสำหรับองค์กรแบบคุณ หรือเพิ่มกฎเอง',
+              'Rules are words or number patterns only your organisation has, like a secret project name or staff IDs. SendSure already hides common personal data without any rules. Start from a template for an organisation like yours, or add your own.',
+            )}
+          </p>
+          {canEdit ? (
+            <div className="btn-row">
+              <button type="button" className="btn btn-primary" onClick={() => setShowTpl(true)}>
+                {t('เริ่มจากแม่แบบ', 'Start from a template')}
+              </button>
+              <button type="button" className="btn btn-ghost" onClick={() => add()}>
+                {t('เพิ่มกฎแรก', 'Add a first rule')}
+              </button>
+            </div>
+          ) : (
+            <p className="hint">{t('ผู้ดูแลองค์กรเพิ่มกฎได้เมื่อมีแผน Team ที่ใช้งานอยู่', 'Admins can add rules once a Team plan or trial is active.')}</p>
+          )}
+        </div>
+      )}
       <div className="rule-list">
         {rules.map((r, i) => {
           const local = r.terms.map((term) => ({ term, err: termError(r.kind, term) })).filter((x) => x.err);
@@ -204,6 +249,24 @@ export function RulesTab({ d }: { d: TeamData }) {
         <textarea id="allow" rows={3} value={allowText} disabled={!canEdit} onChange={(e) => setAllowText(e.target.value)} placeholder={'02-123-4567\ncontact@company.example'} />
       </div>
 
+      {showTpl && canEdit && (
+        <div className="card tpl-import" role="region" aria-label={t('แม่แบบกฎ', 'Rule templates')}>
+          <p className="hint">{t('เลือกแม่แบบ ดูกฎและตัวอย่างก่อน แล้วเพิ่มลงในกฎของคุณ (ยังไม่ส่งถึงใคร จนกว่าจะกดบันทึก)', 'Pick a template, preview its rules, then add it to yours. Nothing is sent to anyone until you press Save.')}</p>
+          {TEMPLATES.map((tpl) => (
+            <details key={tpl.id}>
+              <summary>
+                <b>{tpl.name[lang]}</b> · {tpl.summary[lang]}
+              </summary>
+              <RuleList tpl={tpl} />
+              <Preview tpl={tpl} />
+              <button type="button" className="btn btn-primary" onClick={() => addTpl(tpl)}>
+                {t(`เพิ่ม “${tpl.name.th}” (${tpl.rules.length} กฎ)`, `Add “${tpl.name.en}” (${tpl.rules.length} rules)`)}
+              </button>
+            </details>
+          ))}
+        </div>
+      )}
+
       <div className="btn-row">
         {canEdit && (
           <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void save()}>
@@ -213,6 +276,11 @@ export function RulesTab({ d }: { d: TeamData }) {
         {canEdit && (
           <button type="button" className="btn btn-ghost" onClick={() => fileRef.current?.click()}>
             {t('นำเข้า JSON จากส่วนขยาย', 'Import JSON from the extension')}
+          </button>
+        )}
+        {canEdit && (
+          <button type="button" className="btn btn-ghost" aria-expanded={showTpl} onClick={() => setShowTpl(!showTpl)}>
+            {t('นำเข้าแม่แบบ', 'Import a template')}
           </button>
         )}
         <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && void importJson(e.target.files[0])} />
@@ -235,6 +303,8 @@ export function DeployTab({ d }: { d: TeamData }) {
   const t = useT();
   const date = useDate();
   const errText = useErrorText();
+  const reauth = useReauth();
+  const confirmDo = useConfirm();
   const { row } = useOrgRules(d.org.id);
   const [lic, setLic] = useState<{ license: string; expires_at: string } | null>(null);
   const [withRules, setWithRules] = useState(false);
@@ -245,8 +315,23 @@ export function DeployTab({ d }: { d: TeamData }) {
     setBusy(true);
     setMsg(null);
     try {
-      setLic(await api<{ license: string; expires_at: string }>(d.session, `/orgs/${d.org.id}/license`, { rotate }));
+      // Showing a key asks for a fresh authenticator code.
+      setLic(await reauth(() => api<{ license: string; expires_at: string }>(d.session, `/orgs/${d.org.id}/license`, { rotate })));
       if (rotate) setMsg({ kind: 'ok', text: t('ออกคีย์ใหม่แล้ว คีย์เก่าซิงก์ไม่ได้อีก (แต่ยังผ่านการตรวจแบบออฟไลน์จนหมดอายุ)', 'New key issued. Old keys can no longer sync (they still verify offline until they expire).') });
+    } catch (e) {
+      setMsg({ kind: 'err', text: errText(e) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function revokeAll() {
+    setBusy(true);
+    setMsg(null);
+    try {
+      await api(d.session, `/orgs/${d.org.id}/license`, { revoke: true });
+      setLic(null);
+      setMsg({ kind: 'ok', text: t('ยกเลิกคีย์ทั้งหมดแล้ว ทุกเครื่องซิงก์ไม่ได้จนกว่าจะออกคีย์ใหม่', 'All keys revoked. Every device stops syncing until you issue a new key.') });
     } catch (e) {
       setMsg({ kind: 'err', text: errText(e) });
     } finally {
@@ -263,6 +348,7 @@ export function DeployTab({ d }: { d: TeamData }) {
   return (
     <section>
       {!live(d.sub) && <PlanNeeded />}
+      {live(d.sub) && d.role !== 'member' && <DeploymentStatus orgId={d.org.id} />}
       <ol className="steps-list">
         <li>
           <h3>{t('1. รับคีย์ใบอนุญาต', '1. Get the licence key')}</h3>
@@ -284,9 +370,31 @@ export function DeployTab({ d }: { d: TeamData }) {
                   type="button"
                   className="btn btn-ghost"
                   disabled={busy}
-                  onClick={() => confirm(t('ยกเลิกคีย์เดิมทั้งหมดแล้วออกคีย์ใหม่? เครื่องที่ใช้คีย์เดิมจะซิงก์ไม่ได้จนกว่าจะได้คีย์ใหม่', 'Revoke every earlier key and issue a new one? Devices on old keys stop syncing until they get the new key.')) && void issue(true)}
+                  onClick={async () =>
+                    (await confirmDo({
+                      title: t('ออกคีย์ใหม่?', 'Rotate the licence key?'),
+                      body: <p>{t('คีย์เดิมทั้งหมดจะซิงก์ไม่ได้อีก เครื่องที่ใช้คีย์เดิมจะเก็บกฎที่ดาวน์โหลดไว้และยังป้องกันต่อ แต่จะไม่ได้รับกฎใหม่จนกว่าคุณจะแจกคีย์ใหม่', 'Every earlier key stops syncing. Devices on an old key keep the rules they already downloaded and keep protecting, but get no new rules until you hand out the new key.')}</p>,
+                      action: t('ออกคีย์ใหม่', 'Rotate key'),
+                      danger: true,
+                    })) && void issue(true)
+                  }
                 >
                   {t('ออกคีย์ใหม่ (ถ้าคีย์รั่ว)', 'Rotate (if the key leaked)')}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  disabled={busy}
+                  onClick={async () =>
+                    (await confirmDo({
+                      title: t('ยกเลิกคีย์ทั้งหมด?', 'Revoke all keys?'),
+                      body: <p>{t('ทุกเครื่องจะซิงก์ไม่ได้จนกว่าคุณจะออกคีย์ใหม่ (กฎที่ดาวน์โหลดไว้ยังป้องกันต่อ)', 'Every device stops syncing until you issue a new key (rules already downloaded keep protecting).')}</p>,
+                      action: t('ยกเลิกคีย์ทั้งหมด', 'Revoke all keys'),
+                      danger: true,
+                    })) && void revokeAll()
+                  }
+                >
+                  {t('ยกเลิกคีย์ทั้งหมด', 'Revoke all keys')}
                 </button>
               </div>
             </>
@@ -299,33 +407,16 @@ export function DeployTab({ d }: { d: TeamData }) {
         </li>
         <li>
           <h3>{t('2. แจกให้ทุกเครื่อง', '2. Roll it out')}</h3>
-          <p className="sub">
-            {t('ดาวน์โหลด policy แล้วตั้งค่าตาม', 'Download the policy and apply it as in the')} <A href="/docs/admin/#policy">{t('คู่มือผู้ดูแลระบบ', 'admin guide')}</A>.{' '}
-            {t('หรือให้สมาชิกวางคีย์เองในหน้าตั้งค่าของส่วนขยาย', 'Or members can paste the key on the extension’s settings page.')}
-          </p>
           <label className="check">
             <input type="checkbox" checked={withRules} onChange={(e) => setWithRules(e.target.checked)} />
             <span>
-              {t(
-                'ใส่กฎใน policy ด้วย (สำหรับเครื่องที่เข้าถึง sendsure ไม่ได้) ไม่ใส่ = ส่วนขยายรับกฎจากคอนโซลเอง',
-                'Also put the rules in the policy (for devices that can’t reach SendSure). Off = extensions fetch rules from the console.',
-              )}
+              {t('ใส่กฎใน policy ด้วย (สำหรับเครื่องที่เข้าถึง sendsure ไม่ได้) ไม่ใส่ = ส่วนขยายรับกฎจากคอนโซลเอง', 'Include the rules in the policy too (for devices that can’t reach SendSure). Unticked = the extension fetches rules from the console itself.')}
             </span>
           </label>
-          <div className="btn-row">
-            <button
-              type="button"
-              className="btn btn-ghost"
-              disabled={!lic}
-              onClick={() => download(`sendsure-policy-google-admin-${slug}.json`, Object.fromEntries(Object.entries(values()).map(([k, v]) => [k, { Value: v }])))}
-            >
-              {t('Google Admin (Policy for extensions)', 'Google Admin (Policy for extensions)')}
-            </button>
-            <button type="button" className="btn btn-ghost" disabled={!lic} onClick={() => download(`sendsure-policy-${slug}.json`, values())}>
-              {t('JSON ทั่วไป (Windows / macOS / Linux)', 'Plain JSON (Windows / macOS / Linux)')}
-            </button>
-          </div>
-          {!lic && <p className="hint">{t('แสดงคีย์ก่อน แล้วจึงดาวน์โหลดได้', 'Show the key first, then download.')}</p>}
+          <DeployWizard orgId={d.org.id} values={() => (lic ? values() : { license: '' })} slug={slug} hasKey={!!lic} session={d.session} />
+          <p className="sub">
+            {t('หรือให้สมาชิกวางคีย์เองในหน้าตั้งค่าของส่วนขยาย', 'Or members can paste the key on the extension’s settings page.')}
+          </p>
         </li>
       </ol>
     </section>
@@ -340,26 +431,6 @@ interface StatRow {
   count: number;
 }
 
-const TYPE_LABEL_EN: Partial<Record<EntityType, string>> = {
-  PERSON: 'Names',
-  THAI_ID: 'Thai ID numbers',
-  PHONE: 'Phone numbers',
-  EMAIL: 'Emails',
-  ADDRESS: 'Addresses',
-  BANK_ACCOUNT: 'Bank accounts',
-  CARD: 'Card numbers',
-  ACCOUNT: 'Account numbers',
-  PASSPORT: 'Passports',
-  GOV_ID: 'Government IDs',
-  MEDICAL_ID: 'Medical IDs',
-  PLATE: 'Licence plates',
-  SOCIAL: 'Social handles',
-  DATE: 'Dates',
-  URL: 'Links',
-  IP: 'IP addresses',
-  SECRET: 'Secrets / API keys',
-  CUSTOM: 'Organisation rules',
-};
 
 export function StatsTab({ d }: { d: TeamData }) {
   const t = useT();
@@ -423,6 +494,8 @@ export function StatsTab({ d }: { d: TeamData }) {
         </div>
         {msg && <Msg kind={msg.kind}>{msg.text}</Msg>}
       </div>
+
+      {d.role !== 'member' && <ReportCard orgId={d.org.id} orgName={d.org.name} statsEnabled={!!row?.stats_enabled} />}
 
       <div className="card console-card">
         <h2>{t('30 วันล่าสุด', 'Last 30 days')}</h2>

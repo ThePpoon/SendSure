@@ -17,6 +17,7 @@
     "eval:ml": "tsx eval/score.ts --mode all",
     "typecheck": "tsc --noEmit",
     "serve-model": "node scripts/serve-model.mjs",
+    "test:site": "node scripts/test-site.mjs",
     "test:e2e:ml": "wxt build --mode e2e && playwright test --project=ml",
     "launch": "node scripts/launch.mjs",
     "eval:thai": "tsx eval/score.ts --data thai-depth --mode rules",
@@ -31,7 +32,8 @@
     "cron:daily": "tsx scripts/cron-daily.ts",
     "db:start": "npx supabase start",
     "db:reset": "npx supabase db reset",
-    "db:stop": "npx supabase stop"
+    "db:stop": "npx supabase stop",
+    "db:drill": "tsx scripts/backup-drill.ts"
   },
   "dependencies": {
     "@fontsource/anuphan": "^5.3.1",
@@ -45,6 +47,7 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@electric-sql/pglite": "^0.6.3",
     "@fontsource/montserrat": "^5.3.1",
     "@lexical/plain-text": "^0.54.0",

@@ -1,7 +1,7 @@
 import { LICENSE_PUBLIC_KEYS } from '../src/license/key';
 import { signLicense, verifyLicense, type LicenseCheck, type LicensePayload } from '../src/license/license';
 import type { LicenseRow, Org, Subscription } from './db';
-import { GRACE_DAYS, graceEndsAt } from './entitlement';
+import { GRACE_DAYS, graceEndsAt, isCardlessTrial } from './entitlement';
 import type { Env } from './env';
 
 /**
@@ -43,6 +43,8 @@ export function signer(env: Pick<Env, 'LICENSE_SIGNING_KEY' | 'LICENSE_KEY_ID'>)
  * grace (a renewal that fails still works for GRACE_DAYS). A plan cancelled at period end gets no grace.
  */
 export function licenceExpiry(sub: Subscription, now: number): Date {
+  // A card-less trial ends on its date exactly: no grace period, nothing left to fail.
+  if (isCardlessTrial(sub) && sub.current_period_end) return new Date(sub.current_period_end);
   const grace = graceEndsAt(sub);
   if (grace) return grace;
   const end = sub.current_period_end ? Date.parse(sub.current_period_end) : now + 30 * DAY;

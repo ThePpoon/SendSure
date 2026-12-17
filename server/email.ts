@@ -147,6 +147,77 @@ export const templates = {
     };
   },
 
+  trialStarted(lang: Lang, orgName: string, end: string, seats: number, link: string) {
+    return {
+      subject: pick(lang, `เริ่มทดลองใช้แผน Team 14 วัน — ${orgName}`, `Your 14-day Team trial has started — ${orgName}`),
+      ...layout(
+        lang,
+        pick(lang, 'เริ่มทดลองใช้แผน Team แล้ว', 'Your Team trial has started'),
+        pick(
+          lang,
+          [
+            `“${orgName}” ใช้แผน Team ได้ฟรีถึง ${dateText(end, lang)} (สูงสุด ${seats} ที่นั่ง) โดยไม่ต้องใช้บัตร`,
+            'ตั้งกฎขององค์กร แจกคีย์ใบอนุญาตให้ทีม และดูสถานะการติดตั้งได้ในคอนโซล เราจะส่งอีเมลเตือนก่อนหมดเวลา',
+            'เมื่อทดลองครบ ฟีเจอร์ Team (ซิงก์กฎและสถิติ) จะหยุดเอง ไม่มีการเรียกเก็บเงินใดๆ ส่วนการปกป้องข้อมูลในเครื่องของทุกคนทำงานต่อตามปกติ',
+          ],
+          [
+            `“${orgName}” can use the Team plan free until ${dateText(end, lang)} (up to ${seats} seats), no card needed.`,
+            'Set your organisation’s rules, give the team the licence key, and watch the rollout in the console. We’ll email you before the trial ends.',
+            'When it ends, Team features (rule sync and stats) simply pause. Nothing is charged, and everyone’s on-device protection keeps working.',
+          ],
+        ),
+        { href: link, label: pick(lang, 'เปิดคอนโซล', 'Open the console') },
+      ),
+    };
+  },
+
+  trialEnding(lang: Lang, orgName: string, daysLeft: number, end: string, link: string) {
+    const last = daysLeft <= 1;
+    return {
+      subject: last
+        ? pick(lang, `วันสุดท้ายของการทดลองใช้ — ${orgName}`, `Last day of your trial — ${orgName}`)
+        : pick(lang, `การทดลองใช้แผน Team เหลืออีก ${daysLeft} วัน — ${orgName}`, `${daysLeft} days left in your Team trial — ${orgName}`),
+      ...layout(
+        lang,
+        last ? pick(lang, 'วันสุดท้ายของการทดลองใช้', 'Last day of your trial') : pick(lang, `เหลืออีก ${daysLeft} วัน`, `${daysLeft} days left`),
+        pick(
+          lang,
+          [
+            `การทดลองใช้แผน Team ของ “${orgName}” จะสิ้นสุด ${dateText(end, lang)}`,
+            'ถ้าต้องการใช้ต่อ เลือกแผนและชำระเงินในคอนโซลก่อนวันนั้น ถ้าไม่ต้องทำอะไร ฟีเจอร์ Team จะหยุดเอง ไม่มีการเรียกเก็บเงิน และการปกป้องข้อมูลในเครื่องของทุกคนยังทำงานตามปกติ',
+          ],
+          [
+            `The Team trial for “${orgName}” ends on ${dateText(end, lang)}.`,
+            'To keep it, choose a plan and pay in the console before then. If you do nothing, Team features pause on their own, you’re not charged, and everyone’s on-device protection keeps working.',
+          ],
+        ),
+        { href: link, label: pick(lang, 'เลือกแผน', 'Choose a plan') },
+      ),
+    };
+  },
+
+  trialEnded(lang: Lang, orgName: string, link: string) {
+    return {
+      subject: pick(lang, `การทดลองใช้แผน Team สิ้นสุดแล้ว — ${orgName}`, `Your Team trial has ended — ${orgName}`),
+      ...layout(
+        lang,
+        pick(lang, 'การทดลองใช้สิ้นสุดแล้ว', 'Your trial has ended'),
+        pick(
+          lang,
+          [
+            `การทดลองใช้แผน Team ของ “${orgName}” สิ้นสุดแล้ว การซิงก์กฎและสถิติหยุดชั่วคราว กฎที่ดาวน์โหลดไว้ในเครื่องยังป้องกันต่อ`,
+            'เลือกแผนในคอนโซลเมื่อพร้อม ข้อมูลและกฎของคุณยังอยู่ครบ',
+          ],
+          [
+            `The Team trial for “${orgName}” has ended. Rule sync and stats are paused; rules already downloaded keep protecting each device.`,
+            'Choose a plan in the console whenever you’re ready. Your data and rules are all still there.',
+          ],
+        ),
+        { href: link, label: pick(lang, 'เลือกแผน', 'Choose a plan') },
+      ),
+    };
+  },
+
   demoNotice(r: DemoRequest) {
     return {
       subject: `SendSure: ${r.topic} — ${r.name}${r.company ? ` (${r.company})` : ''}`,

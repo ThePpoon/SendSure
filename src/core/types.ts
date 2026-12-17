@@ -73,3 +73,25 @@ export const TYPE_LABEL_TH: Record<EntityType, string> = {
   SECRET: 'รหัสลับ/API key',
   CUSTOM: 'ข้อมูลขององค์กร',
 };
+
+/** English names of the entity types, for the console and reports (the Thai ones are TYPE_LABEL_TH). */
+export const TYPE_LABEL_EN: Partial<Record<EntityType, string>> = {
+  PERSON: 'Names',
+  THAI_ID: 'Thai ID numbers',
+  PHONE: 'Phone numbers',
+  EMAIL: 'Emails',
+  ADDRESS: 'Addresses',
+  BANK_ACCOUNT: 'Bank accounts',
+  CARD: 'Card numbers',
+  ACCOUNT: 'Account numbers',
+  PASSPORT: 'Passports',
+  GOV_ID: 'Government IDs',
+  MEDICAL_ID: 'Medical IDs',
+  PLATE: 'Licence plates',
+  SOCIAL: 'Social handles',
+  DATE: 'Dates',
+  URL: 'Links',
+  IP: 'IP addresses',
+  SECRET: 'Secrets / API keys',
+  CUSTOM: 'Organisation rules',
+};

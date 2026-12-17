@@ -1,0 +1,32 @@
+# CodeQL code scanning for the TypeScript in this repo (extension, website, API).
+# Free on public repositories. On a private one it needs GitHub Advanced Security (a paid feature):
+# if the repository is ever made private, turn this workflow off or buy that. Results appear under
+# Security → Code scanning.
+name: CodeQL
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  schedule:
+    - cron: '17 2 * * 1' # Mondays, 09:17 Bangkok
+
+permissions: {}
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: github/codeql-action/init@107d1bed955603d0450c957e04541fd3660ec063 # v3
+        with:
+          languages: javascript-typescript
+          queries: security-and-quality
+      - uses: github/codeql-action/analyze@107d1bed955603d0450c957e04541fd3660ec063 # v3
+        with:
+          category: /language:javascript-typescript

@@ -123,6 +123,18 @@ interface SyncResponse {
   version: number;
 }
 
+/**
+ * A random id for this install, made the first time it syncs (never without a licence). The server stores only
+ * an organisation-specific hash of it, to count devices in the console: no name, address or user agent.
+ */
+export async function installId(): Promise<string> {
+  const got = (await chrome.storage.local.get('installId')) as { installId?: unknown };
+  if (typeof got.installId === 'string' && /^[0-9a-f]{32}$/.test(got.installId)) return got.installId;
+  const id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  await chrome.storage.local.set({ installId: id });
+  return id;
+}
+
 async function post(path: string, body: unknown): Promise<Response> {
   return fetch(`${await apiBase()}${path}`, {
     method: 'POST',
@@ -153,7 +165,7 @@ export async function syncTeam(now = Date.now()): Promise<TeamCache | null> {
   // An expired licence still asks once: if the plan was renewed, the answer carries the new key.
   let r: Response;
   try {
-    r = await post('/api/ext/sync', { license: lic.key });
+    r = await post('/api/ext/sync', { license: lic.key, device: await installId() });
   } catch {
     return note('offline');
   }

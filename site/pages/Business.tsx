@@ -86,7 +86,7 @@ export default function Business() {
         'SendSure checks on each employee’s device, before personal data leaves the browser for ChatGPT, Claude or Gemini. No proxy to install, and nothing passes through anyone’s server.',
       )}
     >
-      <div className="wrap cta-row" style={{ marginTop: 0, marginBottom: 'clamp(40px, 6vw, 72px)' }}>
+      <div className="wrap cta-row cta-tight">
         <Btn href="/contact/?plan=demo">{t('ขอเดโม', 'Request a demo')}</Btn>
         <Btn kind="ghost" href="/pricing/">
           {t('ดูราคา', 'See pricing')}
@@ -184,7 +184,7 @@ export default function Business() {
                   <tr key={d}>
                     <td>{d}</td>
                     <td>
-                      <span className={y ? 'yes' : 'no'} aria-label={y ? t('เห็น', 'Yes') : t('ไม่เห็น', 'No')} />
+                      <span className={y ? 'yes' : 'no'} role="img" aria-label={y ? t('เห็น', 'Yes') : t('ไม่เห็น', 'No')} />
                     </td>
                   </tr>
                 ))}

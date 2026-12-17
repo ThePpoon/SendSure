@@ -44,6 +44,11 @@ export async function demoList(d: Deps, req: Request): Promise<Response> {
   return json({ requests: await d.db.demoRequests(200) });
 }
 
+export async function feedbackList(d: Deps, req: Request): Promise<Response> {
+  await staff(d, await getUser(req, d.env, d.fetch));
+  return json({ feedback: await d.db.feedback(200) });
+}
+
 const DEMO_STATUS = ['new', 'contacted', 'won', 'lost', 'spam'];
 
 export async function demoStatus(d: Deps, req: Request, [id]: string[]): Promise<Response> {

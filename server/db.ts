@@ -19,11 +19,24 @@ export interface Org {
   branch: string | null;
   billing_email: string | null;
   stripe_customer_id: string | null;
+  trial_used_at?: string | null;
 }
+
+export interface AuditEntry {
+  org_id: string | null;
+  actor_id: string | null;
+  action: string;
+  target?: string | null;
+  meta?: Record<string, string | number | boolean | null>;
+}
+
+/** What the console may change about an organisation (never the Stripe link). */
+export type OrgPatch = Partial<Pick<Org, 'name' | 'locale' | 'billing_name' | 'billing_address' | 'tax_id' | 'branch' | 'billing_email'>>;
 
 export interface Subscription {
   org_id: string;
-  stripe_subscription_id: string;
+  /** null for a card-less trial. */
+  stripe_subscription_id: string | null;
   status: string;
   plan: string;
   billing_interval: 'month' | 'year' | null;
@@ -33,6 +46,8 @@ export interface Subscription {
   cancel_at_period_end: boolean;
   past_due_since: string | null;
   expiring_notice_for: string | null;
+  /** Trial reminders sent: 0 none, 1 three days left, 2 last day, 3 ended. */
+  trial_notice?: number;
   /** Seat price in the smallest unit, and its currency (for MRR). */
   unit_amount?: number | null;
   currency?: string | null;
@@ -135,6 +150,11 @@ export interface Db {
   upsertSubscription(s: Omit<Subscription, 'expiring_notice_for'> & { expiring_notice_for?: string | null }): Promise<void>;
   subscriptionsEndingBetween(fromIso: string, toIso: string): Promise<Subscription[]>;
   markExpiringNotice(orgId: string, periodEnd: string): Promise<void>;
+  /** Marks the organisation's one free trial as used. 'user_used' when the same person already used one for another organisation. */
+  claimTrial(orgId: string, userId: string): Promise<'ok' | 'org_used' | 'user_used'>;
+  /** Card-less trials ending on or before `beforeIso` that haven't had all their reminders. */
+  trialsDue(beforeIso: string): Promise<Subscription[]>;
+  setTrialNotice(orgId: string, n: number): Promise<void>;
 
   hasStripeEvent(id: string): Promise<boolean>;
   recordStripeEvent(id: string, type: string): Promise<void>;
@@ -158,6 +178,19 @@ export interface Db {
   /** Deletes stats (and upload batch ids) older than the given day: retention, see the privacy policy. */
   pruneStats(beforeDay: string): Promise<void>;
 
+  /** Appends to the audit log: who, what, when. `meta` must hold only ids, counts and versions, never content. */
+  audit(e: AuditEntry): Promise<void>;
+  /** Counts a hit; false once `key` is over `max` hits in the current `windowSeconds` window. */
+  rateHit(key: string, windowSeconds: number, max: number): Promise<boolean>;
+  /** Retention: drop rate-limit counters and audit rows older than the given instant. */
+  pruneOperational(rateBefore: string, auditBefore: string, deviceBefore: string): Promise<void>;
+  /** Notes that one install synced (by an org-specific hash of its random id) and which rules version it now has. */
+  recordDevice(orgId: string, deviceHash: string, version: number): Promise<void>;
+  updateOrg(orgId: string, patch: OrgPatch): Promise<Org>;
+  deleteOrg(orgId: string): Promise<void>;
+
+  insertFeedback(reason: string, comment: string | null): Promise<void>;
+  feedback(limit: number): Promise<Array<{ reason: string; comment: string | null; created_at: string }>>;
   isStaff(userId: string): Promise<boolean>;
   customers(): Promise<Customer[]>;
   demoRequests(limit: number): Promise<DemoRow[]>;
@@ -253,6 +286,22 @@ export class SupabaseDb implements Db {
     await this.one(this.sb.from('subscriptions').update({ expiring_notice_for: periodEnd }).eq('org_id', orgId));
   }
 
+  async claimTrial(orgId: string, userId: string) {
+    const used = await this.sb.from('orgs').select('id', { count: 'exact', head: true }).eq('created_by', userId).not('trial_used_at', 'is', null);
+    if (used.error) throw new Error(`db: ${used.error.message}`);
+    if ((used.count ?? 0) > 0) return 'user_used' as const;
+    const r = (await this.one(this.sb.from('orgs').update({ trial_used_at: new Date().toISOString() }).eq('id', orgId).is('trial_used_at', null).select('id'))) as unknown[] | null;
+    return r?.length ? ('ok' as const) : ('org_used' as const);
+  }
+  async trialsDue(beforeIso: string) {
+    return ((await this.one(
+      this.sb.from('subscriptions').select().eq('status', 'trialing').is('stripe_subscription_id', null).lt('trial_notice', 3).lte('current_period_end', beforeIso),
+    )) ?? []) as Subscription[];
+  }
+  async setTrialNotice(orgId: string, n: number) {
+    await this.one(this.sb.from('subscriptions').update({ trial_notice: n }).eq('org_id', orgId));
+  }
+
   async hasStripeEvent(id: string) {
     return !!(await this.one(this.sb.from('stripe_events').select('id').eq('id', id).maybeSingle()));
   }
@@ -307,6 +356,33 @@ export class SupabaseDb implements Db {
     await this.one(this.sb.from('stats_batches').delete().lt('received_at', `${beforeDay}T00:00:00Z`));
   }
 
+  async audit(e: AuditEntry) {
+    await this.one(this.sb.rpc('write_audit', { p_org: e.org_id, p_actor: e.actor_id, p_action: e.action, p_target: e.target ?? null, p_meta: e.meta ?? {} }));
+  }
+  async rateHit(key: string, windowSeconds: number, max: number) {
+    return (await this.one(this.sb.rpc('rate_hit', { p_key: key, p_window_seconds: windowSeconds, p_max: max }))) as boolean;
+  }
+  async recordDevice(orgId: string, deviceHash: string, version: number) {
+    await this.one(this.sb.rpc('record_device', { p_org: orgId, p_device: deviceHash, p_version: version }));
+  }
+  async pruneOperational(rateBefore: string, auditBefore: string, deviceBefore: string) {
+    await this.one(this.sb.from('org_devices').delete().lt('last_sync', deviceBefore));
+    await this.one(this.sb.from('rate_limits').delete().lt('window_start', rateBefore));
+    await this.one(this.sb.from('audit_log').delete().lt('created_at', auditBefore));
+  }
+  async updateOrg(orgId: string, patch: OrgPatch) {
+    return (await this.one(this.sb.from('orgs').update(patch).eq('id', orgId).select().single())) as Org;
+  }
+  async deleteOrg(orgId: string) {
+    await this.one(this.sb.from('orgs').delete().eq('id', orgId));
+  }
+
+  async insertFeedback(reason: string, comment: string | null) {
+    await this.one(this.sb.from('uninstall_feedback').insert({ reason, comment }));
+  }
+  async feedback(limit: number) {
+    return ((await this.one(this.sb.from('uninstall_feedback').select('reason, comment, created_at').order('created_at', { ascending: false }).limit(limit))) ?? []) as Array<{ reason: string; comment: string | null; created_at: string }>;
+  }
   async isStaff(userId: string) {
     return !!(await this.one(this.sb.from('staff').select('user_id').eq('user_id', userId).maybeSingle()));
   }

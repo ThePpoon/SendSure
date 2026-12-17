@@ -62,15 +62,11 @@ describe('database schema (PGlite)', () => {
     expect((await asUser(db, MEMBER, () => db.query('select * from public.invites'))).rows).toHaveLength(0);
   });
 
-  it('admins can edit buyer details but not the Stripe link; members can edit nothing', async () => {
-    await asUser(db, ADMIN, () => db.query(`update public.orgs set billing_name = 'Acme Co., Ltd.', tax_id = '0105556000001' where id = $1`, [ORG]));
-    const r = await db.query<{ billing_name: string }>('select billing_name from public.orgs where id = $1', [ORG]);
-    expect(r.rows[0]!.billing_name).toBe('Acme Co., Ltd.');
-    await expect(asUser(db, ADMIN, () => db.query(`update public.orgs set stripe_customer_id = 'cus_x' where id = $1`, [ORG]))).rejects.toThrow(
-      /permission denied/,
-    );
-    const m = await asUser(db, MEMBER, () => db.query(`update public.orgs set name = 'Hacked' where id = $1 returning id`, [ORG]));
-    expect(m.rows).toHaveLength(0); // RLS: no row matches
+  it('nobody edits an organisation straight from the browser: the API validates, asks for a fresh sign-in and audits', async () => {
+    for (const user of [ADMIN, OWNER, MEMBER]) {
+      await expect(asUser(db, user, () => db.query(`update public.orgs set billing_name = 'x' where id = $1`, [ORG]))).rejects.toThrow(/permission denied/);
+    }
+    await expect(asUser(db, ADMIN, () => db.query(`update public.orgs set stripe_customer_id = 'cus_x' where id = $1`, [ORG]))).rejects.toThrow(/permission denied/);
   });
 
   it('nobody can grant themselves seats or a subscription from the browser', async () => {
@@ -194,5 +190,136 @@ describe('phase 3 tables (PGlite)', () => {
     const cols = await db.query<{ column_name: string }>(`select column_name from information_schema.columns where table_schema = 'public' and table_name = 'org_stats' order by ordinal_position`);
     expect(cols.rows.map((c) => c.column_name)).toEqual(['org_id', 'day', 'type', 'count']);
     await expect(db.query(`insert into public.org_stats (org_id, day, type, count) values ($1, '2026-12-14', 'นายสมชาย ใจดี', 1)`, [ORG])).rejects.toThrow(/check/);
+  });
+});
+
+describe('security migration (PGlite)', () => {
+  let db: PGlite;
+  beforeEach(async () => {
+    db = await freshDb();
+    await seed(db);
+    await db.exec(`
+      insert into public.licenses (org_id, kid, expires_at) values ('${ORG}', 'dev1', now() + interval '30 days');
+      insert into public.org_stats (org_id, day, type, count) values ('${ORG}', '2026-12-14', 'PHONE', 3);
+    `);
+  });
+
+  it('admin data needs a second factor: invites, licences and stats are empty at aal1', async () => {
+    for (const t of ['invites', 'licenses', 'org_stats']) {
+      expect((await asUser(db, ADMIN, () => db.query(`select * from public.${t}`), 'aal1')).rows, `${t} @aal1`).toHaveLength(0);
+      expect((await asUser(db, ADMIN, () => db.query(`select * from public.${t}`), 'aal2')).rows, `${t} @aal2`).toHaveLength(1);
+    }
+  });
+
+  it('removing others, changing roles and revoking invites need aal2; leaving yourself does not', async () => {
+    const inv = (await db.query<{ id: string }>('select id from public.invites')).rows[0]!.id;
+    await expect(asUser(db, ADMIN, () => db.query('select public.remove_member($1, $2)', [ORG, MEMBER]), 'aal1')).rejects.toThrow(/mfa_required/);
+    await expect(asUser(db, OWNER, () => db.query(`select public.set_member_role($1, $2, 'admin')`, [ORG, MEMBER]), 'aal1')).rejects.toThrow(/mfa_required/);
+    await expect(asUser(db, ADMIN, () => db.query('select public.revoke_invite($1)', [inv]), 'aal1')).rejects.toThrow(/mfa_required/);
+    await asUser(db, MEMBER, () => db.query('select public.remove_member($1, $2)', [ORG, MEMBER]), 'aal1');
+  });
+
+  it('member changes are written to the audit log, visible to admins at aal2 only, and hold no content', async () => {
+    await asUser(db, OWNER, () => db.query(`select public.set_member_role($1, $2, 'admin')`, [ORG, MEMBER]));
+    await asUser(db, ADMIN, () => db.query('select public.remove_member($1, $2)', [ORG, MEMBER]));
+    const rows = (await asUser(db, ADMIN, () => db.query<{ action: string; actor_email: string }>('select action, actor_email from public.audit_log order by id'))).rows;
+    expect(rows.map((r) => r.action)).toEqual(['member.role', 'member.remove']);
+    expect(rows[0]!.actor_email).toBe('owner@example.com');
+    expect((await asUser(db, ADMIN, () => db.query('select * from public.audit_log'), 'aal1')).rows).toHaveLength(0);
+    expect((await asUser(db, MEMBER, () => db.query('select * from public.audit_log'))).rows).toHaveLength(0);
+    await expect(asUser(db, OWNER, () => db.query(`insert into public.audit_log (org_id, action) values ('${ORG}', 'x.y')`))).rejects.toThrow(/permission denied/);
+    await expect(asUser(db, OWNER, () => db.query(`delete from public.audit_log`))).rejects.toThrow(/permission denied/);
+    await expect(asUser(db, OWNER, () => db.query(`select public.write_audit($1, null, 'a.b')`, [ORG]))).rejects.toThrow(/permission denied/);
+  });
+
+  it('audit rows reject oversized or non-object details', async () => {
+    await expect(db.query(`select public.write_audit($1, null, 'a.b', null, '[1]'::jsonb)`, [ORG])).rejects.toThrow(/check/);
+    await expect(db.query(`select public.write_audit($1, null, 'Bad Action')`, [ORG])).rejects.toThrow(/check/);
+  });
+
+  it('rate_hit allows p_max hits per window, counts per key, and is closed to clients', async () => {
+    const hit = async (k: string) => (await db.query<{ ok: boolean }>(`select public.rate_hit($1, 3600, 2) as ok`, [k])).rows[0]!.ok;
+    expect([await hit('a'), await hit('a'), await hit('a')]).toEqual([true, true, false]);
+    expect(await hit('b')).toBe(true);
+    await expect(asUser(db, OWNER, () => db.query(`select public.rate_hit('a', 60, 1)`))).rejects.toThrow(/permission denied/);
+    await expect(asUser(db, OWNER, () => db.query(`select * from public.rate_limits`))).rejects.toThrow(/permission denied/);
+  });
+
+  it('no table stores an IP address', async () => {
+    const cols = await db.query<{ table_name: string; column_name: string }>(`select table_name, column_name from information_schema.columns where table_schema = 'public'`);
+    expect(cols.rows.filter((c) => /(^|_)ip(_|$)|ip_addr|remote_addr|user_agent/i.test(c.column_name))).toEqual([]);
+  });
+
+  it('invoices survive deleting the organisation (tax records are kept for 5 years)', async () => {
+    await db.exec(`insert into public.invoices (org_id, stripe_invoice_id, number, kind, currency, subtotal, total, paid_at, seller, buyer, lines)
+      values ('${ORG}', 'in_1', 'RC-2026-000001', 'receipt', 'thb', 100, 100, now(), '{}', '{}', '[]')`);
+    await db.exec(`delete from public.orgs where id = '${ORG}'`);
+    const r = await db.query<{ org_id: string | null }>(`select org_id from public.invoices`);
+    expect(r.rows).toEqual([{ org_id: null }]);
+  });
+});
+
+describe('trial migration (PGlite)', () => {
+  let db: PGlite;
+  beforeEach(async () => {
+    db = await freshDb();
+    await seed(db);
+  });
+
+  it('a card-less trial is a subscription row without a Stripe id, and several organisations can have one', async () => {
+    await db.exec(`insert into public.subscriptions (org_id, stripe_subscription_id, status, seats, current_period_end) values ('${OTHER_ORG}', null, 'trialing', 5, now() + interval '14 days')`);
+    await db.exec(`delete from public.subscriptions where org_id = '${ORG}'`);
+    await db.exec(`insert into public.subscriptions (org_id, status, seats) values ('${ORG}', 'trialing', 5)`); // a second null: unique only constrains real ids
+    const r = await db.query<{ n: string }>(`select count(*) as n from public.subscriptions where stripe_subscription_id is null`);
+    expect(Number(r.rows[0]!.n)).toBe(2);
+  });
+
+  it('trial_notice is 0 to 3; one trial per organisation is recorded on the organisation and the browser cannot change it', async () => {
+    await expect(db.query(`insert into public.subscriptions (org_id, status, seats, trial_notice) values ('${OTHER_ORG}', 'trialing', 5, 4)`)).rejects.toThrow(/check/);
+    await expect(asUser(db, OWNER, () => db.query(`update public.orgs set trial_used_at = null where id = $1`, [ORG]))).rejects.toThrow(/permission denied/);
+  });
+});
+
+describe('device counts (PGlite)', () => {
+  let db: PGlite;
+  const h = (c: string) => c.repeat(64);
+  beforeEach(async () => {
+    db = await freshDb();
+    await seed(db);
+    await db.exec(`insert into public.org_rules (org_id, version) values ('${ORG}', 3)`);
+    await db.query(`select public.record_device($1, $2, 3)`, [ORG, h('a')]);
+    await db.query(`select public.record_device($1, $2, 2)`, [ORG, h('b')]);
+    await db.query(`select public.record_device($1, $2, 3)`, [ORG, h('a')]); // same device again
+    await db.exec(`insert into public.org_devices (org_id, device, last_sync, rules_version) values ('${ORG}', '${h('c')}', now() - interval '30 days', 3)`);
+  });
+
+  it('counts devices seen in 7 days, all known, and those on the latest rules; admins at aal2 only', async () => {
+    const q = () => db.query<Record<string, unknown>>(`select * from public.deployment_status($1)`, [ORG]);
+    const r = (await asUser(db, ADMIN, q)).rows[0]!;
+    expect([r.devices_7d, r.devices_total, r.on_latest]).toEqual([2, 3, 1]);
+    expect(r.last_sync).toBeTruthy();
+    await expect(asUser(db, MEMBER, q)).rejects.toThrow(/forbidden/);
+    await expect(asUser(db, ADMIN, q, 'aal1')).rejects.toThrow(/forbidden/);
+    await expect(asUser(db, OUTSIDER, q)).rejects.toThrow(/forbidden/);
+  });
+
+  it('the table itself is closed to clients and holds no identifying column', async () => {
+    await expect(asUser(db, ADMIN, () => db.query('select * from public.org_devices'))).rejects.toThrow(/permission denied/);
+    await expect(asUser(db, ADMIN, () => db.query(`select public.record_device($1, $2, 1)`, [ORG, h('d')]))).rejects.toThrow(/permission denied/);
+    await expect(db.query(`select public.record_device($1, 'not-a-hash', 1)`, [ORG])).rejects.toThrow(/check/);
+    const cols = await db.query<{ column_name: string }>(`select column_name from information_schema.columns where table_name = 'org_devices' order by ordinal_position`);
+    expect(cols.rows.map((c) => c.column_name)).toEqual(['org_id', 'device', 'first_seen', 'last_sync', 'rules_version']);
+  });
+});
+
+describe('uninstall feedback table (PGlite)', () => {
+  it('holds a fixed reason and a short comment, and is closed to every client', async () => {
+    const db = await freshDb();
+    await db.exec(`insert into public.uninstall_feedback (reason, comment) values ('slow', 'x')`);
+    await expect(db.exec(`insert into public.uninstall_feedback (reason) values ('whatever')`)).rejects.toThrow(/check/);
+    await expect(db.exec(`insert into public.uninstall_feedback (reason, comment) values ('other', '${'x'.repeat(501)}')`)).rejects.toThrow(/check/);
+    await expect(asUser(db, OWNER, () => db.query('select * from public.uninstall_feedback'))).rejects.toThrow(/permission denied/);
+    const cols = await db.query<{ column_name: string }>(`select column_name from information_schema.columns where table_name = 'uninstall_feedback'`);
+    expect(cols.rows.map((c) => c.column_name).sort()).toEqual(['comment', 'created_at', 'id', 'reason']);
   });
 });

@@ -18,3 +18,6 @@ site/dist-ssr
 # Supabase CLI local state
 supabase/.branches
 supabase/.temp
+
+# public test server state (scripts/public-test.sh)
+.public-test/

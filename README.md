@@ -332,3 +332,22 @@ SHA-256 ที่ตรวจแล้ว: q4 data `f30998e2…4dbb496`, q4f16 d
 - ค่าจริงในคำตอบแสดงเฉพาะตอนชี้เมาส์ ในกล่องของ SendSure (closed shadow root) — ไม่เขียนลงหน้าเว็บ แต่ปุ่ม Copy ของเว็บจะได้ข้อความที่มีรหัส ไม่ใช่ค่าจริง
 
 ลิขสิทธิ์และเครดิต: [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)
+
+## Public test server (Cloudflare quick tunnel)
+
+`scripts/public-test.sh` starts a public HTTPS test server from this machine, `scripts/public-test-stop.sh` stops it.
+Needs Docker, `cloudflared` (`~/.local/bin`), the Stripe CLI (logged in, test mode) and a filled `.env`.
+
+- **One port, one origin.** `scripts/public-server.ts` listens on `127.0.0.1:8790` only and serves the production site build, `/api/*`, and a narrow
+  proxy for `/auth/v1/*` and `/rest/v1/*` to local Supabase (the console's browser code talks to Supabase directly). Studio, Postgres, storage,
+  realtime, functions and `/auth/v1/admin` are not reachable. The tunnel points at this one port.
+- **Per-session URL settings.** The script builds the site with `VITE_SUPABASE_URL` = the tunnel URL, sets `SITE_URL` (Stripe success/cancel URLs, email links)
+  and starts Supabase from a throwaway work dir (`.public-test/work`, same `project_id`) with the auth site URL and redirect URLs set to the tunnel.
+  `supabase/config.toml` is never edited; the stop script restarts Supabase on the repo config.
+- **Stripe** stays in test mode (live keys are refused). Webhooks come through `stripe listen` (the script runs it and uses its signing secret).
+- **Sign-in links** are emailed to Mailpit (this machine only) with a `127.0.0.1:54321` host. `scripts/public-test-link.sh [address]` prints the newest one
+  rewritten to the tunnel URL, to open on any device.
+- **Extension:** set `EXTENSION_ORIGINS=chrome-extension://<id>` (in `.env`, then `scripts/public-test.sh restart-server`), and point the managed policy at the tunnel:
+  `{"3rdparty":{"extensions":{"<ID>":{"apiBase":"https://<name>.trycloudflare.com","license":"SS1.…"}}}}`, then `chrome://policy` → Reload policies.
+- **Limits:** the URL changes on every start; the server is down while the computer sleeps; Supabase's ports are bound to 127.0.0.1 only (`scripts/supabase-start.sh`, used by `npm run db:start` and by these scripts), so nothing
+  but the tunnel's one port is reachable from outside this machine.

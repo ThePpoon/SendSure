@@ -30,4 +30,4 @@ createServer(async (req, res) => {
   const r = await handle(request, deps);
   res.writeHead(r.status, Object.fromEntries(r.headers));
   res.end(Buffer.from(await r.arrayBuffer()));
-}).listen(PORT, () => console.log(`SendSure API on http://localhost:${PORT}/api/health (Stripe test mode only)`));
+}).listen(PORT, '127.0.0.1', () => console.log(`SendSure API on http://127.0.0.1:${PORT}/api/health (loopback only, Stripe test mode only)`));

@@ -30,7 +30,7 @@
     "api:dev": "tsx scripts/api-dev.ts",
     "stripe:setup": "tsx scripts/stripe-setup.ts",
     "cron:daily": "tsx scripts/cron-daily.ts",
-    "db:start": "npx supabase start",
+    "db:start": "bash scripts/supabase-start.sh",
     "db:reset": "npx supabase db reset",
     "db:stop": "npx supabase stop",
     "db:drill": "tsx scripts/backup-drill.ts"
